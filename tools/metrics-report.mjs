@@ -157,6 +157,37 @@ for (const d of days) for (const key of Object.keys(raid)) raid[key] += d.raid?.
 line('Went down to it', String(raid.join))
 line('Woke it / broke it / wiped / walked away', `${raid.wake} / ${raid.clear} / ${raid.wipe} / ${raid.abandon}`)
 
+heading('Gravewatch')
+const gw = {
+  participants: sum(days, (d) => d.gravewatch?.participants),
+  earned: sum(days, (d) => d.gravewatch?.earned),
+  spent: sum(days, (d) => d.gravewatch?.spent),
+  rounds: sum(days, (d) => d.gravewatch?.rounds),
+  spins: sum(days, (d) => d.gravewatch?.spins),
+  rolls: sum(days, (d) => d.gravewatch?.rolls),
+  runs: sum(days, (d) => d.gravewatch?.runs),
+  earnedBy: sumTable(days, (d) => d.gravewatch?.earnedBy),
+  spentBy: sumTable(days, (d) => d.gravewatch?.spentBy),
+  redeems: sumTable(days, (d) => d.gravewatch?.redeems)
+}
+const rising = {
+  signups: sum(days, (d) => d.gravewatch?.rising?.signups),
+  joins: sum(days, (d) => d.gravewatch?.rising?.joins),
+  attempts: sum(days, (d) => d.gravewatch?.rising?.attempts),
+  peak: Math.max(0, ...days.map((d) => Number(d.gravewatch?.rising?.peak) || 0)),
+  wins: sum(days, (d) => d.gravewatch?.rising?.wins),
+  wipes: sum(days, (d) => d.gravewatch?.rising?.wipes)
+}
+line('Participants (player-days)', String(gw.participants))
+line('Latest day / best day', `${latest.gravewatch?.participants || 0} / ${Math.max(0, ...days.map((d) => d.gravewatch?.participants || 0))}`)
+line('Embers earned / spent', `${gw.earned} / ${gw.spent}`)
+line('Earned by source', Object.entries(gw.earnedBy).map(([key, value]) => `${key}: ${value}`).join(' · ') || '–')
+line('Spent by source', Object.entries(gw.spentBy).map(([key, value]) => `${key}: ${value}`).join(' · ') || '–')
+line('Rounds / spins / rolls / runs', `${gw.rounds} / ${gw.spins} / ${gw.rolls} / ${gw.runs}`)
+line('Wearables redeemed', Object.entries(gw.redeems).map(([key, value]) => `${key}: ${value}`).join(' · ') || '–')
+line('Rising signups / joins / attempts', `${rising.signups} / ${rising.joins} / ${rising.attempts}`)
+line('Rising peak / wins / wipes', `${rising.peak} / ${rising.wins} / ${rising.wipes}`)
+
 heading('Progress and economy')
 line('Deaths', String(sum(days, (d) => d.deaths)))
 line('XP awarded', String(sum(days, (d) => d.xp)))
@@ -190,7 +221,7 @@ if (heroes.length) {
 
 heading('Per day')
 for (const d of days) {
-  console.log(`  ${d.day}  players ${String(d.uniques || 0).padStart(3)}  new ${String(d.new || 0).padStart(3)}  sessions ${String(d.sessions || 0).padStart(3)}  avg ${d.sessions ? minutes(d.seconds / d.sessions).padStart(9) : '        –'}  peak ${String(d.peak || 0).padStart(2)}  runs ${String(Object.values(d.runs ?? {}).reduce((a, r) => a + (r.enter || 0), 0)).padStart(3)}  deaths ${String(d.deaths || 0).padStart(3)}`)
+  console.log(`  ${d.day}  players ${String(d.uniques || 0).padStart(3)}  new ${String(d.new || 0).padStart(3)}  sessions ${String(d.sessions || 0).padStart(3)}  avg ${d.sessions ? minutes(d.seconds / d.sessions).padStart(9) : '        –'}  peak ${String(d.peak || 0).padStart(2)}  runs ${String(Object.values(d.runs ?? {}).reduce((a, r) => a + (r.enter || 0), 0)).padStart(3)}  gravewatch ${String(d.gravewatch?.participants || 0).padStart(3)}  deaths ${String(d.deaths || 0).padStart(3)}`)
 }
 
 if (csvPath) {

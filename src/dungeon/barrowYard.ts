@@ -4,7 +4,8 @@
 // dead claw out of the graves at the Lychgate, then the Barrow Warden holds
 // the barrow with two witches raising. On Saturday nights it is the Rising's
 // arena: no gates, the whole server in one party, and the Demon rising out
-// of the ritual circle in the middle of the barrow (src/raid/risingServer.ts).
+// of the ritual circle in the middle of the barrow after the crowd survives
+// the sealed Lychgate (src/raid/risingServer.ts).
 // Open to the night like the Crypt's own graveyard; the same every run.
 //
 // Plan (16 x 16 cells of 10 m on the 160 m plot; north is -Z; the party spawns
@@ -56,6 +57,8 @@ const LINKS: Array<[number, number]> = [
 
 /** The ritual circle in the middle of the barrow, in world metres: the Demon rises here; the witches' dead too. */
 export const YARD_CIRCLE = { x: 85, z: 90 }
+/** Where the Rising crowd arrives inside the Lychgate before both wards seal. */
+export const YARD_RISING_ENTRY = { x: 101, z: 136 }
 
 /**
  * The Rounds, in order. The Lychgate's two waves are skeletons out of the
@@ -70,21 +73,39 @@ export const YARD_STAGES: Stage[] = [
 ]
 
 /**
- * The Rising: one stage over the whole barrow, no gate, the Demon at the
- * circle and three waves of the dead he raises as he is worn down, each sized
- * to the crowd (src/shared/gravewatch.ts risingAddsPerRaise).
+ * The Rising: the crowd is sealed inside the Lychgate for two opening waves.
+ * Clearing it drops both wards and opens the stair to the Demon, who raises
+ * three more waves as he is worn down. Every wave is sized to the crowd.
  */
 export function risingStages(addsPerRaise: number): Stage[] {
-  const adds = (salt: number): WaveUnit[] => {
-    const out: WaveUnit[] = []
-    for (let i = 0; i < addsPerRaise; i++) out.push((i + salt) % 3 === 0 ? 'striker' : (i + salt) % 3 === 1 ? 'scout' : 'archer')
+  const adds = (specials: WaveUnit[], fill: WaveUnit[]): WaveUnit[] => {
+    const out = specials.slice(0, addsPerRaise)
+    for (let i = 0; out.length < addsPerRaise; i++) out.push(fill[i % fill.length])
     return out
   }
-  return [{
-    room: 1, rect: B, kind: 'boss', name: 'The Rising', entry: 's',
-    bossAt: [YARD_CIRCLE.x / TILE - 0.5, YARD_CIRCLE.z / TILE - 0.5],
-    waves: [['boss'], adds(0), adds(1), adds(2)]
-  }]
+  return [
+    {
+      room: 2, rect: L, kind: 'combat', name: 'The Lychgate', entry: 'e',
+      gates: [
+        [[10, 13], [11, 13]],
+        [[8, 12], [8, 11]]
+      ],
+      waves: [
+        adds(['guard'], ['striker', 'scout', 'archer']),
+        adds(['shaman', 'archer'], ['striker', 'scout', 'archer'])
+      ]
+    },
+    {
+      room: 1, rect: B, kind: 'boss', name: 'The Rising', entry: 's',
+      bossAt: [YARD_CIRCLE.x / TILE - 0.5, YARD_CIRCLE.z / TILE - 0.5],
+      waves: [
+        ['boss'],
+        adds([], ['striker', 'scout', 'archer']),
+        adds(['guard', 'shaman'], ['striker', 'scout', 'archer']),
+        adds(['totem', 'shaman', 'guard'], ['archer', 'striker', 'scout'])
+      ]
+    }
+  ]
 }
 
 /** Grid cell (fractional) under a point in metres. */

@@ -58,7 +58,14 @@ const HIDDEN = Vector3.create(0, -50, 0)
 
 type Prompt = { root: Entity; widget: Entity; segments: Entity[]; title: Entity; hint: Entity; visible: boolean }
 /** What the ring is up for: where it stands, what it says, and what closing it does. */
-type Target = { key: string; x: number; z: number; at: Vector3; title: string; hint: string; run: () => void }
+export type HallPromptTarget = { key: string; x: number; z: number; at: Vector3; title: string; hint: string; run: () => void }
+type Target = HallPromptTarget
+const externalTargets: Array<() => HallPromptTarget | undefined> = []
+
+/** Let temporary hall features share the same hold-E ring as residents and the upgrade pit. */
+export function registerHallPromptTarget(provider: () => HallPromptTarget | undefined) {
+  externalTargets.push(provider)
+}
 
 let prompt: Prompt | undefined
 let progress = 0
@@ -73,18 +80,27 @@ function targetNow(): Target | undefined {
   if (talk.open) return undefined
   // The pit's shot (or any other) and its sheet own the screen.
   if (pitCinematicPlaying() || cinematicPlaying() || isUpgradePickerOpen() || isSellOpen()) return undefined
+  const player = Transform.getOrNull(engine.PlayerEntity)?.position
+  const choices: Target[] = []
   const pit = pitTarget()
   const who = talk.near
   if (who) {
-    // The smith stands at the pit: whichever is nearer has the ring.
-    const p = Transform.getOrNull(engine.PlayerEntity)?.position
-    const folkNearer = !pit || !p || (who.x - p.x) ** 2 + (who.z - p.z) ** 2 <= (pit.x - p.x) ** 2 + (pit.z - p.z) ** 2
-    if (folkNearer) return {
+    choices.push({
       key: 'folk:' + who.title, x: who.x, z: who.z, at: who.title === 'Quartermaster' ? AT_QUARTERMASTER : AT,
       title: t(who.title), hint: t('hold to talk'), run: openTalk
-    }
+    })
   }
-  return pit
+  if (pit) choices.push(pit)
+  for (const provider of externalTargets) {
+    const target = provider()
+    if (target) choices.push(target)
+  }
+  if (!player || choices.length < 2) return choices[0]
+  choices.sort((a, b) =>
+    (a.x - player.x) ** 2 + (a.z - player.z) ** 2 -
+    ((b.x - player.x) ** 2 + (b.z - player.z) ** 2)
+  )
+  return choices[0]
 }
 
 function pitTarget(): Target | undefined {

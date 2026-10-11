@@ -11,7 +11,7 @@ import { getPlayerCharacterState, setPumpkinCurse } from './playerCharacter'
 import { myPhase } from './party'
 import { HUB } from './partyLookup'
 import { isTitleOpen } from './titleScreen'
-import { GW_BOARD, GW_BOARD_MILESTONES, GW_BOARD_TOKENS, GW_EVENT_END, GW_WHEEL, GwItem, GwRisingPhase, risingAt } from './shared/gravewatch'
+import { GW_BOARD, GW_BOARD_MILESTONES, GW_BOARD_TOKENS, GW_EVENT_END, GW_RISINGS, GW_WHEEL, GwItem, GwRisingPhase, risingAt } from './shared/gravewatch'
 import { RISING_PARTY } from './shared/levels'
 import { fxSound } from './combatFx'
 import { t } from './i18n'
@@ -615,9 +615,9 @@ export function gravewatchGrant() {
   ask('grant')
 }
 
-export function gravewatchRising(what: 'signup' | 'unsign' | 'join' | 'leave') {
+export function gravewatchRising(what: 'signup' | 'unsign' | 'join' | 'leave' | 'launch-cinematic' | 'launch-skip') {
   ask(what)
-  if (what === 'join' || what === 'leave') closeGravewatch()
+  if (what === 'join' || what === 'leave' || what.startsWith('launch-')) closeGravewatch()
 }
 
 /** Hand the wheel's curse to a party member, or wear it yourself ('' ). */
@@ -628,6 +628,7 @@ export function gravewatchCurse(target: string) {
 /** The hall button's second line: what is waiting today. */
 export function gravewatchButtonLine(): string {
   const clock = risingClock()
+  if (clock.phase === 'fight' && clock.start === GW_RISINGS[0] && sheet.arena === 0) return t('The Rising is near. Stay in the hall!')
   if (clock.phase === 'fight') return t('The Rising is on. Join!')
   if (clock.phase === 'lobby') return t('The Rising in {m} min', { m: Math.max(1, Math.ceil(clock.seconds / 60)) })
   if (sheet.known && sheet.runs < RUN_TOKENS) return t('Run ready')

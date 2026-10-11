@@ -4,22 +4,25 @@
 // changes, rebuilds the dungeon for it and puts the player on the entrance.
 
 import { engine, InputModifier, PointerLock, Transform } from '@dcl/sdk/ecs'
+import { Vector3 } from '@dcl/sdk/math'
 import { markMilestone } from './clientInfo'
+import { COURTYARD } from './courtyard'
 import { getDungeonState, loadDungeon } from './dungeon'
-import { snapCrawlerCameraToPlayer } from './dungeon/crawlerCamera'
+import { YARD_RISING_ENTRY } from './dungeon/barrowYard'
+import { isCrawlerCameraOn, snapCrawlerCameraToPlayer } from './dungeon/crawlerCamera'
 import { PIT_GATE_REACH, PIT_GATE_TAG } from './dungeon/hub'
 import { setClientRun } from './dungeonEnemies'
 import { getLootState, getRunLoot, resetRunLoot } from './loot'
 import { isClientSynced, localAddress } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { HUB, setPartyLookup } from './partyLookup'
-import { movePlayerToSpawn, movePlayerToSpawnAndWait } from './playerPlacement'
+import { movePlayerToSpawn, movePlayerToSpawnAndWait, preparePlayerForCameraReturn } from './playerPlacement'
 import { applyCameraSetting, getSettings, setGravecallerRevealSeen } from './settings'
 import { isRealmPreloaded } from './preloadPlan'
 import { t } from './i18n'
 import { getPickerState, setCharacterProgress } from './characterPicker'
 import { getPlayerCharacterState } from './playerCharacter'
-import { COMING_SOON, DIFFICULTIES, difficultyById, HUB_LEVEL, levelById, LEVELS, MAX_PARTY, RAID_PARTY, RealmDefinition } from './shared/levels'
+import { COMING_SOON, DIFFICULTIES, difficultyById, HUB_LEVEL, levelById, LEVELS, MAX_PARTY, RAID_PARTY, RealmDefinition, RISING_PARTY } from './shared/levels'
 import { fxSound } from './combatFx'
 import { beginSceneTransition } from './sceneTransitionUi'
 import { isTitleOpen } from './titleScreen'
@@ -101,6 +104,8 @@ export type PartyInfo = {
   wait: number
   /** The Rising only: the crowd its waves were sized for. */
   crowd: number
+  /** The Rising only: cinematic or skip, selected by its manual launch. */
+  intro: string
 }
 
 export type RunResult = {
@@ -151,6 +156,8 @@ let appliedRun = -1
 let appliedState: PartyInfo['state'] | undefined = undefined
 /** How long a hall notice stays up. */
 const NOTICE_SECONDS = 9
+const RISING_INTRO_VIDEO = 'https://decentracraft.app/media/the-rising-intro-v3.mp4'
+const RISING_OUTRO_VIDEO = 'https://decentracraft.app/media/the-rising-outro-v1.mp4'
 /** Coins when the run began, to show what the run paid. */
 let coinsAtStart = 0
 let initialized = false
@@ -165,7 +172,7 @@ export function initializeParty() {
       id: p.id, leader: p.leader.toLowerCase(), level: p.level, diff: p.diff,
       state: (p.state === 'running' || p.state === 'done' ? p.state : 'open'),
       members: p.members.map((m) => m.toLowerCase()), ready: p.ready.map((m) => m.toLowerCase()),
-      time: p.time, slain: p.slain, total: p.total, won: p.won, run: p.run, wait: p.wait, crowd: p.crowd
+      time: p.time, slain: p.slain, total: p.total, won: p.won, run: p.run, wait: p.wait, crowd: p.crowd, intro: p.intro
     }))
     // A party we were not in a moment ago: the pages start where it is going.
     const mine = myParty()
@@ -192,6 +199,14 @@ export function initializeParty() {
     if (at >= 0) invites.splice(at, 1)
     invites.unshift({ from, party: msg.party, level: msg.level, diff: msg.diff, left: INVITE_SECONDS })
     fxSound('notify', 0.6)
+  })
+  onNet('gwRisingEnd', (msg) => {
+    if (!msg.won || myParty()?.id !== RISING_PARTY) return
+    beginSceneTransition('', () => undefined, {
+      videoUrl: RISING_OUTRO_VIDEO,
+      // The edit is already fully black here; hand off before the native player reaches its last frame.
+      videoSeconds: 29.5
+    })
   })
   engine.addSystem(update)
 }
@@ -541,15 +556,46 @@ function enterRun(party: PartyInfo) {
   const level = levelById(party.level)
   state.levelId = level.id
   closeLobby()
+  const risingIntro = party.id === RISING_PARTY && party.intro === 'cinematic' && party.time < 8
+    ? {
+      videoUrl: RISING_INTRO_VIDEO,
+      // Stop on the edit's final black frame, just before the native player reaches its endpoint.
+      videoSeconds: 31.8,
+      chapter: {
+        eyebrow: 'CHAPTER I',
+        title: 'KNOCK, KNOCK',
+        lines: ['“Who’s there?”', '“The dead.”', '“The dead who?”', '“The dead don’t wait for an invitation.”'],
+        seconds: 5
+      }
+    }
+    : undefined
   beginSceneTransition(t(level.name), async () => {
     setClientRun({ party: party.id, level: party.level, diff: party.diff, crowd: party.crowd })
     applyCameraSetting()
     loadDungeon(level.seed, level.style)
-    await movePlayerToSpawnAndWait()
+    if (party.id === RISING_PARTY) {
+      const spawn = risingSpawn(localAddress())
+      const focus = Vector3.create(88, COURTYARD.characterFloorY + 1.5, YARD_RISING_ENTRY.z)
+      await preparePlayerForCameraReturn(spawn, isCrawlerCameraOn() ? undefined : focus)
+    } else {
+      await movePlayerToSpawnAndWait()
+    }
     snapCrawlerCameraToPlayer()
     markMilestone(`dungeon:${level.id}`)
     console.log(`[DG] entering ${level.name} (${difficultyById(party.diff).name}) with party ${party.id}, run ${party.run}`)
-  })
+  }, risingIntro)
+}
+
+/** Spread the mass arrival inside the Lychgate before its two wards seal. */
+function risingSpawn(id: string): Vector3 {
+  let hash = 0
+  for (let i = 0; i < id.length; i++) hash = ((hash * 31) + id.charCodeAt(i)) >>> 0
+  const offset = -7 + (hash % 1000) / 999 * 14
+  return Vector3.create(
+    YARD_RISING_ENTRY.x,
+    COURTYARD.characterFloorY,
+    YARD_RISING_ENTRY.z + offset
+  )
 }
 
 function enterHub() {

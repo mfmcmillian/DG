@@ -7,8 +7,9 @@
 // hit-stop) lives in combatFx; loot in loot.ts.
 
 import {
-  ColliderLayer, EasingFunction, engine, Entity, InputAction, InputModifier, inputSystem, Material, MaterialTransparencyMode, MeshCollider,
-  MeshRenderer, pointerEventsSystem, PointerEventType, PointerLock, PrimaryPointerInfo, Transform, Tween, UiCanvasInformation
+  ColliderLayer, EasingFunction, engine, Entity, InputAction, InputModifier, inputSystem, LightSource, Material, MaterialTransparencyMode, MeshCollider,
+  MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_PlaybackState, pointerEventsSystem, PointerEventType, PointerLock,
+  PrimaryPointerInfo, Transform, Tween, UiCanvasInformation
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
@@ -112,6 +113,8 @@ type Enemy = CombatPose & {
   brain: RivalBrain; engaged: boolean; returningHome: boolean; dead: boolean; deadSeconds: number
   loading: 'loading' | 'ready' | 'error'; loadSeconds: number
   ring: Decal; ritual?: Decal
+  /** Persistent hostile marker, separate from attack telegraphs. */
+  hostile: Decal
   hitStop: number
   /** Set once per wind-up so its sound plays a single time. */
   announced: boolean
@@ -126,6 +129,8 @@ type Enemy = CombatPose & {
   targetId?: string
   bossBrain?: BossBrain
   hyperArmor: boolean
+  /** The public raid boss may only be interrupted once in this window. */
+  interruptReady: number
   rollSeconds: number
   rollDir: number
   /** Seconds left of answering a blow from outside the leash: face it, close to the edge, do not chase. */
@@ -154,7 +159,7 @@ type Enemy = CombatPose & {
 type PendingShot = { at: number; target: string; from: Vector3; aim: Vector3; damage: number; stagger: number }
 
 /** A sealed doorway in the gauntlet (client only): the way on out of a stage, lifted once the stage is cleared. */
-type Gate = { stage: number; entity: Entity; open: boolean }
+type Gate = { stage: number; entity: Entity; parts: Entity[]; visual?: Entity; open: boolean }
 
 type EnemyPath = { key: string; cells: Array<{ cx: number; cy: number }>; age: number }
 
@@ -181,13 +186,20 @@ export function enemyPreloadAssets(styleId: StyleId = 'open'): string[] {
 
 const SLAM_RADIUS = 3.2
 const SLAM_DAMAGE = 32
-/** An anchored boss's hellfire: a circle marked under a hero, which burns after the wind-up. Cast this often while engaged. */
+/** The public raid boss's hellfire: a circle marked under a hero, which burns after the wind-up. */
 const HELLFIRE_EVERY = 7
-const HELLFIRE_WINDUP = 1.5
+const HELLFIRE_CHARGE = 0.9
+const HELLFIRE_FLIGHT = 0.45
+const HELLFIRE_GROUND_WARN = 0.9
+const HELLFIRE_WINDUP = HELLFIRE_CHARGE + HELLFIRE_FLIGHT + HELLFIRE_GROUND_WARN
 const HELLFIRE_RADIUS = 3
 const HELLFIRE_DAMAGE = 30
+/** A crowd may interrupt the Demon, but cannot chain hit reactions forever. */
+const RISING_INTERRUPT_COOLDOWN = 4
 /** The Rising's Demon raises his next wave by this clock when his health has not called it sooner. */
 const RISING_RAISE_SECONDS = 25
+/** Minimum breathing room between the Demon's raises, even if a geared crowd crosses several health thresholds at once. */
+const RISING_RAISE_GAP_SECONDS = 4
 const CORPSE_SECONDS = 4
 const BODY_RADIUS = 0.42
 /** Soft lock-on only engages once a target is just about in reach, within this half-angle. */
@@ -563,7 +575,7 @@ function createSim(
   const previous = sim
   sim = s
   const healthScale = level.health * diff.health
-  // The Rising is the yard with the Demon in it: his own cast and one stage sized to the crowd (src/dungeon/barrowYard.ts).
+  // The Rising is the yard's sealed Lychgate followed by the Demon, both sized to the crowd (src/dungeon/barrowYard.ts).
   const rising = party === RISING_PARTY
   const roster = rising ? risingRoster() : rosterFor(style.id)
   const stages = rising ? risingStages(risingAddsPerRaise(crowd)) : stagesFor(style.id)
@@ -663,7 +675,10 @@ function spawnGauntlet(s: Sim, stages: readonly Stage[], roster: Roster, healthS
         s.enemies.push(e)
       })
     })
-    if (stage.gate && !isHeadless()) s.gauntlet!.gates.push(buildGate(s, si, stage.gate))
+    if (!isHeadless()) {
+      const gates = stage.gates ?? (stage.gate ? [stage.gate] : [])
+      for (const gate of gates) s.gauntlet!.gates.push(buildGate(s, si, gate))
+    }
   })
 }
 
@@ -673,23 +688,150 @@ function buildGate(s: Sim, stage: number, gate: [[number, number], [number, numb
   const side: Side = by < y ? 'n' : by > y ? 's' : bx < x ? 'w' : 'e'
   const m = edgeMidpoint(s.style, { x, y, side })
   const opening = DOOR_OPENINGS[s.style.door] ?? { width: 3.8, height: 4.5 }
+  const crypt = isCryptKit(s.style.id)
+  // The authored crypt arches flare outside the nominal gameplay opening.
+  const width = opening.width * (crypt ? 2 : 1)
+  const height = opening.height * (crypt ? 1.08 : 1)
   const entity = engine.addEntity()
   Transform.create(entity, {
-    position: Vector3.create(m.x, COURTYARD.characterFloorY + opening.height / 2, m.z),
+    position: Vector3.create(m.x, COURTYARD.characterFloorY + height / 2, m.z),
     rotation: Quaternion.fromEulerDegrees(0, sideYaw(side), 0),
-    scale: Vector3.create(opening.width, opening.height, 0.3)
+    scale: Vector3.create(width, height, 0.3)
   })
-  MeshRenderer.setBox(entity)
   MeshCollider.setBox(entity, ColliderLayer.CL_PHYSICS | ColliderLayer.CL_POINTER)
+  if (crypt) {
+    const ward = buildSpectralGate(entity)
+    return { stage, entity, parts: ward.parts, visual: ward.visual, open: false }
+  }
+
+  MeshRenderer.setBox(entity)
   // The fortress bars its doors with dark iron; the pass seals its arches with ice; the goblins drop a spiked log gate; the crypt's are warded with grave-light.
   Material.setPbrMaterial(entity, s.style.id === 'pass'
     ? { albedoColor: Color4.create(0.62, 0.8, 0.95, 0.82), emissiveColor: Color3.create(0.25, 0.45, 0.7), emissiveIntensity: 0.9, metallic: 0.1, roughness: 0.15, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND }
     : s.style.id === 'bog'
       ? { albedoColor: Color4.create(0.3, 0.22, 0.12, 1), emissiveColor: Color3.create(0.25, 0.6, 0.12), emissiveIntensity: 0.8, metallic: 0.05, roughness: 0.9 }
-      : isCryptKit(s.style.id)
-        ? { albedoColor: Color4.create(0.3, 0.75, 0.5, 0.55), emissiveColor: Color3.create(0.2, 0.9, 0.45), emissiveIntensity: 1.1, metallic: 0.0, roughness: 0.3, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND }
-        : { albedoColor: Color4.create(0.16, 0.14, 0.15, 1), emissiveColor: Color3.create(0.6, 0.08, 0.03), emissiveIntensity: 1.4, metallic: 0.7, roughness: 0.55 })
-  return { stage, entity, open: false }
+      : { albedoColor: Color4.create(0.16, 0.14, 0.15, 1), emissiveColor: Color3.create(0.6, 0.08, 0.03), emissiveIntensity: 1.4, metallic: 0.7, roughness: 0.55 })
+  return { stage, entity, parts: [], open: false }
+}
+
+/** Layered grave-light, iron ribs and rising motes: the Rising's ward from the film, built cheaply from primitives. */
+function buildSpectralGate(root: Entity): { parts: Entity[]; visual: Entity } {
+  const parts: Entity[] = []
+  const visual = engine.addEntity()
+  parts.push(visual)
+  Transform.create(visual, { parent: root })
+  const addBox = (x: number, y: number, w: number, h: number, glow: boolean, roll = 0) => {
+    const e = engine.addEntity()
+    parts.push(e)
+    Transform.create(e, {
+      parent: visual, position: Vector3.create(x, y, glow ? -0.18 : 0),
+      rotation: Quaternion.fromEulerDegrees(0, 0, roll), scale: Vector3.create(w, h, glow ? 0.35 : 0.58)
+    })
+    MeshRenderer.setBox(e)
+    Material.setPbrMaterial(e, glow ? {
+      albedoColor: Color4.create(0.08, 0.75, 0.34, 0.82),
+      emissiveColor: Color3.create(0.18, 1, 0.42), emissiveIntensity: 4.2,
+      metallic: 0, roughness: 0.22, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND, castShadows: false
+    } : {
+      albedoColor: Color4.create(0.025, 0.055, 0.038, 1),
+      emissiveColor: Color3.create(0.04, 0.36, 0.14), emissiveIntensity: 1.8,
+      metallic: 0.82, roughness: 0.3, castShadows: false
+    })
+  }
+
+  const veil = engine.addEntity()
+  parts.push(veil)
+  Transform.create(veil, { parent: visual, position: Vector3.create(0, 0, -0.42), scale: Vector3.create(1.02, 1.02, 1) })
+  MeshRenderer.setPlane(veil)
+  Material.setPbrMaterial(veil, {
+    texture: Material.Texture.Common({ src: 'images/fx/smoke_01.png' }),
+    emissiveTexture: Material.Texture.Common({ src: 'images/fx/smoke_01.png' }),
+    albedoColor: Color4.create(0.12, 0.9, 0.42, 0.34),
+    emissiveColor: Color3.create(0.08, 1, 0.35), emissiveIntensity: 3.2,
+    transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND, castShadows: false
+  })
+
+  // Heavy outer frame and uneven prison ribs keep the ward readable against the pale crypt.
+  addBox(-0.49, 0, 0.045, 1.04, false)
+  addBox(0.49, 0, 0.045, 1.04, false)
+  addBox(0, 0.49, 1.02, 0.035, false)
+  addBox(0, -0.49, 1.02, 0.035, false)
+  for (let i = -4; i <= 4; i++) addBox(i * 0.105, 0, 0.018, 0.97, false, i % 2 === 0 ? -2 : 2)
+  addBox(0, 0.27, 0.94, 0.015, false, -1.5)
+  addBox(0, -0.25, 0.94, 0.015, false, 1.5)
+
+  // A broken rune sigil and diagonal currents make it magical rather than a tinted wall.
+  addBox(-0.1, 0.03, 0.018, 0.36, true, 42)
+  addBox(0.1, 0.03, 0.018, 0.36, true, -42)
+  addBox(-0.23, -0.08, 0.012, 0.48, true, -24)
+  addBox(0.24, 0.12, 0.012, 0.43, true, 27)
+
+  // Two heavy chains hang from the arch. Alternating links catch the green light as the ward shudders.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const y = 0.4 - i * 0.12
+      const x = side * (0.39 - Math.sin(i * 1.7) * 0.018)
+      const roll = (i % 2 === 0 ? 28 : -28) * side
+      addBox(x, y, 0.026, 0.105, false, roll)
+      addBox(x + side * 0.018, y - 0.055, 0.012, 0.055, true, -roll)
+    }
+  }
+
+  const motes = engine.addEntity()
+  parts.push(motes)
+  Transform.create(motes, { parent: visual, position: Vector3.create(0, -0.42, -0.7) })
+  ParticleSystem.create(motes, {
+    texture: { src: 'images/fx/sparkle.png' },
+    blendMode: 1 as PBParticleSystem_BlendMode,
+    rate: 28, maxParticles: 60, lifetime: 2.8, gravity: 0,
+    initialSize: { start: 0.025, end: 0.065 },
+    sizeOverTime: { start: 0.3, end: 1.1 },
+    initialColor: { start: Color4.create(0.35, 1, 0.5, 1), end: Color4.create(0.08, 0.7, 0.3, 0.85) },
+    colorOverTime: { start: Color4.create(1, 1, 1, 0), end: Color4.create(1, 1, 1, 0) },
+    initialVelocitySpeed: { start: 0.08, end: 0.22 },
+    additionalForce: Vector3.create(0, 0.24, 0),
+    shape: ParticleSystem.Shape.Box({ size: Vector3.create(0.9, 0.7, 0.3) }),
+    active: true, loop: true, prewarm: true, playbackState: 0 as PBParticleSystem_PlaybackState
+  })
+
+  const smoke = engine.addEntity()
+  parts.push(smoke)
+  Transform.create(smoke, { parent: visual, position: Vector3.create(0, -0.32, -0.55) })
+  ParticleSystem.create(smoke, {
+    texture: { src: 'images/fx/smoke_01.png' },
+    blendMode: 0 as PBParticleSystem_BlendMode,
+    rate: 5, maxParticles: 14, lifetime: 3.5, gravity: 0,
+    initialSize: { start: 0.08, end: 0.18 },
+    sizeOverTime: { start: 0.5, end: 1.4 },
+    initialColor: { start: Color4.create(0.08, 0.75, 0.28, 0.28), end: Color4.create(0.22, 1, 0.45, 0.18) },
+    colorOverTime: { start: Color4.create(1, 1, 1, 0), end: Color4.create(1, 1, 1, 0) },
+    initialVelocitySpeed: { start: 0.02, end: 0.09 },
+    additionalForce: Vector3.create(0.025, 0.12, 0),
+    shape: ParticleSystem.Shape.Box({ size: Vector3.create(0.95, 0.75, 0.2) }),
+    active: true, loop: true, prewarm: true, playbackState: 0 as PBParticleSystem_PlaybackState
+  })
+
+  const light = engine.addEntity()
+  parts.push(light)
+  Transform.create(light, { parent: visual, position: Vector3.create(0, 0, -1.2) })
+  LightSource.create(light, {
+    type: LightSource.Type.Point({}), color: Color3.create(0.22, 1, 0.42),
+    intensity: 3.5, range: 9, shadow: false, active: true
+  })
+  return { parts, visual }
+}
+
+function tickSpectralGates(s: Sim) {
+  for (let i = 0; i < (s.gauntlet?.gates.length ?? 0); i++) {
+    const gate = s.gauntlet!.gates[i]
+    if (!gate.visual || gate.open) continue
+    const t = Transform.getMutable(gate.visual)
+    const seed = i * 1.73
+    // Uneven high-frequency movement reads as restrained supernatural force, not a swaying prop.
+    t.position.x = Math.sin(elapsed * 15 + seed) * 0.004 + Math.sin(elapsed * 31 + seed) * 0.0015
+    t.position.y = Math.sin(elapsed * 19 + seed * 2) * 0.0025
+    t.rotation = Quaternion.fromEulerDegrees(0, 0, Math.sin(elapsed * 13 + seed) * 0.32)
+  }
 }
 
 function openGate(g: Gate) {
@@ -707,7 +849,10 @@ function openGate(g: Gate) {
 
 function destroyGates(s: Sim) {
   if (!s.gauntlet) return
-  for (const g of s.gauntlet.gates) engine.removeEntity(g.entity)
+  for (const g of s.gauntlet.gates) {
+    for (const part of g.parts) engine.removeEntity(part)
+    engine.removeEntity(g.entity)
+  }
   s.gauntlet.gates = []
 }
 
@@ -862,12 +1007,14 @@ function spawnEnemy(home: CombatPose, archetype: Archetype, boss: boolean): Enem
     health: archetype.health, recovery: 0, stagger: 0, blocking: false, visible: false,
     motion: 'combat_idle', healthBar: createEnemyHealthBar(body), brain: createRivalBrain(), slamming: false,
     engaged: false, returningHome: false, dead: false, deadSeconds: 0, loading: isHeadless() ? 'ready' : 'loading', loadSeconds: 0,
-    ring: createDecal('ring'), ritual: boss ? createDecal('ritual') : undefined, hitStop: 0, announced: false, stillSeconds: 0,
-    bossBrain: boss ? createBossBrain() : undefined, hyperArmor: false, rollSeconds: 0, rollDir: 1,
+    ring: createDecal('ring'), ritual: boss ? createDecal('ritual') : undefined, hostile: createDecal('ring'),
+    hitStop: 0, announced: false, stillSeconds: 0,
+    bossBrain: boss ? createBossBrain() : undefined, hyperArmor: false, interruptReady: 0, rollSeconds: 0, rollDir: 1,
     provoked: 0, strayed: false, asleep: false, stage: -1, wave: -1,
     shots: [], castTimer: 0, fuse: -1, exploded: false, hellfireIn: HELLFIRE_EVERY * 0.6
   }
   if (!isHeadless()) {
+    Transform.getMutable(enemy.hostile.entity).parent = root
     const pointer = engine.addEntity()
     enemy.pointer = pointer
     Transform.create(pointer, {
@@ -904,6 +1051,7 @@ function despawn(e: Enemy) {
   destroyEquipmentAvatar(e.body)
   destroyDecal(e.ring)
   if (e.ritual) destroyDecal(e.ritual)
+  destroyDecal(e.hostile)
   if (e.pointer !== undefined) engine.removeEntity(e.pointer)
   engine.removeEntity(e.body)
   engine.removeEntity(e.root)
@@ -950,6 +1098,7 @@ function updateEnemies(deltaTime: number) {
     return
   }
   sim = clientSim
+  tickSpectralGates(clientSim)
   const local = getPlayerCombatPose()
   const fighters = allFighters(local).filter((f) => f.local || partyOf(f.address) === clientSim!.party)
   state.visible = !!local
@@ -1164,19 +1313,22 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
   else if (anyLoading && !engagedEnemy) state.phase = 'loading'
   else state.phase = engagedEnemy ? 'fighting' : 'idle'
   if (engagedEnemy && !defeated) {
-    state.name = engagedEnemy.archetype.name
-    state.health = engagedEnemy.health
-    state.maxHealth = engagedEnemy.maxHealth
-    if (engagedEnemy.boss && engagedEnemy.bossBrain) {
-      state.bossPhase = engagedEnemy.bossBrain.phase
-      state.bossLabel = bossPhaseLabel(engagedEnemy.bossBrain.phase)
+    // Adds may stand closer to the local hero, but a live engaged boss owns the
+    // encounter HUD so its health bar and phase never disappear during a raise.
+    const hudEnemy = enemies.find((e) => e.boss && e.engaged && !e.dead && !e.asleep) ?? engagedEnemy
+    state.name = hudEnemy.archetype.name
+    state.health = hudEnemy.health
+    state.maxHealth = hudEnemy.maxHealth
+    if (hudEnemy.boss && hudEnemy.bossBrain) {
+      state.bossPhase = hudEnemy.bossBrain.phase
+      state.bossLabel = bossPhaseLabel(hudEnemy.bossBrain.phase)
     } else {
       state.bossPhase = 0
       state.bossLabel = ''
     }
     if (noticeSeconds === 0) {
-      state.message = engagedEnemy.blocking
-        ? `${engagedEnemy.archetype.name} guarding — heavies and the third light break through`
+      state.message = hudEnemy.blocking
+        ? `${hudEnemy.archetype.name} guarding — heavies and the third light break through`
         : 'E light (x3 combo) · F heavy · Space block · Ctrl roll'
     }
   } else if (!defeated) {
@@ -1188,6 +1340,10 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
 }
 
 function tickEnemyPresentation(e: Enemy, dt: number) {
+  const marked = state.visible && e.visible && !e.dead && !e.asleep
+  const pulse = 0.78 + 0.08 * Math.sin(elapsed * 4 + e.stage)
+  updateDecal(e.hostile, marked, Vector3.Zero(), (e.boss ? 1.05 : 0.72) * e.archetype.scale, pulse,
+    e.boss ? Color3.create(1, 0.25, 0.05) : Color3.create(0.9, 0.08, 0.12))
   if (e.pointer !== undefined) {
     const active = tapWorldControlsEnabled() && e.loading === 'ready' && e.visible && !e.dead && !e.asleep && !e.returningHome
     if (active !== e.pointerActive) {
@@ -1211,7 +1367,9 @@ function pickTarget(e: Enemy, fighters: NetFighter[]): NetFighter | undefined {
     combatDistance(e.home, f) <= e.archetype.leash &&
     Math.abs(f.position.y - e.position.y) <= COMBAT_RULES.maximumVerticalReach + 1)
   if (living.length === 0) return undefined
-  const current = e.targetId ? living.find((f) => f.address === e.targetId) : undefined
+  // A roaming enemy commits to its target. A genuinely anchored enemy cannot
+  // chase, so it reconsiders every tick instead of staring at a distant hero.
+  const current = !e.archetype.anchored && e.targetId ? living.find((f) => f.address === e.targetId) : undefined
   if (current && combatDistance(e, current) <= e.archetype.leash) return current
   let best = living[0]
   let bestDistance = combatDistance(e, best)
@@ -1279,7 +1437,7 @@ function updateBoss(e: Enemy, dt: number, target: NetFighter, fighters: NetFight
     return
   }
 
-  const decision = updateBossBrain(brain, dt, combatDistance(e, target), canStartAttack(e) && e.rollSeconds <= 0, e.health, e.maxHealth)
+  const decision = updateBossBrain(brain, dt, combatDistance(e, target), canStartAttack(e) && e.rollSeconds <= 0, e.health, e.maxHealth, e.archetype.name)
   e.hyperArmor = decision.hyperArmor
   e.blocking = decision.block
   if (decision.notice) showNotice(decision.notice, 1.6)
@@ -1297,7 +1455,7 @@ function updateBoss(e: Enemy, dt: number, target: NetFighter, fighters: NetFight
     const pace = (brain.phase === 3 ? 1.25 : 1) * (e.recovery > 0 ? 0.5 : 1)
     walkToward(e, dt, target, stride * pace, COMBAT_RULES.approachStop)
   }
-  if (e.archetype.anchored && isHost()) tickHellfire(e, dt, fighters)
+  if (e.archetype.raidBoss && isHost()) tickHellfire(e, dt, fighters)
 
   if (decision.telegraphAttack) {
     const slam = decision.telegraphAttack === 'slam'
@@ -1729,11 +1887,15 @@ function tickGong(s: Sim, si: number, mine: Enemy[], awake: Enemy[], dt: number)
   const waves = g.stages[si].waves.length
   const nextWave = Math.max(...awake.map((e) => e.wave)) + 1
   if (nextWave >= waves) return
-  // An anchored boss also raises by the clock, once engaged, so the crowd never gets to settle on him.
+  // The public raid boss also raises by the clock, once engaged, so the crowd never gets to settle on him.
   g.waveTimer += king.engaged ? dt : 0
-  const byClock = !!king.archetype.anchored && g.waveTimer >= RISING_RAISE_SECONDS
+  // A bursty crowd can cross several health thresholds in one second. A
+  // negative timer is the Rising's short raise lock; normal dungeon bosses
+  // retain their existing threshold behavior.
+  if (king.archetype.raidBoss && g.waveTimer < 0) return
+  const byClock = !!king.archetype.raidBoss && g.waveTimer >= RISING_RAISE_SECONDS
   if (!byClock && king.health / king.maxHealth > 1 - nextWave / waves) return
-  g.waveTimer = 0
+  g.waveTimer = king.archetype.raidBoss ? -RISING_RAISE_GAP_SECONDS : 0
   wakeWave(s, si, nextWave)
   if (king.health > 0 && !king.swing) {
     king.swing = createSwing('roar', elapsed)
@@ -1801,10 +1963,15 @@ function presentEnemyFx(fx: EnemyFxNet) {
       fxSound('gong', 1)
       if (noticeSeconds === 0) showNotice('The Goblin King sounds the gong!', 2.5)
       return
-    case 'hellfire':
-      hellfires.push({ at: Vector3.create(fx.x, COURTYARD.characterFloorY, fx.z), age: 0, decal: createDecal('crack') })
+    case 'hellfire': {
+      const caster = sim?.enemies[fx.i]
+      const from = caster
+        ? Vector3.create(caster.position.x, caster.position.y + 2.15 * caster.archetype.scale, caster.position.z)
+        : Vector3.create(fx.x, COURTYARD.characterFloorY + 3, fx.z)
+      hellfires.push(createHellfireFx(from, Vector3.create(fx.x, COURTYARD.characterFloorY, fx.z)))
       fxSound('roar', 0.5)
       return
+    }
     case 'raise': {
       // Grave-light out of the circle, and over every skeleton that just stood up.
       fxMagicBurst(at, Color4.create(0.3, 1, 0.5, 1), 1.6)
@@ -2560,9 +2727,14 @@ function applyPlayerHit(
   const warded = e.archetype.kind !== 'totem' && nearestTotem(e) !== undefined
   const damage = armored ? Math.max(1, Math.round(dealt * 0.55)) : warded ? Math.max(1, Math.round(dealt * TOTEM_WARD)) : dealt
   e.health = Math.max(0, e.health - damage)
-  const freeze = heavy || context.finisher ? 0.09 : 0.06
-  e.hitStop = freeze
-  setEquipmentTimeScale(e.body, 0.02)
+  if (e.health === 0) {
+    kill(e)
+    return
+  }
+  if (!e.archetype.raidBoss) {
+    e.hitStop = heavy || context.finisher ? 0.09 : 0.06
+    setEquipmentTimeScale(e.body, 0.02)
+  }
   if (!hit.interrupt || armored) return
   // The Warlord's poise: a single arrow or bolt wounds him but does not stop him
   // (the third of a string still does), and nothing stops a leap or a roll once
@@ -2570,21 +2742,23 @@ function applyPlayerHit(
   // never reaches anyone.
   const rangedLight = (motion === 'bow_shoot' || motion === 'cast_bolt') && !context.finisher
   const committed = e.swing?.motion === 'leap' || e.rollSeconds > 0
-  if (e.boss && (rangedLight || committed) && e.health > 0) return
+  if (e.boss && (rangedLight || committed)) return
+  if (e.archetype.raidBoss) {
+    if (elapsed < e.interruptReady) return
+    e.interruptReady = elapsed + RISING_INTERRUPT_COOLDOWN
+    e.hitStop = heavy || context.finisher ? 0.09 : 0.06
+    setEquipmentTimeScale(e.body, 0.02)
+  }
   e.swing = undefined
   e.slamming = false
   e.blocking = false
   hideDecals(e)
   resetRivalBrain(e.brain, 0.1, false)
-  if (e.health === 0) {
-    kill(e)
-    return
-  }
   // A totem neither reels nor gives ground; it only splinters a little.
   if (e.archetype.kind === 'totem') return
   e.stagger = hit.stagger
   playMotion(e, 'hit', true)
-  move(e, Math.sin(attacker.facing) * hit.knockback, Math.cos(attacker.facing) * hit.knockback)
+  if (!e.archetype.raidBoss) move(e, Math.sin(attacker.facing) * hit.knockback, Math.cos(attacker.facing) * hit.knockback)
   syncTransform(e)
 }
 
@@ -2873,22 +3047,26 @@ function applySkillHit(attacker: CombatPose, e: Enemy, def: SkillDef, context: {
   const hit = skillHit(def, guarded, context.weapon)
   // Skills carry a heavy's weight: hyper armour does not blunt them.
   e.health = Math.max(0, e.health - withMight(hit.damage, context.might))
+  if (e.health === 0) {
+    kill(e)
+    return
+  }
+  const committed = e.swing?.motion === 'leap' || e.rollSeconds > 0
+  if (e.boss && committed) return
+  if (e.archetype.raidBoss) {
+    if (elapsed < e.interruptReady) return
+    e.interruptReady = elapsed + RISING_INTERRUPT_COOLDOWN
+  }
   e.hitStop = 0.09
   setEquipmentTimeScale(e.body, 0.02)
-  const committed = e.swing?.motion === 'leap' || e.rollSeconds > 0
-  if (e.boss && committed && e.health > 0) return
   e.swing = undefined
   e.slamming = false
   e.blocking = false
   hideDecals(e)
   resetRivalBrain(e.brain, 0.1, false)
-  if (e.health === 0) {
-    kill(e)
-    return
-  }
   e.stagger = hit.stagger
   playMotion(e, 'hit', true)
-  move(e, Math.sin(attacker.facing) * hit.knockback, Math.cos(attacker.facing) * hit.knockback)
+  if (!e.archetype.raidBoss) move(e, Math.sin(attacker.facing) * hit.knockback, Math.cos(attacker.facing) * hit.knockback)
   syncTransform(e)
 }
 
@@ -3585,14 +3763,14 @@ function advanceSwing(e: Enemy, dt: number, target: NetFighter, fighters: NetFig
   }
 }
 
-/** The slam's reach: the boss's whole arm's length when he is anchored, the usual circle (wider in his last phase) otherwise. */
+/** The slam's reach: the public raid boss uses his whole arm's length. */
 function slamRadiusOf(e: Enemy): number {
-  if (e.archetype.anchored) return (e.archetype.profile.slamRange ?? 6) * 0.9
+  if (e.archetype.raidBoss) return (e.archetype.profile.slamRange ?? 6) * 0.9
   return e.bossBrain?.phase === 3 ? 4.1 : SLAM_RADIUS
 }
 
 /**
- * Host: an anchored boss marks hellfire under a hero who stands off beyond his
+ * Host: the public raid boss marks hellfire under a hero who stands off beyond his
  * slam (anyone, if all are close), and it burns after the wind-up. Clients get
  * the mark once and run the same clock on their own decal.
  */
@@ -3629,16 +3807,94 @@ function tickHellfire(e: Enemy, dt: number, fighters: NetFighter[]) {
   emitEnemyFx({ kind: 'hellfire', i: enemyIndex(e), j: -1, x: mark.position.x, y: e.position.y, z: mark.position.z, tx: 0, ty: 0, tz: 0, r: HELLFIRE_RADIUS })
 }
 
-/** Client: the hellfire marks burning down, each on its own decal. */
-type HellfireFx = { at: Vector3; age: number; decal: Decal }
+/** Client: the Demon gathers an orb, throws it, then the marked ground erupts. */
+type HellfireFx = {
+  at: Vector3
+  from: Vector3
+  age: number
+  decal: Decal
+  orb: Entity
+  motes: Entity[]
+  trailAt: number
+  launched: boolean
+  impacted: boolean
+}
 const hellfires: HellfireFx[] = []
+
+function fireSphere(position: Vector3, scale: number): Entity {
+  const entity = engine.addEntity()
+  Transform.create(entity, { position, scale: Vector3.create(scale, scale, scale) })
+  MeshRenderer.setSphere(entity)
+  Material.setPbrMaterial(entity, {
+    albedoColor: Color4.create(0.35, 0.025, 0.005, 1),
+    emissiveColor: Color3.create(1, 0.12, 0.015),
+    emissiveIntensity: 5,
+    roughness: 0.25,
+    metallic: 0,
+    castShadows: false
+  })
+  return entity
+}
+
+function createHellfireFx(from: Vector3, at: Vector3): HellfireFx {
+  const orb = fireSphere(from, 0.08)
+  const motes: Entity[] = []
+  for (let i = 0; i < 8; i++) motes.push(fireSphere(from, 0.055))
+  fxSound('fire_flare', 0.7)
+  return { at, from, age: 0, decal: createDecal('crack'), orb, motes, trailAt: 0, launched: false, impacted: false }
+}
 
 function tickHellfireFx(dt: number) {
   for (let i = hellfires.length - 1; i >= 0; i--) {
     const h = hellfires[i]
     h.age += dt
+    const orbTransform = Transform.getMutable(h.orb)
+    if (h.age < HELLFIRE_CHARGE) {
+      const charge = Math.min(1, h.age / HELLFIRE_CHARGE)
+      const size = 0.08 + 0.48 * charge
+      orbTransform.position = h.from
+      orbTransform.scale = Vector3.create(size, size, size)
+      for (let n = 0; n < h.motes.length; n++) {
+        const angle = (n / h.motes.length) * Math.PI * 2 + h.age * (4 + (n % 2))
+        const radius = 1.7 * (1 - charge) + 0.12
+        const mote = Transform.getMutable(h.motes[n])
+        mote.position = Vector3.create(
+          h.from.x + Math.cos(angle) * radius,
+          h.from.y + Math.sin(angle * 1.7) * radius * 0.55,
+          h.from.z + Math.sin(angle) * radius
+        )
+        const moteSize = 0.035 + charge * 0.055
+        mote.scale = Vector3.create(moteSize, moteSize, moteSize)
+      }
+      if (h.age >= h.trailAt) {
+        h.trailAt = h.age + 0.16
+        fxGlitter(h.from, Color4.create(1, 0.22, 0.04, 1))
+      }
+      continue
+    }
+    if (!h.launched) {
+      h.launched = true
+      for (const mote of h.motes) Transform.getMutable(mote).scale = Vector3.Zero()
+      fxSound('swing_heavy', 0.65)
+    }
+    const flight = Math.min(1, (h.age - HELLFIRE_CHARGE) / HELLFIRE_FLIGHT)
+    const target = Vector3.create(h.at.x, h.at.y + 0.35, h.at.z)
+    orbTransform.position = Vector3.lerp(h.from, target, flight)
+    const shotSize = 0.56 - 0.12 * flight
+    orbTransform.scale = Vector3.create(shotSize, shotSize, shotSize)
+    updateDecal(h.decal, true, h.at, HELLFIRE_RADIUS,
+      Math.min(1, (h.age - HELLFIRE_CHARGE) / (HELLFIRE_FLIGHT + HELLFIRE_GROUND_WARN)), Color3.create(1, 0.4, 0.05))
+    if (h.age >= h.trailAt && flight < 1) {
+      h.trailAt = h.age + 0.08
+      fxMagicBurst(orbTransform.position, Color4.create(1, 0.18, 0.025, 1), 0.18)
+    }
+    if (flight >= 1 && !h.impacted) {
+      h.impacted = true
+      orbTransform.scale = Vector3.Zero()
+      fxMagicBurst(target, Color4.create(1, 0.2, 0.03, 1), 0.9)
+      fxSound('fire_flare', 0.9)
+    }
     if (h.age < HELLFIRE_WINDUP) {
-      updateDecal(h.decal, true, h.at, HELLFIRE_RADIUS, h.age / HELLFIRE_WINDUP, Color3.create(1, 0.4, 0.05))
       continue
     }
     fxSlam(h.at, HELLFIRE_RADIUS)
@@ -3648,13 +3904,19 @@ function tickHellfireFx(dt: number) {
       fxMagicBurst(Vector3.create(h.at.x + Math.sin(a) * r, h.at.y + 0.2, h.at.z + Math.cos(a) * r), Color4.create(1, 0.45, 0.1, 1), 0.8)
     }
     fxSound('fire_flare', 0.8)
+    engine.removeEntity(h.orb)
+    for (const mote of h.motes) engine.removeEntity(mote)
     destroyDecal(h.decal)
     hellfires.splice(i, 1)
   }
 }
 
 function clearHellfireFx() {
-  for (const h of hellfires) destroyDecal(h.decal)
+  for (const h of hellfires) {
+    engine.removeEntity(h.orb)
+    for (const mote of h.motes) engine.removeEntity(mote)
+    destroyDecal(h.decal)
+  }
   hellfires.length = 0
 }
 

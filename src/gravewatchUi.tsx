@@ -21,7 +21,7 @@ import { isDeveloper } from './devAccess'
 import { t } from './i18n'
 import {
   etOffset, GW_BACKSTOPS, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_EVENT_END,
-  GW_HAT_STEPS, GW_ITEM_INFO, GW_ITEMS, GW_MULT, GW_PRICES, GW_RISING_FIGHT_EMBERS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_SPIN_COST,
+  GW_HAT_STEPS, GW_ITEM_INFO, GW_ITEMS, GW_MULT, GW_PRICES, GW_RISING_FIGHT_EMBERS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_RISINGS, GW_SPIN_COST,
   GW_TILE_MAX_LEVEL, GW_WHEEL, GW_WHEEL_PITY, GwItem, GwSegment, GwTileKind, tilePay
 } from './shared/gravewatch'
 import { RUN_END_STEP, RUN_EXTRA_COST, RUN_MILE, RUN_SPD_STEP, RUN_STATS, RUN_TIERS, RUN_TOKENS, RUN_TRAIN_MAX, runTrainCost, RunStat } from './shared/barrowRun'
@@ -845,15 +845,24 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
   const inside = inRisingArena()
   const unlock = clock.start > 0 ? GW_RISING_UNLOCKS[clock.start] : undefined
   const fight = clock.phase === 'fight'
-  const canJoin = !gw.guest && !gw.over && !inside && fight && !myParty()
+  const devTest = isDeveloper() && !fight && clock.phase !== 'closed'
+  // Opening night is launched by hand: until the host opens the yard, Play waits (late joiners may walk in after).
+  const awaitingHost = fight && clock.start === GW_RISINGS[0] && gw.arena === 0
+  const canJoin = !gw.guest && !gw.over && !inside && fight && !awaitingHost && !myParty()
   let headline = ''
   let sub = ''
   if (clock.phase === 'closed') {
     headline = t('The Risings are done.')
     sub = t('The Demon will not climb again this season.')
+  } else if (awaitingHost) {
+    headline = t('THE RISING IS NEAR')
+    sub = t('Stay in the hall. The host opens the Lychgate for everyone at once.')
   } else if (fight) {
     headline = t('THE RISING IS ON')
     sub = t('{n} heroes in the yard. Join before the gate shuts at 10 PM ET.', { n: gw.arena })
+  } else if (devTest) {
+    headline = 'MANUAL LAUNCH'
+    sub = 'Start the official raid from Settings > Developer.'
   } else if (clock.phase === 'lobby') {
     headline = t('The Rising begins')
     sub = t('Be in the hall; Play turns gold at 9:15.')
@@ -901,8 +910,8 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
     <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       {inside && <Action id="gw-rising-leave" text={t('Leave the yard')} onClick={() => gravewatchRising('leave')} width={220} height={46} scale={s} fontSize={15} accent="gold" />}
       {!inside && clock.phase !== 'closed' &&
-        <Glow on={fight && canJoin} scale={s}>
-          <Action id="gw-rising-join" text={t('Play')} onClick={() => gravewatchRising('join')}
+        <Glow on={canJoin} scale={s}>
+          <Action id="gw-rising-join" text={devTest ? 'Waiting for launch' : awaitingHost ? t('Waiting for the host') : t('Play')} onClick={() => gravewatchRising('join')}
             width={260} height={46} scale={s} fontSize={16} primary={fight} accent="gold" disabled={!canJoin} />
         </Glow>}
     </UiEntity>

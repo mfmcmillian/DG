@@ -30,6 +30,7 @@ import { goToNewHome, hasMoved } from './home'
 import { isTitleVideoShowing } from './titleVideo'
 import { getPreloadGroup, releasePreload } from './preload'
 import { t } from './i18n'
+import { cinematicPlaying } from './cinematics'
 import { LanguageRow } from './languageUi'
 import { heroGroupId, preloadCaption, PRELOAD_HUB } from './preloadPlan'
 import { BODY_TYPES, HAIR_STYLES, HAIR_COLORS, SKIN_TONES } from './appearance'
@@ -361,6 +362,7 @@ function TitleScreen() {
 }
 
 function TutorialOverlay() {
+  if (cinematicPlaying()) return null
   const view = tutorialView()
   if (!view) return null
   const { width, height, mobile } = uiViewport()
@@ -380,6 +382,8 @@ function TutorialOverlay() {
         uiTransform={{ width: '100%', height: 32 * s, margin: { top: 4 * s }, pointerFilter: 'none' }} />}
       {view.feedback && <Label value={`✓ ${t(view.feedback)}`} color={Color4.create(0.55, 1, 0.65, 1)} fontSize={18 * s} textWrap="nowrap"
         uiTransform={{ width: '100%', height: 28 * s, margin: { top: 4 * s }, pointerFilter: 'none' }} />}
+      {view.warning && <Label value={t(view.warning)} color={Color4.create(1, 0.45, 0.25, 1)} fontSize={20 * s} textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 30 * s, margin: { top: 4 * s }, pointerFilter: 'none' }} />}
       {view.phase === 'bow' && <UiEntity uiTransform={{ margin: { top: 14 * s }, pointerFilter: 'none' }}>
         <Action id="tutorial-equip-bow" text={t('Equip Bow')} onClick={equipTutorialBow} primary accent="gold"
           width={280} height={58} scale={s} fontSize={20} />

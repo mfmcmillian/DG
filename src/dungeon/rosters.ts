@@ -33,8 +33,10 @@ export type Archetype = {
   armor?: Omit<EquipmentLoadout, 'weapon'>
   /** Bogmaw's specialists (src/dungeonEnemies.ts, goblin section); melee when absent. */
   kind?: 'archer' | 'bomber' | 'shaman' | 'totem'
-  /** A raid boss: never leaves his spot, slams as wide as his reach, and drops hellfire on anyone who stands off (src/dungeonEnemies.ts). */
+  /** Never leaves its post or yields to body separation. */
   anchored?: boolean
+  /** Public-event rules: crowd poise, wide slam, hellfire, and timed add waves. */
+  raidBoss?: boolean
 }
 
 // The Starter-pack outfits the fortress rosters were built with. Hero defaults
@@ -278,9 +280,9 @@ const YARD: Roster = {
  */
 export const RISING_DEMON: Archetype = {
   name: 'The Demon', characterId: 'dk-demon', weapon: 'dk-halberd-01', health: 4200, scale: 3.0, damageScale: 2.4,
-  aggro: 20, leash: 45, speed: 0,
+  aggro: 20, leash: 45, speed: 0.85,
   profile: { blockChance: 0.05, pace: 0.75, pattern: ['slam', 'attack_heavy', 'slam', 'attack_light', 'slam'], slamRange: 6 },
-  role: 'boss', anchored: true
+  role: 'boss', raidBoss: true
 }
 const RISING: Roster = { ...CRYPT, boss: RISING_DEMON }
 

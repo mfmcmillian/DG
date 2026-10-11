@@ -14,7 +14,8 @@ import { cycleLobbyPickLevel, getLobbyPick } from './party'
 import { LEVELS } from './shared/levels'
 import { t } from './i18n'
 import { LanguageRow } from './languageUi'
-import { getGravewatch, grantTestEmbers } from './gravewatch'
+import { getGravewatch, grantTestEmbers, gravewatchRising } from './gravewatch'
+import { startGiftDrop } from './giftDrop'
 
 const { white, muted, gold, panel, card, line, goldLine } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
@@ -53,7 +54,7 @@ export function SettingsUi() {
   const developer = isDeveloper()
   const dev = developer && settings.devTools
   const mobile = uiViewport().mobile
-  const { scale: s, width, height, x, y } = layout(80 + (developer ? (dev ? (mobile ? 250 : 200) : 0) : -80))
+  const { scale: s, width, height, x, y } = layout(80 + (developer ? (dev ? (mobile ? 350 : 300) : 0) : -80))
   const inner = FRAME.width - 80
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
     <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />
@@ -184,6 +185,22 @@ export function SettingsUi() {
         <Label value={`Gravewatch: ${getGravewatch().embers} embers (server test ledger).`} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
         <Action id="settings-embers-add" text="+1000 embers" onClick={grantTestEmbers} width={136} height={38} scale={s} fontSize={13} accent="gold" />
+      </UiEntity>}
+
+      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value="Launch the official Rising for everyone currently eligible in the hall." color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="wrap"
+          uiTransform={{ width: (inner - 290) * s, height: '100%', pointerFilter: 'none' }} />
+        <UiEntity uiTransform={{ flexDirection: 'row', pointerFilter: 'none' }}>
+          <Action id="settings-rising-film" text="With film" onClick={() => { closeSettings(); gravewatchRising('launch-cinematic') }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
+          <UiEntity uiTransform={{ width: 8 * s, pointerFilter: 'none' }} />
+          <Action id="settings-rising-skip" text="Skip film" onClick={() => { closeSettings(); gravewatchRising('launch-skip') }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
+        </UiEntity>
+      </UiEntity>}
+
+      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value="Drop five mystery reward chests for heroes currently in the Great Hall." color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="wrap"
+          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
+        <Action id="settings-gift-drop" text="Drop chests" onClick={() => { closeSettings(); startGiftDrop() }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
       </UiEntity>}
 
       <Label value={t('Saved with your champion.')} color={muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"

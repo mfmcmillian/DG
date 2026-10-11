@@ -1,6 +1,7 @@
-import { engine, executeTask, InputModifier, Transform } from '@dcl/sdk/ecs'
+import { ColliderLayer, engine, Entity, executeTask, InputModifier, MeshCollider, Transform } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
 import { closePicker, openPicker } from './characterPicker'
+import { cinematicPlaying, playTutorialTargetPan } from './cinematics'
 import { COURTYARD } from './courtyard'
 import { DEFAULT_LOADOUTS, EquipmentLoadout } from './equipmentCatalog'
 import { closeTalk } from './hallTalk'
@@ -29,10 +30,18 @@ export type TutorialView = {
   progress: number
   goal: number
   feedback: string
+  warning: string
 }
 
 const START = Vector3.create(60.5, COURTYARD.characterFloorY, 54.5)
 const MELEE_TARGET = Vector3.create(60.5, COURTYARD.characterFloorY, 47)
+const MELEE_TARGET_FOCUS = Vector3.create(MELEE_TARGET.x, COURTYARD.characterFloorY + 1.25, MELEE_TARGET.z)
+const MELEE_TARGET_CAMERA = Vector3.create(64.5, COURTYARD.characterFloorY + 2.4, 51)
+const RANGED_TARGET_FOCUS = Vector3.create(67.8, COURTYARD.characterFloorY + 1.5, 50.5)
+const RANGED_TARGET_CAMERA = Vector3.create(63.2, COURTYARD.characterFloorY + 2.5, 53.5)
+/** The training-yard arch onto the great hall. */
+const EXIT_GATE = Vector3.create(58, COURTYARD.characterFloorY + 2.25, 50.5)
+const EXIT_GATE_SCALE = Vector3.create(0.35, 4.5, 3.8)
 /** Start across the yard, not already on the lesson's dummy: facing must be an intentional input. */
 const START_CAMERA_TARGET = Vector3.create(65, COURTYARD.characterFloorY + 1.2, 53)
 const RECRUIT_APPEARANCE = { bodyType: 'male' as const, hairStyle: 'short', hairColor: 'brown', skinTone: 'warm' }
@@ -44,6 +53,11 @@ let phase: TutorialPhase = 'idle'
 let phaseAge = 0
 let feedback = ''
 let feedbackLeft = 0
+let warning = ''
+let warningLeft = 0
+let exitGate: Entity | undefined
+let exitGateBlocked = false
+let wasAtExit = false
 let baseline: Vector3 | undefined
 let lightHits = 0
 let guardHeld = 0
@@ -52,7 +66,7 @@ let playNudge = false
 let pendingTitleRoute = false
 let startAttempt = 0
 
-const COPY: Record<Exclude<TutorialPhase, 'idle'>, Omit<TutorialView, 'phase' | 'progress' | 'goal' | 'feedback'>> = {
+const COPY: Record<Exclude<TutorialPhase, 'idle'>, Omit<TutorialView, 'phase' | 'progress' | 'goal' | 'feedback' | 'warning'>> = {
   starting: { title: 'Training yard', instruction: 'Preparing your recruit…', desktop: '', touch: '' },
   move: { title: 'Move', instruction: 'Move around the yard.', desktop: 'Use WASD to move', touch: 'Use the movement stick to move' },
   face: { title: 'Face the dummy', instruction: 'Turn toward the dummy ahead.', desktop: 'Move the mouse to turn', touch: 'Drag the screen to turn toward the dummy' },
@@ -68,6 +82,8 @@ const COPY: Record<Exclude<TutorialPhase, 'idle'>, Omit<TutorialView, 'phase' | 
 export function initializeTutorial() {
   if (initialized) return
   initialized = true
+  exitGate = engine.addEntity()
+  Transform.create(exitGate, { position: EXIT_GATE, scale: EXIT_GATE_SCALE })
   onTrainingHit(noteHit)
   engine.addSystem(update)
 }
@@ -85,7 +101,8 @@ export function tutorialView(): TutorialView | undefined {
   const copy = COPY[phase]
   return {
     phase, ...copy, progress: phase === 'light' ? lightHits : 0, goal: phase === 'light' ? 2 : 0,
-    feedback: feedbackLeft > 0 ? feedback : ''
+    feedback: feedbackLeft > 0 ? feedback : '',
+    warning: warningLeft > 0 ? warning : ''
   }
 }
 
@@ -162,6 +179,7 @@ export function equipTutorialBow() {
   setPlayerCharacter('scout', BOW_LOADOUT, { appearance: RECRUIT_APPEARANCE })
   succeed('Bow equipped')
   enter('ranged')
+  playTutorialTargetPan(RANGED_TARGET_FOCUS, RANGED_TARGET_CAMERA)
 }
 
 function enter(next: TutorialPhase) {
@@ -208,15 +226,17 @@ function angularDistance(a: number, b: number): number {
 }
 
 function update(dt: number) {
+  updateExitGate()
   if (pendingTitleRoute && isTitleOpen() && isSavedHeroReady()) {
     pendingTitleRoute = false
     titleResumeSaved()
   }
   if (phase === 'idle' || phase === 'starting') return
-  releaseMenuInputLock()
+  if (!cinematicPlaying()) releaseMenuInputLock()
   const span = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0
   phaseAge += span
   feedbackLeft = Math.max(0, feedbackLeft - span)
+  warningLeft = Math.max(0, warningLeft - span)
   const p = Transform.getOrNull(engine.PlayerEntity)
   if (phase === 'move' && p && baseline && Math.hypot(p.position.x - baseline.x, p.position.z - baseline.z) >= 1.25) {
     succeed('Movement complete')
@@ -228,6 +248,7 @@ function update(dt: number) {
       succeed('Target found')
       lightHits = 0
       enter('light')
+      playTutorialTargetPan(MELEE_TARGET_FOCUS, MELEE_TARGET_CAMERA)
     }
   } else if (phase === 'guard') {
     guardHeld = getPlayerVitals().blocking ? guardHeld + span : 0
@@ -242,6 +263,24 @@ function update(dt: number) {
     cleanupRecruit()
     routeAfterTraining()
   }
+}
+
+/** Keep unfinished recruits in the training yard and explain the locked arch. */
+function updateExitGate() {
+  if (!exitGate) return
+  const blocked = tutorialStatusLoaded() && !tutorialIsComplete()
+  if (blocked !== exitGateBlocked) {
+    exitGateBlocked = blocked
+    if (blocked) MeshCollider.setBox(exitGate, ColliderLayer.CL_PHYSICS)
+    else if (MeshCollider.has(exitGate)) MeshCollider.deleteFrom(exitGate)
+  }
+  const p = blocked && tutorialActive() ? playerPosition() : undefined
+  const atExit = !!p && Math.abs(p.x - EXIT_GATE.x) < 1.25 && Math.abs(p.z - EXIT_GATE.z) < EXIT_GATE_SCALE.z / 2 + 0.5
+  if (atExit && !wasAtExit) {
+    warning = 'Complete the tutorial first'
+    warningLeft = 2.5
+  }
+  wasAtExit = atExit
 }
 
 /** A title/menu lock must never survive the camera handoff into interactive training. */

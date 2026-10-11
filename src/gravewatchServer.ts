@@ -15,7 +15,7 @@ import { EnvVar, Storage } from '@dcl/sdk/server'
 import { isHeadless, onHostStart, heroCharacters } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { joinRounds, onRunFinished, sameParty } from './partyServer'
-import { metricsMark } from './metrics'
+import { metricsGravewatchAction, metricsGravewatchEmbers, metricsMark } from './metrics'
 import { classAllowsArmor } from './heroClasses'
 import { DEVELOPERS } from './shared/developers'
 import { newGearUid } from './shared/gearBag'
@@ -152,12 +152,12 @@ function bind() {
 
 // --- who ------------------------------------------------------------------------------
 
-function isDev(id: string): boolean {
+export function isDev(id: string): boolean {
   return DEVELOPERS.has(id)
 }
 
 /** A guest (no wallet) earns nothing and buys nothing; a wallet the host cannot see counts as one. */
-function isGuest(id: string): boolean {
+export function isGuest(id: string): boolean {
   if (isDev(id)) return false
   for (const [, identity] of engine.getEntitiesWith(PlayerIdentityData)) {
     if (identity.address.toLowerCase() === id) return identity.isGuest
@@ -270,6 +270,10 @@ async function credit(id: string, amount: number, why: string): Promise<number> 
   const t = now()
   const boosted = boost(l, amount, t)
   l.embers += boosted
+  const source = why.startsWith('rounds ') ? 'rounds'
+    : why.startsWith('clear ') ? 'dungeon-clear'
+      : why === 'the Rising won' ? 'rising-win' : why === 'the Rising fought' ? 'rising-fight' : 'other'
+  metricsGravewatchEmbers(id, 'earned', boosted, source)
   console.log(`[Gravewatch] ${id} +${boosted} embers (${why}), has ${l.embers}`)
   void save(id)
   return boosted
@@ -293,6 +297,7 @@ async function creditClear(id: string, level: number) {
     const pay = GW_ROUNDS_EMBERS[l.rounds] ?? 0
     l.rounds++
     metricsMark(id, 'gw-rounds')
+    metricsGravewatchAction(id, 'rounds')
     if (pay > 0) await credit(id, pay, `rounds ${l.rounds}`)
     else void save(id)
   } else if (level >= 0 && level < LEVELS.length) {
@@ -320,7 +325,9 @@ async function act(id: string, what: string) {
     case 'signup':
     case 'unsign':
     case 'join':
-    case 'leave': {
+    case 'leave':
+    case 'launch-cinematic':
+    case 'launch-skip': {
       if (over()) return tell(id, 'over')
       if (isGuest(id)) return tell(id, 'guest')
       const note = risingAct(id, what)
@@ -425,6 +432,7 @@ async function spin(id: string) {
     if (l.embers < GW_SPIN_COST) return tell(id, 'poor')
     l.embers -= GW_SPIN_COST
     l.spent += GW_SPIN_COST
+    metricsGravewatchEmbers(id, 'spent', GW_SPIN_COST, 'wheel')
   }
   l.spins++
   let total = 0
@@ -446,7 +454,11 @@ async function spin(id: string) {
   const t = now()
   switch (seg.kind) {
     case 'embers':
-      l.embers += boost(l, seg.amount, t)
+      {
+        const earned = boost(l, seg.amount, t)
+        l.embers += earned
+        metricsGravewatchEmbers(id, 'earned', earned, 'wheel')
+      }
       break
     case 'coins':
       sendNet('loot', { party: HUB, x: 0, z: 0, coin: seg.amount, heart: 0, item: '', boss: true, up: 0, uid: '' }, { to: [id] })
@@ -464,6 +476,7 @@ async function spin(id: string) {
   }
   lastSpin.set(id, index)
   metricsMark(id, 'gw-spin')
+  metricsGravewatchAction(id, 'spins')
   console.log(`[Gravewatch] ${id} spins (${free ? 'free' : 'paid'}): ${seg.label}`)
   void save(id)
   await tell(id, `spin:${seg.label}`)
@@ -504,6 +517,7 @@ async function roll(id: string, double: boolean) {
     if (l.embers < GW_BOARD_DOUBLE_COST) return tell(id, 'poor')
     l.embers -= GW_BOARD_DOUBLE_COST
     l.spent += GW_BOARD_DOUBLE_COST
+    metricsGravewatchEmbers(id, 'spent', GW_BOARD_DOUBLE_COST, 'double-roll')
   }
   const die = () => 1 + Math.floor(Math.random() * 6)
   const d1 = die()
@@ -573,21 +587,32 @@ async function roll(id: string, double: boolean) {
   // The x1.5, if it runs, on the roll's embers (the client shows the boosted figure).
   paid = boost(l, paid, t)
   l.embers += paid
+  let earned = paid
   // Points and the season chests.
   l.points = (l.points ?? 0) + (tile.kind === 'chest' || tile.kind === 'gear' ? GW_TILE_POINTS_BIG : GW_TILE_POINTS)
   let miles = l.miles ?? 0
   while (miles < GW_BOARD_MILESTONES.length && l.points >= GW_BOARD_MILESTONES[miles].points) {
     const m = GW_BOARD_MILESTONES[miles]
-    if (m.kind === 'embers') l.embers += boost(l, m.amount, t)
+    if (m.kind === 'embers') {
+      const reward = boost(l, m.amount, t)
+      l.embers += reward
+      earned += reward
+    }
     else rewardGear(id, 0, 0)
     console.log(`[Gravewatch] ${id} reaches ${m.points} board points: ${m.label}`)
     miles++
   }
   l.miles = miles
   // The daily meter.
-  for (const step of GW_HAT_STEPS) if (step.rolls === l.rolls) l.embers += boost(l, step.embers, t)
+  for (const step of GW_HAT_STEPS) if (step.rolls === l.rolls) {
+    const reward = boost(l, step.embers, t)
+    l.embers += reward
+    earned += reward
+  }
+  if (earned > 0) metricsGravewatchEmbers(id, 'earned', earned, 'gravewalk')
   lastRoll.set(id, [d1, d2, from, to, passed ? 1 : 0, paid])
   metricsMark(id, 'gw-roll')
+  metricsGravewatchAction(id, 'rolls')
   void save(id)
   await tell(id, `board:${said}`)
 }
@@ -610,6 +635,7 @@ async function startRun(id: string, name: string) {
     if (l.embers < RUN_EXTRA_COST) return tell(id, 'poor')
     l.embers -= RUN_EXTRA_COST
     l.spent += RUN_EXTRA_COST
+    metricsGravewatchEmbers(id, 'spent', RUN_EXTRA_COST, 'extra-run')
   }
   l.runs = (l.runs ?? 0) + 1
   const seed = Math.floor(Math.random() * 0x7fffffff)
@@ -618,6 +644,7 @@ async function startRun(id: string, name: string) {
   const state = newRunState(RUN_STAMINA * (1 + RUN_END_STEP * end), 1 + RUN_SPD_STEP * spd, lck)
   runs.set(id, { seed, started, state, lanes: [{ at: 0, lane: 1 }], syncAt: 0 })
   metricsMark(id, 'gw-run')
+  metricsGravewatchAction(id, 'runs')
   console.log(`[Gravewatch] ${id} runs the barrows (${free ? 'free' : 'paid'}), seed ${seed}`)
   void save(id)
   sendNet('gwRun', { seed, started, staminaMax: state.staminaMax, speedMult: state.speedMult, luck: state.luck }, { to: [id] })
@@ -686,6 +713,7 @@ async function finishRun(id: string, run: HostRun) {
   const t = now()
   const paid = boost(l, runTierEmbers(metres) + st.embers, t)
   l.embers += paid
+  metricsGravewatchEmbers(id, 'earned', paid, 'barrow-run')
   l.best = Math.max(l.best ?? 0, metres)
   l.mileage = (l.mileage ?? 0) + Math.floor(st.s / RUN_MILE)
   console.log(`[Gravewatch] ${id} ran ${metres} m (${st.hits} hits, ${st.picks} pickups): +${paid} embers, has ${l.embers}`)
@@ -815,6 +843,7 @@ async function redeem(id: string, raw: string) {
     if (l.embers < GW_PRICES[item]) return tell(id, 'poor')
     l.embers -= GW_PRICES[item]
     l.spent += GW_PRICES[item]
+    metricsGravewatchEmbers(id, 'spent', GW_PRICES[item], `redeem:${item}`)
   }
   l.redeemed[item] = 'pending'
   l.pendingAt = t
@@ -852,6 +881,7 @@ async function redeem(id: string, raw: string) {
     l.pendingAt = undefined
     l.pendingItem = undefined
     metricsMark(id, `gw-redeem:${item}`)
+    metricsGravewatchAction(id, 'redeem', item)
     console.log(`[Gravewatch] ${id} redeemed ${item}`)
     await save(id)
     await tell(id, 'granted')
@@ -863,6 +893,7 @@ async function redeem(id: string, raw: string) {
     l.pendingItem = undefined
     l.embers += GW_PRICES[item]
     l.spent -= GW_PRICES[item]
+    metricsGravewatchEmbers(id, 'spent', -GW_PRICES[item], `redeem:${item}`)
     const soldOut = /stock|supply|out of|no more|exhaust|limit/i.test(reason) && !/per user|already/i.test(reason)
     if (soldOut) await markSold(item)
     console.log(`[Gravewatch] ${id} redeem of ${item} refused: ${reason}`)

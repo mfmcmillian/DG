@@ -189,10 +189,17 @@ export function itemLive(item: GwItem, won: readonly GwItem[], now: number): boo
 
 /** The Demon grows with the crowd: `n` heroes in the arena. */
 export function risingBossHp(n: number): number {
-  return Math.round(1200 * Math.pow(Math.max(4, n), 0.9))
+  // Linear crowd scaling keeps time-to-kill from collapsing as more heroes
+  // arrive. Four is the solo/small-party floor used by the rest of the raid.
+  return Math.round(1600 * Math.max(4, n))
 }
+/**
+ * More heroes make the arena busier through health and raised adds already.
+ * Damage rises gently so a large public crowd does not turn ordinary blows
+ * into unavoidable one-shots; telegraphed heavies remain the lethal attacks.
+ */
 export function risingDamageMult(n: number): number {
-  return Math.min(2, 1 + 0.04 * Math.max(4, n))
+  return Math.min(1.35, 1 + 0.015 * Math.max(4, n))
 }
 export function risingAddsPerRaise(n: number): number {
   return Math.min(12, 2 + Math.floor(Math.max(4, n) / 4))

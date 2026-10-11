@@ -1,13 +1,14 @@
 // The Rising, on the headless host: Saturdays 9:15 PM ET everyone who signed
-// up is walked into the Barrow Yard together and the Demon climbs out of the
-// ritual circle, grown to the crowd. Sign-ups open a day before (kept in world
+// up is walked into the Barrow Yard together, sealed inside the Lychgate, and
+// must clear it before the Demon climbs out of the ritual circle, grown to the crowd. Sign-ups open a day before (kept in world
 // Storage so a restart keeps the list), the sheet becomes the lobby a quarter
 // hour before, latecomers press Join until 10 PM. Raid rules: a downed hero is
 // raised by an ally standing over them for three seconds, or stands up alone
 // after thirty; the whole party down is a wipe and everyone walks back to the
 // hall, free to come again while the gate is open. A win pays embers and raid
 // loot to everyone in the arena and flips the week's wearable live for the
-// whole server. Dev wallets may open a test arena at any hour.
+// whole server. Dev wallets may launch the same mass move at any hour as a
+// reward-free test.
 //
 // The party, the sim and the Demon's brain belong to partyServer/dungeonEnemies;
 // this file is the clock, the roster and the verdict.
@@ -17,13 +18,13 @@ import { Storage } from '@dcl/sdk/server'
 import { holdRun, runBoss, runStatus, tuneRunBoss } from '../dungeonEnemies'
 import { weaponPoolFor } from '../heroClasses'
 import { heroDownFor, reviveHero } from '../heroVitals'
-import { metricsHeroCount, metricsMark } from '../metrics'
+import { metricsGravewatchAction, metricsGravewatchRising, metricsHeroCount, metricsMark } from '../metrics'
 import { allFighters, heroCharacters, heroPosition, NetFighter } from '../multiplayer'
 import { sendNet } from '../net'
 import { awardXpTo, ensureRising, inOtherRun, risingAdd, risingDisband, risingLeave, risingMembers } from '../partyServer'
 import { newGearUid } from '../shared/gearBag'
 import {
-  GW_RISING_FIGHT_EMBERS, GW_RISING_OPEN_MS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GwRisingPhase, risingAt, risingBossHp, risingDamageMult, risingKey
+  GW_RISING_FIGHT_EMBERS, GW_RISING_OPEN_MS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_RISINGS, GwRisingPhase, risingAt, risingBossHp, risingDamageMult, risingKey
 } from '../shared/gravewatch'
 import { RISING_PARTY } from '../shared/levels'
 import { rollRaidDrop } from '../weapons'
@@ -44,6 +45,8 @@ type Record_ = { signed: string[]; result: '' | 'won'; winners?: string[] }
 
 /** The Demon wakes this long after the move. */
 const WAKE_SECONDS = 30
+/** The longer opening film and chapter card finish before the first dead rise. */
+const CINEMATIC_WAKE_SECONDS = 40
 /** The fallen see the wipe for this long before the walk back. */
 const WIPE_SECONDS = 5
 /** The slain Demon lies there this long before the arena empties. */
@@ -53,6 +56,8 @@ const TEST_EMPTY_SECONDS = 90
 const REVIVE_SECONDS = 3
 const REVIVE_RADIUS = 2.4
 const XP_WIN = 320
+/** The opening Saturday is launched by hand so the host controls the live event. */
+const MANUAL_START = GW_RISINGS[0]
 
 let hooks: Hooks | undefined
 /** The Rising whose list is loaded: its start and the signed wallets. */
@@ -72,6 +77,8 @@ let lastCrowd = -1
 let emptyFor = 0
 /** A dev's out-of-hours arena. */
 let testing = false
+/** The opening week's official, reward-paying arena was launched by a developer. */
+let manual = false
 const revive = new Map<string, number>()
 let announced: GwRisingPhase | '' = ''
 
@@ -124,6 +131,10 @@ function update(dt: number) {
   if (!hooks) return
   const now = Date.now()
   const at = risingAt(now)
+  if (manual && arenaOpen() && start > 0 && now >= start + GW_RISING_OPEN_MS) {
+    close('the manual gate shuts')
+    return
+  }
   if (!loaded || at.start !== start) {
     if (loadingFor !== at.start) void load(at.start)
     if (!loaded) return
@@ -134,19 +145,23 @@ function update(dt: number) {
   }
 
   // 9:15: the move. Everyone signed up who stands in the hall (or in an open party) goes in together.
-  if (at.phase === 'fight' && !moved && result !== 'won') {
+  if (at.phase === 'fight' && at.start !== MANUAL_START && !moved && result !== 'won') {
     moved = true
     const comers = [...signed].filter((id) => heroPosition(id) !== undefined && !inOtherRun(id))
-    ensureRising(Math.max(signed.size, comers.length))
-    for (const id of comers) risingAdd(id)
-    holdRun(RISING_PARTY, WAKE_SECONDS)
+    // Size the raised waves to the heroes who actually arrived, not everyone
+    // who signed up yesterday. Boss health continues to retune for late joins.
+    ensureRising(comers.length, 'cinematic')
+    metricsGravewatchRising('attempts')
+    for (const id of comers) if (risingAdd(id)) metricsGravewatchAction(id, 'join')
+    holdRun(RISING_PARTY, CINEMATIC_WAKE_SECONDS)
     for (const id of comers) fought.add(id)
     console.log(`[Rising] begins: ${comers.length} of ${signed.size} signed heroes walked into the yard`)
+    notice(comers, `THE LYCHGATE SEALS — THE DEAD RISE IN ${CINEMATIC_WAKE_SECONDS} SECONDS`)
     for (const id of comers) hooks.tell(id)
   }
 
   // 10 PM: the gate shuts. Whoever is still inside fought.
-  if (at.phase !== 'fight' && !testing && arenaOpen()) {
+  if (at.phase !== 'fight' && !testing && !manual && arenaOpen()) {
     close('the gate shuts')
     return
   }
@@ -159,6 +174,7 @@ function update(dt: number) {
   if (members.length !== lastCrowd && members.length > 0) {
     lastCrowd = members.length
     tuneRunBoss(RISING_PARTY, risingBossHp(members.length), risingDamageMult(members.length))
+    if (!testing) metricsGravewatchRising('peak', members.length)
   }
 
   // A test arena that stands empty closes on its own.
@@ -204,6 +220,7 @@ function update(dt: number) {
     wipeIn = WIPE_SECONDS
     notice(members, 'THE PARTY HAS FALLEN')
     for (const id of members) metricsMark(id, 'rising-wipe')
+    if (!testing) metricsGravewatchRising('wipes')
     console.log('[Rising] wipes the party')
   }
 }
@@ -242,12 +259,14 @@ function win(members: string[], fighters: NetFighter[]) {
   for (const id of members) if (heroDownFor(id) !== undefined) reviveHero(id, true)
   if (!testing) {
     payFight('the Rising fought')
+    metricsGravewatchRising('wins')
     result = 'won'
     void save(members)
     const item = GW_RISING_UNLOCKS[start]
     if (item) hooks.won(item)
   }
   winIn = AFTER_WIN_SECONDS
+  sendNet('gwRisingEnd', { won: true }, { to: members })
   for (const id of members) hooks.tell(id)
 }
 
@@ -259,6 +278,7 @@ function close(why: string) {
   if (!testing) payFight('the Rising fought')
   risingDisband()
   testing = false
+  manual = false
   wipeIn = 0
   winIn = 0
   lastCrowd = -1
@@ -310,7 +330,7 @@ export function risingSnapshot(id: string, now: number): { start: number; phase:
   const at = risingAt(now)
   const members = risingMembers()
   let phase: GwRisingPhase = at.phase
-  if (testing && arenaOpen()) phase = 'fight'
+  if ((testing || manual) && arenaOpen()) phase = 'fight'
   else if (at.phase === 'fight' && result === 'won') phase = 'closed'
   return { start: at.start, phase, signed: signed.size, signedUp: signed.has(id), arena: members.length }
 }
@@ -320,11 +340,15 @@ export function risingAct(id: string, what: string): string {
   if (!hooks) return ''
   const at = risingAt(Date.now())
   switch (what) {
+    case 'launch-cinematic':
+    case 'launch-skip':
+      return launchManual(id, what === 'launch-cinematic' ? 'cinematic' : 'skip')
     case 'signup':
       if (at.phase !== 'signup' && at.phase !== 'lobby') return 'closed'
       if (signed.has(id)) return ''
       signed.add(id)
       metricsMark(id, 'rising-signup')
+      metricsGravewatchAction(id, 'signup')
       void save()
       return 'signed'
     case 'unsign':
@@ -333,20 +357,44 @@ export function risingAct(id: string, what: string): string {
       return ''
     case 'join': {
       const dev = hooks.isDev(id)
-      // Off-hours the arena is a dev's test arena; once one is open anybody may walk in to help test.
-      if (at.phase !== 'fight' && !dev && !(testing && arenaOpen())) return 'closed'
-      if (at.phase === 'fight' && result === 'won') return 'won'
+      // Off-hours only a developer may launch the test; once it is open,
+      // anybody may walk in to help.
+      if (at.phase !== 'fight' && !dev && !manual && !(testing && arenaOpen())) return 'closed'
+      // Opening night is launched by hand from Settings: nobody (the host included) opens the yard with Play.
+      if (at.phase === 'fight' && at.start === MANUAL_START && !manual && !arenaOpen()) return 'closed'
+      if (at.phase === 'fight' && result === 'won' && !(testing && arenaOpen())) return 'won'
       if (inOtherRun(id)) return 'busy'
       if (!arenaOpen()) {
-        testing = at.phase !== 'fight'
-        ensureRising(Math.max(signed.size, 1))
-        holdRun(RISING_PARTY, testing ? 10 : WAKE_SECONDS)
+        testing = at.phase !== 'fight' && !manual
+        if (testing) {
+          // Rehearse the real opening: move every eligible hero currently in
+          // the hall together, size the encounter to that crowd, and give them
+          // the same warning before the Demon wakes. The dev gate controls who
+          // can launch this; it does not limit who participates.
+          const comers = [...new Set([id, ...allFighters().map((f) => f.address)])]
+            .filter((hero) => !hooks!.isGuest(hero) && heroPosition(hero) !== undefined && !inOtherRun(hero))
+          ensureRising(comers.length)
+          for (const hero of comers) risingAdd(hero)
+          holdRun(RISING_PARTY, WAKE_SECONDS)
+          notice(comers, `THE LYCHGATE SEALS — THE DEAD RISE IN ${WAKE_SECONDS} SECONDS`)
+          for (const hero of comers) hooks.tell(hero)
+          console.log(`[Rising] a developer test moves ${comers.length} heroes into the yard`)
+        } else {
+          // During the real window, if nobody made the mass move, the first
+          // late join opens the same floor.
+          ensureRising(1, 'skip')
+          holdRun(RISING_PARTY, manual ? 8 : WAKE_SECONDS)
+          metricsGravewatchRising('attempts')
+        }
         lastCrowd = -1
         emptyFor = 0
         console.log(`[Rising] ${testing ? 'a test arena' : 'the arena'} opens for ${id}`)
       }
       if (!risingAdd(id)) return ''
-      if (!testing) fought.add(id)
+      if (!testing) {
+        fought.add(id)
+        metricsGravewatchAction(id, 'join')
+      }
       return 'joined'
     }
     case 'leave':
@@ -355,6 +403,36 @@ export function risingAct(id: string, what: string): string {
     default:
       return ''
   }
+}
+
+/** Developer-only official launch for opening night: everyone eligible in the hall goes together. */
+function launchManual(id: string, intro: 'cinematic' | 'skip'): string {
+  if (!hooks?.isDev(id)) return 'closed'
+  if (arenaOpen()) return 'busy'
+  const comers = [...new Set([id, ...allFighters().map((f) => f.address)])]
+    .filter((hero) => !hooks!.isGuest(hero) && heroPosition(hero) !== undefined && !inOtherRun(hero))
+  // Once this week's Rising is won, a further launch is an encore: the same
+  // fight and films, but it pays no embers or XP and writes no result, so the
+  // night's rewards cannot be farmed twice (the week's wearable is already live).
+  const encore = result === 'won'
+  testing = encore
+  manual = true
+  moved = true
+  ensureRising(comers.length, intro)
+  if (!encore) metricsGravewatchRising('attempts')
+  for (const hero of comers) {
+    const added = risingAdd(hero)
+    if (encore) continue
+    if (added) metricsGravewatchAction(hero, 'join')
+    fought.add(hero)
+  }
+  lastCrowd = -1
+  emptyFor = 0
+  holdRun(RISING_PARTY, intro === 'cinematic' ? CINEMATIC_WAKE_SECONDS : 8)
+  notice(comers, intro === 'cinematic' ? 'THE LYCHGATE SEALS' : 'THE DEAD ARE RISING')
+  for (const hero of comers) hooks.tell(hero)
+  console.log(`[Rising] official manual launch (${intro}${encore ? ', encore' : ''}) moves ${comers.length} heroes into the Lychgate`)
+  return 'launched'
 }
 
 /** For the server logs. */

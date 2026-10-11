@@ -60,7 +60,7 @@ export function bossPhaseLabel(phase: BossPhase): string {
 }
 
 export function updateBossBrain(
-  brain: BossBrain, dt: number, distance: number, available: boolean, health: number, maxHealth: number
+  brain: BossBrain, dt: number, distance: number, available: boolean, health: number, maxHealth: number, bossName = 'The Warlord'
 ): BossDecision {
   const nextPhase = bossPhaseFor(health, maxHealth)
   const decision: BossDecision = {
@@ -75,12 +75,12 @@ export function updateBossBrain(
     brain.queue = []
     brain.shiftPlayed = nextPhase
     decision.pose = nextPhase === 3 ? 'stun' : 'flourish'
-    decision.notice = nextPhase === 3 ? 'The Warlord will not fall' : 'The Warlord changes stance'
+    decision.notice = nextPhase === 3 ? `${bossName} will not fall` : `${bossName} changes stance`
     return decision
   }
 
   if (brain.mode === 'intro') {
-    return intro(brain, dt, decision)
+    return intro(brain, dt, decision, bossName)
   }
 
   if (brain.mode === 'shift') {
@@ -165,12 +165,12 @@ export function updateBossBrain(
   return decision
 }
 
-function intro(brain: BossBrain, dt: number, decision: BossDecision): BossDecision {
+function intro(brain: BossBrain, dt: number, decision: BossDecision, bossName: string): BossDecision {
   if (brain.introStep === 0) {
     brain.introStep = 1
     brain.timer = 1.333
     decision.pose = 'menace_enter'
-    decision.notice = 'The Warlord answers'
+    decision.notice = `${bossName} answers`
     return decision
   }
   brain.timer -= dt

@@ -51,11 +51,27 @@ const MAX_AGE_BUCKET = 90
 
 export type DayRuns = { enter: number; clear: number; wipe: number; leave: number; seconds: number; solo: number; grouped: number }
 
-/** One day's counters. `players` is the only part that names anyone, and the summary drops it. */
+export type GravewatchStats = {
+  participants: number
+  earned: number
+  earnedBy: Record<string, number>
+  spent: number
+  spentBy: Record<string, number>
+  rounds: number
+  spins: number
+  rolls: number
+  runs: number
+  redeems: Record<string, number>
+  rising: { signups: number; joins: number; attempts: number; peak: number; wins: number; wipes: number }
+}
+
+/** One day's counters. Wallet maps are kept in the day record and dropped from the summary. */
 export type DayStats = {
   day: string
   /** Address -> platform ('' until the client's hello). Uniques for the day. */
   players: Record<string, string>
+  /** Wallets that used Gravewatch today; omitted from the summary after deriving the count. */
+  gravewatchPlayers: Record<string, true>
   uniques: number
   /** Players whose first ever visit was today. */
   new: number
@@ -85,11 +101,12 @@ export type DayStats = {
   /** What dropped, not what was picked up. */
   loot: { coins: number; items: number; boss: number }
   party: { formed: number; joined: number }
+  gravewatch: GravewatchStats
   /** Distinct players over the trailing 7 and 30 days, this one included. */
   window: { wau: number; mau: number }
 }
 
-export type DaySummary = Omit<DayStats, 'players'>
+export type DaySummary = Omit<DayStats, 'players' | 'gravewatchPlayers'>
 type Summary = { days: DaySummary[] }
 
 /**
@@ -180,11 +197,17 @@ function heroRows(limit = Infinity): HeroRow[] {
 
 function emptyDay(day: string): DayStats {
   return {
-    day, players: {}, uniques: 0, new: 0, sessions: 0, seconds: 0, peak: 0, bounces: 0,
+    day, players: {}, gravewatchPlayers: {}, uniques: 0, new: 0, sessions: 0, seconds: 0, peak: 0, bounces: 0,
     platform: {}, load: {}, ages: {}, levels: {}, funnel: {}, runs: {},
     raid: { join: 0, wake: 0, clear: 0, wipe: 0, abandon: 0 },
     deaths: 0, xp: 0, levelUps: 0, upgrades: { attempt: 0, success: 0 }, loot: { coins: 0, items: 0, boss: 0 },
-    party: { formed: 0, joined: 0 }, window: { wau: 0, mau: 0 }
+    party: { formed: 0, joined: 0 },
+    gravewatch: {
+      participants: 0, earned: 0, earnedBy: {}, spent: 0, spentBy: {},
+      rounds: 0, spins: 0, rolls: 0, runs: 0, redeems: {},
+      rising: { signups: 0, joins: 0, attempts: 0, peak: 0, wins: 0, wipes: 0 }
+    },
+    window: { wau: 0, mau: 0 }
   }
 }
 
@@ -241,8 +264,9 @@ function rollDay() {
 
 /** The summary row for a day: the same counters without the addresses. */
 function summaryRow(day: DayStats): DaySummary {
-  const { players, ...rest } = day
+  const { players, gravewatchPlayers, ...rest } = day
   void players
+  void gravewatchPlayers
   return rest
 }
 
@@ -251,6 +275,7 @@ async function write(day: DayStats) {
   day.platform = {}
   for (const platform of Object.values(day.players)) bump(day.platform, platform || 'unknown')
   day.uniques = Object.keys(day.players).length
+  day.gravewatch.participants = Object.keys(day.gravewatchPlayers).length
   recentPlayers.set(day.day, new Set(Object.keys(day.players)))
   day.window = { wau: distinctOver(day, 7), mau: distinctOver(day, 30) }
   const rows = summary.days.filter((d) => d.day !== day.day)
@@ -545,4 +570,41 @@ export function metricsLoot(coin: number, item: string, boss: boolean) {
 export function metricsParty(event: 'formed' | 'joined') {
   if (!active) return
   withDay((day) => { day.party[event]++ })
+}
+
+function gravewatchPlayer(day: DayStats, address: string) {
+  day.gravewatchPlayers[address.toLowerCase()] = true
+  day.gravewatch.participants = Object.keys(day.gravewatchPlayers).length
+}
+
+/** A repeatable Gravewatch action, unlike the first-ever funnel milestones. */
+export function metricsGravewatchAction(address: string, event: 'rounds' | 'spins' | 'rolls' | 'runs' | 'signup' | 'join' | 'redeem', item = '') {
+  if (!active) return
+  withDay((day) => {
+    gravewatchPlayer(day, address)
+    if (event === 'signup') day.gravewatch.rising.signups++
+    else if (event === 'join') day.gravewatch.rising.joins++
+    else if (event === 'redeem') bump(day.gravewatch.redeems, item || 'unknown')
+    else day.gravewatch[event]++
+  })
+}
+
+/** Embers earned or spent; a negative spend reverses a refused redemption. */
+export function metricsGravewatchEmbers(address: string, kind: 'earned' | 'spent', amount: number, source: string) {
+  if (!active || !Number.isFinite(amount) || amount === 0) return
+  const value = Math.round(amount)
+  withDay((day) => {
+    gravewatchPlayer(day, address)
+    day.gravewatch[kind] += value
+    bump(kind === 'earned' ? day.gravewatch.earnedBy : day.gravewatch.spentBy, source, value)
+  })
+}
+
+/** A server-level Rising result. Tests do not call this. */
+export function metricsGravewatchRising(event: 'attempts' | 'wins' | 'wipes' | 'peak', value = 1) {
+  if (!active) return
+  withDay((day) => {
+    if (event === 'peak') day.gravewatch.rising.peak = Math.max(day.gravewatch.rising.peak, value)
+    else day.gravewatch.rising[event] += value
+  })
 }

@@ -159,7 +159,8 @@
     "ALLOW_MEDIA_HOSTNAMES"
   ],
   "allowedMediaHostnames": [
-    "media.decentraland-dashboard.org"
+    "media.decentraland-dashboard.org",
+    "decentracraft.app"
   ],
   "featureToggles": {
     "voiceChat": "enabled",

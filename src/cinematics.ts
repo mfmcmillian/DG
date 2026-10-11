@@ -210,6 +210,23 @@ export function playBossIntro(at: Vector3, facing: number) {
   if (started) fxMagicBurst(Vector3.create(at.x, at.y + 0.3, at.z), EMBER, 1.6)
 }
 
+// --- the recruit's targets ---------------------------------------------------------------
+
+const TUTORIAL_TARGET_SECONDS = 1.7
+
+/** Briefly frame the next tutorial target before control returns to the recruit. */
+export function playTutorialTargetPan(target: Vector3, camera: Vector3) {
+  if (!canStart()) return
+  const closer = Vector3.lerp(camera, target, 0.12)
+  start({
+    keys: [
+      { at: 0, position: camera, focus: target },
+      { at: TUTORIAL_TARGET_SECONDS, position: closer, focus: target }
+    ],
+    skippable: true
+  })
+}
+
 // --- a legendary is taken -----------------------------------------------------------------
 
 const REVEAL_SECONDS = 2.8

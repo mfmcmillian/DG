@@ -37,7 +37,16 @@ const PartySnap = Schemas.Map({
    *  While `open`: seconds until the doors close and the run starts on its own (0: held open). */
   wait: Schemas.Number,
   /** The Rising only: the crowd its waves were sized for, so every client builds the same enemies. */
-  crowd: Schemas.Int
+  crowd: Schemas.Int,
+  /** The Rising only: cinematic or skip, chosen by the developer who launched it. */
+  intro: Schemas.String
+})
+
+const GiftChestSnap = Schemas.Map({
+  id: Schemas.Int,
+  x: Schemas.Number,
+  z: Schemas.Number,
+  claimed: Schemas.Boolean
 })
 
 export const Messages = {
@@ -284,6 +293,18 @@ export const Messages = {
   gwAct: Schemas.Map({ what: Schemas.String }),
   /** Server -> some clients: a line across the screen from the Rising (the wipe, the kill, a raise). */
   gwNote: Schemas.Map({ text: Schemas.String }),
+  /** Server -> the victorious Rising party: play the sealed cinematic epilogue once. */
+  gwRisingEnd: Schemas.Map({ won: Schemas.Boolean }),
+  /** Client -> server: a developer starts a drop, or an eligible hero attempts one chest. */
+  giftDropAct: Schemas.Map({ action: Schemas.String, drop: Schemas.Int, chest: Schemas.Int }),
+  /** Server -> all: the current five-chest hall drop. */
+  giftDropState: Schemas.Map({
+    drop: Schemas.Int,
+    ends: Schemas.Int64,
+    eligible: Schemas.Array(Schemas.String),
+    winners: Schemas.Array(Schemas.String),
+    chests: Schemas.Array(GiftChestSnap)
+  }),
   /** Client -> server: spin the Wheel of Bones (the free spin if it stands, else a paid one). */
   gwSpin: Schemas.Map({ v: Schemas.Int }),
   /** Client -> server: a Gravewalk roll, two dice when `double` (an ember fee). */

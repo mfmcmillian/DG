@@ -8,6 +8,9 @@ import { AudioSource, engine, Entity, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { isHeadless } from './multiplayer'
 import { isBarrowRunOpen } from './barrowRun'
+import { myParty } from './party'
+import { RISING_PARTY } from './shared/levels'
+import { sceneTransitionHasVideo } from './sceneTransitionUi'
 
 const MUSIC = 'sounds/music/anthem.mp3'
 const RUN_MUSIC = 'sounds/music/run.mp3'
@@ -16,7 +19,8 @@ const MUSIC_VOLUME = 0.1
 const RUN_VOLUME = 0.16
 
 let player: Entity | undefined
-let onRun = false
+type MusicMode = 'hall' | 'action' | 'silent'
+let mode: MusicMode = 'hall'
 
 export function initializeMusic() {
   if (isHeadless() || player) return
@@ -28,8 +32,15 @@ export function initializeMusic() {
 
 function musicSystem() {
   if (!player) return
-  const run = isBarrowRunOpen()
-  if (run === onRun) return
-  onRun = run
-  AudioSource.createOrReplace(player, { audioClipUrl: run ? RUN_MUSIC : MUSIC, playing: true, loop: true, volume: run ? RUN_VOLUME : MUSIC_VOLUME })
+  const party = myParty()
+  const action = isBarrowRunOpen() || (party?.id === RISING_PARTY && party.state === 'running')
+  const next: MusicMode = sceneTransitionHasVideo() ? 'silent' : action ? 'action' : 'hall'
+  if (next === mode) return
+  mode = next
+  AudioSource.createOrReplace(player, {
+    audioClipUrl: next === 'action' ? RUN_MUSIC : MUSIC,
+    playing: next !== 'silent',
+    loop: true,
+    volume: next === 'action' ? RUN_VOLUME : MUSIC_VOLUME
+  })
 }

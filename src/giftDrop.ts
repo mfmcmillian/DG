@@ -1,0 +1,128 @@
+import {
+  Billboard, BillboardMode, engine, Entity, GltfContainer, Material, MeshRenderer, TextAlignMode, TextShape, Transform,
+  VisibilityComponent
+} from '@dcl/sdk/ecs'
+import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
+import { COURTYARD } from './courtyard'
+import { registerHallPromptTarget } from './hallPrompt'
+import { onNet, sendNet } from './net'
+import { myPhase } from './party'
+import { HUB } from './partyLookup'
+
+const CHEST_COUNT = 5
+const CLAIM_REACH = 2.6
+const HIDDEN = Vector3.create(0, -50, 0)
+const PROMPT_AT = Vector3.create(0, 1.55, 0)
+
+type ChestState = { id: number; x: number; z: number; claimed: boolean }
+type DropState = { drop: number; ends: number; eligible: string[]; winners: string[]; chests: ChestState[] }
+type ChestView = { root: Entity; glow: Entity; label: Entity }
+
+let state: DropState = { drop: 0, ends: 0, eligible: [], winners: [], chests: [] }
+let views: ChestView[] = []
+let clientStarted = false
+
+function normalized(values: string[]): string[] {
+  return values.map((value) => value.toLowerCase())
+}
+
+function makeView(): ChestView {
+  const root = engine.addEntity()
+  Transform.create(root, { position: Vector3.clone(HIDDEN), rotation: Quaternion.fromEulerDegrees(0, 180, 0), scale: Vector3.create(1.2, 1.2, 1.2) })
+  GltfContainer.create(root, { src: 'models/dungeon/chest.gltf', visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
+
+  const glow = engine.addEntity()
+  Transform.create(glow, { parent: root, position: Vector3.create(0, 0.08, 0), scale: Vector3.create(1.25, 0.04, 0.8) })
+  MeshRenderer.setBox(glow)
+  Material.setPbrMaterial(glow, {
+    albedoColor: Color4.create(0.08, 1, 0.32, 0.32),
+    emissiveColor: Color3.create(0.08, 1, 0.32),
+    emissiveIntensity: 5,
+    castShadows: false
+  })
+
+  const label = engine.addEntity()
+  Transform.create(label, { parent: root, position: Vector3.create(0, 1.25, 0) })
+  Billboard.create(label, { billboardMode: BillboardMode.BM_ALL })
+  TextShape.create(label, {
+    text: 'MYSTERY CHEST',
+    fontSize: 2.3,
+    textColor: Color4.create(0.65, 1, 0.72, 1),
+    outlineColor: Color4.create(0.01, 0.08, 0.02, 1),
+    outlineWidth: 0.12,
+    textAlign: TextAlignMode.TAM_MIDDLE_CENTER
+  })
+  return { root, glow, label }
+}
+
+function updateViews() {
+  while (views.length < CHEST_COUNT) views.push(makeView())
+  const active = state.ends > Date.now()
+  for (let i = 0; i < views.length; i++) {
+    const chest = active ? state.chests[i] : undefined
+    const view = views[i]
+    if (!chest) {
+      Transform.getMutable(view.root).position = Vector3.clone(HIDDEN)
+      continue
+    }
+    Transform.getMutable(view.root).position = Vector3.create(chest.x, COURTYARD.characterFloorY, chest.z)
+    TextShape.getMutable(view.label).text = chest.claimed ? 'CLAIMED' : 'MYSTERY CHEST'
+    VisibilityComponent.createOrReplace(view.glow, { visible: !chest.claimed })
+  }
+}
+
+function nearestChest() {
+  if (myPhase() !== HUB || state.ends <= Date.now()) return undefined
+  const player = Transform.getOrNull(engine.PlayerEntity)?.position
+  if (!player) return undefined
+  let nearest: ChestState | undefined
+  let distance = CLAIM_REACH * CLAIM_REACH
+  for (const chest of state.chests) {
+    const d = (chest.x - player.x) ** 2 + (chest.z - player.z) ** 2
+    if (d <= distance) {
+      nearest = chest
+      distance = d
+    }
+  }
+  if (!nearest) return undefined
+  const chest = nearest
+  return {
+    key: `gift:${state.drop}:${chest.id}:${chest.claimed}`,
+    x: chest.x,
+    z: chest.z,
+    at: PROMPT_AT,
+    title: chest.claimed ? 'CLAIMED CHEST' : 'MYSTERY CHEST',
+    hint: chest.claimed ? 'hold to inspect' : 'hold to open',
+    run: () => sendNet('giftDropAct', { action: 'claim', drop: state.drop, chest: chest.id })
+  }
+}
+
+/** Client-side chest presentation and hold-E interaction. */
+export function initializeGiftDrop() {
+  if (clientStarted) return
+  clientStarted = true
+  onNet('giftDropState', (msg) => {
+    state = {
+      drop: msg.drop,
+      ends: Number(msg.ends),
+      eligible: normalized(msg.eligible),
+      winners: normalized(msg.winners),
+      chests: msg.chests
+    }
+    updateViews()
+  })
+  registerHallPromptTarget(nearestChest)
+  engine.addSystem(() => {
+    if (state.ends && state.ends <= Date.now()) updateViews()
+    const elapsed = Date.now() / 1000
+    for (let i = 0; i < state.chests.length && i < views.length; i++) {
+      if (state.chests[i].claimed) continue
+      const scale = 0.85 + Math.sin(elapsed * 4 + i) * 0.18
+      Transform.getMutable(views[i].glow).scale = Vector3.create(1.25 * scale, 0.04, 0.8 * scale)
+    }
+  })
+}
+
+export function startGiftDrop() {
+  sendNet('giftDropAct', { action: 'start', drop: 0, chest: -1 })
+}

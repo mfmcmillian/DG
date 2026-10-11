@@ -46,6 +46,7 @@ import { available as gravewatchAvailable } from './gravewatch'
 import { clearTutorialPlayNudge, tutorialPlayNudge } from './tutorial'
 import { MobileCombatUi } from './mobileCombatUi'
 import { dungeonMinimapHeight, DungeonMinimap } from './minimapUi'
+import { sceneTransitionActive } from './sceneTransitionUi'
 
 /** Still shaking hands with the party server (solo play never waits). */
 function joining() {
@@ -276,10 +277,10 @@ function PlayerVitals({ right, top, scale: s }: { right: number; top: number; sc
   </UiEntity>
 }
 
-/** Boss bar across the top while the Warlord is engaged. */
+/** Boss bar across the top while the run's boss is engaged. */
 function BossBar({ width, scale: s }: { width: number; scale: number }) {
   const state = getWorldRivalState()
-  if (!state.visible || state.phase !== 'fighting' || !state.bossAlive || state.name !== 'Warlord') return null
+  if (!state.visible || state.phase !== 'fighting' || !state.bossAlive || !state.name) return null
   const barWidth = Math.min(420 * s, width * 0.5)
   const ratio = Math.max(0, Math.min(1, state.health / Math.max(1, state.maxHealth)))
   // Under the run clock.
@@ -764,6 +765,10 @@ function LeaveConfirm({ width, height, scale: s }: { width: number; height: numb
 
 export function WorldHudUi() {
   const { width, height, scale: s, right, bottom, vitalsTop, reserved } = hudLayout()
+  // The transition overlay owns the whole screen; never let newly loaded dungeon HUD leak over it.
+  if (sceneTransitionActive()) {
+    return <UiEntity uiTransform={{ width: 0, height: 0, pointerFilter: 'none' }} />
+  }
   // A shot has the screen to itself; one that can be skipped says so in the corner.
   if (pitCinematicPlaying() || cinematicPlaying()) {
     return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>

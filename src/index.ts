@@ -53,6 +53,7 @@ import { initializeMusic } from './music'
 import { initializeHeroSkills } from './heroSkills'
 import { initializePartyServer } from './partyServer'
 import { initializeTutorial } from './tutorial'
+import { initializeGiftDrop } from './giftDrop'
 import { HUB_LEVEL } from './shared/levels'
 export async function main() {
   // Ask the runtime directly rather than reading the SDK's isServer() atom: that
@@ -110,6 +111,7 @@ function initClient() {
   initializeHallFolk()
   initializeHallTalk()
   initializeHallPrompt()
+  initializeGiftDrop()
   initializeTouchControls()
   initializeHallGuide()
   initializePitFire()
