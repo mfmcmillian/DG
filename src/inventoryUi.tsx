@@ -6,7 +6,7 @@ import {
   setInventoryFilter, setInventoryPage, entryPowerScore,
   equipInventoryEntry, unequipInventorySlot, switchInventoryClass, autoEquipBest, closeInventory
 } from './inventory'
-import { CHARACTERS, isCharacterUnlocked } from './characterPicker'
+import { CHARACTERS, CharacterId, isCharacterUnlocked } from './characterPicker'
 import { EquipmentItem, EquipmentSlot, EQUIPMENT_SLOTS, getEquipmentItem, getUnequippedItem } from './equipmentCatalog'
 import { menuColors, MenuAction as Action } from './menuUi'
 import { gearDisplayName, RARITIES, rarityOf, weaponStats } from './weapons'
@@ -16,16 +16,16 @@ import { heroClassOf } from './heroClasses'
 import { upgradeAffixOf, upgradeLevelOf, upgradeRankOf } from './shared/upgradeRanks'
 import { t } from './i18n'
 import { isGearNew } from './newGear'
-import { getCommittedCopy } from './equipmentState'
+import { copyCommittedBy, getCommittedCopy } from './equipmentState'
 import { getLootState } from './loot'
-import { BagRoom } from './sellUi'
+import { BagRoom, openSell } from './sellUi'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 
 const { white, muted, gold, green, line, panel, card, selectedGold, goldLine, coral } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 const ink = Color4.create(0.12, 0.08, 0.02, 1)
-const FRAME = { width: 820, height: 590 }
+const FRAME = { width: 820, height: 612 }
 
 let hovered = ''
 let hoveredEntry: InventoryEntry | undefined
@@ -84,18 +84,23 @@ function compareScore(characterId: string, entry: InventoryEntry, worn: Inventor
   return Math.round((entryPowerScore(entry, characterId) - entryPowerScore(worn, characterId)) * 10) / 10
 }
 
+/** Another champion is wearing this exact copy: its name, or '' when free or ours. */
+function wornByOther(entry: InventoryEntry): string {
+  const state = getInventoryState()
+  const assigned = copyCommittedBy(entry.uid)
+  if (!assigned || assigned.characterId === state.characterId) return ''
+  return CHARACTERS.find((c) => c.id === assigned.characterId)?.name ?? assigned.characterId
+}
+
 function hoverStatLine(characterId: string, entry: InventoryEntry): { text: string; deltaText: string; better?: boolean } {
   const worn = wornCopy(entry.item.slot)
   const sameWorn = worn.uid === entry.uid && worn.item.id === entry.item.id
   const diff = sameWorn ? 0 : compareScore(characterId, entry, worn)
+  const deltaText = sameWorn ? t('Equipped') : diff > 0 ? '▲ Better' : diff < 0 ? '▼ Worse' : t('Same')
+  const better = diff > 0 ? true : diff < 0 ? false : undefined
   if (entry.item.weapon) {
     const a = weaponHits(characterId, entry)
-    const text = `${t('Light hit')} ${a.light}  ·  ${t('Heavy hit')} ${a.shots > 1 ? `${a.shots}×${a.heavy}` : a.heavy}`
-    return {
-      text,
-      deltaText: sameWorn ? t('Equipped') : diff > 0 ? '▲ Better' : diff < 0 ? '▼ Worse' : t('Same'),
-      better: diff > 0 ? true : diff < 0 ? false : undefined
-    }
+    return { text: `${t('Light hit')} ${a.light}  ·  ${t('Heavy hit')} ${a.shots > 1 ? `${a.shots}×${a.heavy}` : a.heavy}`, deltaText, better }
   }
   const a = armorPieceStats(entry.item, () => entry.rank, () => entry.level, () => entry.affix)
   const parts: string[] = []
@@ -103,11 +108,7 @@ function hoverStatLine(characterId: string, entry: InventoryEntry): { text: stri
   if (a.might) parts.push(`${signed(a.might, '%')} ${t('Damage dealt').toLowerCase()}`)
   if (a.health) parts.push(`${signed(a.health)} ${t('Health').toLowerCase()}`)
   if (a.stamina) parts.push(`${signed(a.stamina)} ${t('Stamina').toLowerCase()}`)
-  return {
-    text: parts.join(' · '),
-    deltaText: sameWorn ? t('Equipped') : diff > 0 ? '▲ Better' : diff < 0 ? '▼ Worse' : t('Same'),
-    better: diff > 0 ? true : diff < 0 ? false : undefined
-  }
+  return { text: parts.join(' · '), deltaText, better }
 }
 
 function ItemIcon({ item, size, scale: s }: { item?: EquipmentItem; size: number; scale: number }) {
@@ -118,31 +119,52 @@ function ItemIcon({ item, size, scale: s }: { item?: EquipmentItem; size: number
       uiTransform={{ width: size * s, height: size * s, flexShrink: 0, pointerFilter: 'none' }} />
 }
 
-/** Left Panel: One of the 7 equipped slot icon boxes. Click an armor slot to unequip it. */
+/** Top row: one champion, portrait and name. The active one is ringed in gold; clicking another swaps the hero in the world. */
+function ClassChip({ id, name, portrait, scale: s }: { key?: string; id: CharacterId; name: string; portrait: string; scale: number }) {
+  const state = getInventoryState()
+  const active = state.characterId === id
+  const key = `cls-${id}`
+  const hover = hovered === key
+  return <UiEntity uiTransform={{ width: 62 * s, height: 66 * s, margin: { right: 8 * s }, flexDirection: 'column', alignItems: 'center', flexShrink: 0, pointerFilter: 'block' }}
+    onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
+    onMouseDown={() => switchInventoryClass(id)}>
+    <UiEntity uiTransform={{ width: 48 * s, height: 48 * s, borderRadius: 24 * s, borderWidth: (active ? 2.5 : 1) * s,
+      borderColor: active ? gold : hover ? goldLine : line, overflow: 'hidden', pointerFilter: 'none' }}
+      uiBackground={{ color: active ? selectedGold : hover ? card : panel }}>
+      <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}
+        uiBackground={{ textureMode: 'stretch', texture: { src: portrait } }} />
+    </UiEntity>
+    <Label value={t(name)} color={active ? gold : hover ? white : muted} fontSize={9.5 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 16 * s, margin: { top: 2 * s }, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+/** Left Panel: One of the 7 equipped slot icon boxes. Click to filter the bag to that slot; click again for all. */
 function EquippedTile({ slot, size = 66, scale: s }: { key?: string; slot: EquipmentSlot; size?: number; scale: number }) {
+  const state = getInventoryState()
   const worn = wornCopy(slot)
   const item = worn.item
   const empty = isEmptyItem(item)
   const id = `eq-${slot}`
   const hover = hovered === id
+  const active = state.filter === slot
   const rarity = !empty ? RARITIES[rarityOf(item.id, worn.rank)] : undefined
-  const canUnequip = !empty && slot !== 'weapon'
 
   return <UiEntity uiTransform={{ width: (size + 6) * s, height: (size + 20) * s, flexDirection: 'column', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ width: size * s, height: size * s, borderRadius: 8 * s,
-      borderWidth: (hover ? 2 : 1.5) * s,
-      borderColor: hover ? gold : rarity && rarity.rank > 0 ? rarity.color : line,
+      borderWidth: (active ? 2.5 : hover ? 2 : 1.5) * s,
+      borderColor: active ? gold : hover ? goldLine : rarity && rarity.rank > 0 ? rarity.color : line,
       alignItems: 'center', justifyContent: 'center', pointerFilter: 'block' }}
-      uiBackground={{ color: hover ? card : sheet }}
+      uiBackground={{ color: active ? selectedGold : hover ? card : sheet }}
       onMouseEnter={() => { hovered = id; hoveredEntry = empty ? undefined : worn }}
       onMouseLeave={() => { if (hovered === id) { hovered = ''; hoveredEntry = undefined } }}
-      onMouseDown={canUnequip ? () => unequipInventorySlot(slot) : undefined}>
+      onMouseDown={() => setInventoryFilter(active ? (slot === 'weapon' ? 'weapon' : 'other') : slot)}>
       <ItemIcon item={item} size={size - 14} scale={s} />
       {!empty && worn.level > 1 && <Label value={`Lv ${worn.level}`} color={rarity?.color ?? white} fontSize={9.5 * s}
         textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { left: 4 * s, bottom: 2 * s }, width: 42 * s, height: 14 * s, pointerFilter: 'none' }} />}
     </UiEntity>
-    <Label value={slotLabel(slot).toUpperCase()} color={muted} fontSize={9 * s} textAlign="middle-center" textWrap="nowrap"
+    <Label value={slotLabel(slot).toUpperCase()} color={active ? gold : muted} fontSize={9 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 16 * s, margin: { top: 2 * s }, pointerFilter: 'none' }} />
   </UiEntity>
 }
@@ -157,6 +179,7 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
   const hover = hovered === id && !!entry
   const fresh = !!entry && isGearNew(entry.uid)
   const rarity = entry && !isEmptyItem(item) ? RARITIES[rarityOf(entry.item.id, entry.rank)] : undefined
+  const diff = entry && !equipped ? compareScore(state.characterId, entry, wornCopy(entry.item.slot)) : 0
 
   const onClick = entry ? () => {
     if (equipped && entry.item.slot !== 'weapon') {
@@ -183,13 +206,9 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
       uiTransform={{ positionType: 'absolute', position: { left: 6 * s, bottom: 3 * s }, width: 48 * s, height: 15 * s, pointerFilter: 'none' }} />}
 
     {/* Bottom-right: ▲ / ▼ comparison arrow on unequipped items */}
-    {entry && !equipped && (() => {
-      const diff = compareScore(state.characterId, entry, wornCopy(entry.item.slot))
-      if (!diff) return null
-      return <Label value={diff > 0 ? '▲' : '▼'} color={diff > 0 ? green : coral} fontSize={11 * s}
-        textAlign="middle-right" textWrap="nowrap"
-        uiTransform={{ positionType: 'absolute', position: { right: 5 * s, bottom: 3 * s }, width: 20 * s, height: 15 * s, pointerFilter: 'none' }} />
-    })()}
+    {diff !== 0 && <Label value={diff > 0 ? '▲' : '▼'} color={diff > 0 ? green : coral} fontSize={11 * s}
+      textAlign="middle-right" textWrap="nowrap"
+      uiTransform={{ positionType: 'absolute', position: { right: 5 * s, bottom: 3 * s }, width: 20 * s, height: 15 * s, pointerFilter: 'none' }} />}
 
     {/* Top-right: ✓ badge when equipped */}
     {equipped && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 4 * s, top: 4 * s },
@@ -234,24 +253,23 @@ export function InventoryUi() {
   const inspect = hoveredEntry
   const inspectRarity = inspect ? RARITIES[rarityOf(inspect.item.id, inspect.rank)] : undefined
   const inspectStats = inspect ? hoverStatLine(state.characterId, inspect) : undefined
+  const inspectWornBy = inspect ? wornByOther(inspect) : ''
 
-  return <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }}>
+  return <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }}
+    onMouseDown={closeInventory}>
     <UiEntity uiTransform={{ positionType: 'absolute', position: { left: x, top: y }, width, height,
       padding: 24 * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine,
       flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
 
-      {/* Top Row: Class Switcher + Coins + Close */}
-      <UiEntity uiTransform={{ width: '100%', height: 38 * s, margin: { bottom: 12 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-        <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+      {/* Top Row: Champion portraits + Coins + Close */}
+      <UiEntity uiTransform={{ width: '100%', height: 66 * s, margin: { bottom: 10 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'flex-start', pointerFilter: 'none' }}>
+          <Label value={t('CHAMPION')} color={gold} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: 66 * s, height: 48 * s, margin: { right: 4 * s }, pointerFilter: 'none' }} />
           {CHARACTERS.map((ch) => {
-            const unlocked = isCharacterUnlocked(ch.id)
-            if (!unlocked && ch.id === 'gravecaller') return null
-            return <UiEntity key={ch.id} uiTransform={{ margin: { right: 8 * s }, pointerFilter: 'none' }}>
-              <Action id={`cls-${ch.id}`} text={t(ch.name)} onClick={() => switchInventoryClass(ch.id)}
-                width={106} height={34} scale={s} fontSize={12.5} accent="gold"
-                active={state.characterId === ch.id} disabled={!unlocked} />
-            </UiEntity>
+            if (!isCharacterUnlocked(ch.id)) return null
+            return <ClassChip key={ch.id} id={ch.id} name={ch.name} portrait={ch.portrait} scale={s} />
           })}
         </UiEntity>
 
@@ -326,15 +344,15 @@ export function InventoryUi() {
                 uiTransform={{ width: '100%', height: 14 * s, pointerFilter: 'none' }} />
             </UiEntity>
             <UiEntity uiTransform={{ width: 70 * s, flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
-              <Label value={`${defPct}%`} color={gold} fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
+              <Label value={`−${defPct}%`} color={gold} fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
                 uiTransform={{ width: '100%', height: 20 * s, pointerFilter: 'none' }} />
-              <Label value="DEF" color={muted} fontSize={9.5 * s} textAlign="middle-center" textWrap="nowrap"
+              <Label value="DMG TAKEN" color={muted} fontSize={9.5 * s} textAlign="middle-center" textWrap="nowrap"
                 uiTransform={{ width: '100%', height: 14 * s, pointerFilter: 'none' }} />
             </UiEntity>
           </UiEntity>
         </UiEntity>
 
-        {/* Right Panel: 5x3 Click-to-Equip Grid + Hover Strip + Pager */}
+        {/* Right Panel: 5x3 Click-to-Equip Grid + Hover Strip + Footer */}
         <UiEntity uiTransform={{ width: 500 * s, height: '100%', flexDirection: 'column', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
           <UiEntity uiTransform={{ width: '100%', height: 306 * s, flexDirection: 'column', pointerFilter: 'none' }}>
             {[0, 1, 2].map((row) => <UiEntity key={`r-${row}`} uiTransform={{ width: '100%', height: 92 * s, margin: { bottom: 10 * s }, flexDirection: 'row', pointerFilter: 'none' }}>
@@ -344,6 +362,8 @@ export function InventoryUi() {
                 return <GridTile key={entry ? `tile-${entry.uid}` : `empty-${idx}`} entry={entry} index={idx} scale={s} />
               })}
             </UiEntity>)}
+            {!visibleItems.length && <Label value={t('Nothing here yet')} color={muted} fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
+              uiTransform={{ positionType: 'absolute', position: { left: 0, top: 120 * s }, width: '100%', height: 30 * s, pointerFilter: 'none' }} />}
           </UiEntity>
 
           {/* Compact Hover Strip: shows what you're pointing at */}
@@ -354,21 +374,25 @@ export function InventoryUi() {
             {inspect ? <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
               <Label value={`${gearDisplayName(inspect.item, inspect.affix)}  ·  Lv ${inspect.level}`}
                 color={inspectRarity?.color ?? white} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
-                uiTransform={{ width: 220 * s, height: 24 * s, pointerFilter: 'none' }} />
+                uiTransform={{ width: 190 * s, height: 24 * s, pointerFilter: 'none' }} />
               <Label value={inspectStats?.text ?? ''} color={white} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
-                uiTransform={{ width: 170 * s, height: 24 * s, pointerFilter: 'none' }} />
+                uiTransform={{ width: 150 * s, height: 24 * s, pointerFilter: 'none' }} />
+              <Label value={inspectWornBy ? t('Worn by {name}', { name: t(inspectWornBy) }) : ''} color={gold} fontSize={11 * s} textAlign="middle-right" textWrap="nowrap"
+                uiTransform={{ width: 76 * s, height: 24 * s, pointerFilter: 'none' }} />
               <Label value={inspectStats?.deltaText ?? ''}
                 color={inspectStats?.better === true ? green : inspectStats?.better === false ? coral : gold}
                 fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
-                uiTransform={{ width: 84 * s, height: 24 * s, pointerFilter: 'none' }} />
+                uiTransform={{ width: 60 * s, height: 24 * s, pointerFilter: 'none' }} />
             </UiEntity>
               : <Label value={t('Click any item to equip it')} color={muted} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
                   uiTransform={{ width: '100%', height: 24 * s, pointerFilter: 'none' }} />}
           </UiEntity>
 
-          {/* Footer: Bag count/expand for current tab + Pager */}
+          {/* Footer: Bag room · Sell · Pager */}
           <UiEntity uiTransform={{ width: '100%', height: 36 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
-            <BagRoom kind={bagKind} coins={coins} scale={s} />
+            <BagRoom kind={bagKind} coins={coins} scale={s} compact />
+            <Action id="inventory-sell" text={t('Sell')} onClick={() => { closeInventory(); openSell() }}
+              width={86} height={32} scale={s} fontSize={13} accent="gold" />
             <UiEntity uiTransform={{ width: 136 * s, height: 32 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
               <Action id="inventory-previous" text="‹" onClick={() => setInventoryPage(page - 1)} width={32} height={32}
                 scale={s} disabled={page === 0} fontSize={20} accent="gold" />
