@@ -156,8 +156,8 @@ let appliedRun = -1
 let appliedState: PartyInfo['state'] | undefined = undefined
 /** How long a hall notice stays up. */
 const NOTICE_SECONDS = 9
-const RISING_INTRO_VIDEO = 'https://decentracraft.app/media/the-rising-intro-v3.mp4'
-const RISING_OUTRO_VIDEO = 'https://decentracraft.app/media/the-rising-outro-v1.mp4'
+const RISING_INTRO_VIDEO = 'https://decentracraft.app/media/the-rising-intro-v4.mp4'
+const RISING_OUTRO_VIDEO = 'https://decentracraft.app/media/the-rising-outro-v2.mp4'
 /** Coins when the run began, to show what the run paid. */
 let coinsAtStart = 0
 let initialized = false
@@ -205,7 +205,7 @@ export function initializeParty() {
     beginSceneTransition('', () => undefined, {
       videoUrl: RISING_OUTRO_VIDEO,
       // The edit is already fully black here; hand off before the native player reaches its last frame.
-      videoSeconds: 29.5
+      videoSeconds: 30.0
     })
   })
   engine.addSystem(update)
@@ -571,7 +571,7 @@ function enterRun(party: PartyInfo) {
     ? {
       videoUrl: RISING_INTRO_VIDEO,
       // Stop on the edit's final black frame, just before the native player reaches its endpoint.
-      videoSeconds: 31.8,
+      videoSeconds: 32.4,
       chapter: {
         eyebrow: 'CHAPTER II',
         title: 'WHO’S THERE',
