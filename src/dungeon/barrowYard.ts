@@ -173,10 +173,22 @@ const FURNITURE: Furniture[] = [
 
   // --- the Barrow: the ritual circle, the warden's ground, the Rising's arena -----------------
   { id: 'crypt_ritual_circle', ...m(85, 90), lift: 0.03, collide: false },
-  { id: 'crypt_brazier', ...m(76, 81) },
-  { id: 'crypt_brazier', ...m(94, 81) },
-  { id: 'crypt_brazier', ...m(76, 99) },
-  { id: 'crypt_brazier', ...m(94, 99) },
+  // The four fires on the sigil's points stand tall for the Rising (yardFires scales their flames with them).
+  { id: 'crypt_brazier', ...m(76, 81), scale: 1.8 },
+  { id: 'crypt_brazier', ...m(94, 81), scale: 1.8 },
+  { id: 'crypt_brazier', ...m(76, 99), scale: 1.8 },
+  { id: 'crypt_brazier', ...m(94, 99), scale: 1.8 },
+  // Chapter II: the chapel arch over the stair that the Gargoyle tore free of; two smaller kin still stone on its shoulders.
+  { id: 'crypt_arch', ...m(85, 111.6), yaw: 0, collide: false },
+  { id: 'crypt_gargoyle_b', ...m(80, 111.6), yaw: 180, lift: 6.2, collide: false },
+  { id: 'crypt_gargoyle_b', ...m(90, 111.6), yaw: 180, lift: 6.2, collide: false },
+  // Older gargoyles that fell before him, half-buried round the bowl.
+  { id: 'crypt_gargoyle', ...m(64, 86), yaw: 140, lift: -0.35 },
+  { id: 'crypt_gargoyle', ...m(106, 94), yaw: -40, lift: -0.5 },
+  { id: 'crypt_gargoyle_b', ...m(74, 105), yaw: 70, lift: -0.3 },
+  { id: 'crypt_gargoyle_b', ...m(94, 74.5), yaw: 250, lift: -0.4 },
+  // The sealed way down to the chained throne, behind the north ward, with its altar before it.
+  { id: 'crypt_altar', ...m(85, 73.5), yaw: 0 },
   { id: 'crypt_ward', ...m(85, 78), yaw: 180 },
   { id: 'crypt_ward', ...m(85, 102), yaw: 0 },
   { id: 'crypt_mausoleum_a', ...m(59, 75), yaw: 180 },
@@ -215,7 +227,7 @@ const FURNITURE: Furniture[] = [
   { id: 'crypt_plant_a', ...m(116, 80), collide: false },
   { id: 'crypt_fern', ...m(54, 80), collide: false },
   { id: 'crypt_vine_drape', x: 5, y: 7, side: 'n' },
-  { id: 'crypt_vine_b', x: 8, y: 7, side: 'n' },
+  { id: 'crypt_crypt_door_chained', x: 8, y: 7, side: 'n' },
   { id: 'crypt_vine_a', x: 11, y: 7, side: 'n' },
   { id: 'crypt_moss_c', x: 5, y: 9, side: 'w' },
   { id: 'crypt_vine_drape', x: 11, y: 9, side: 'e' },
@@ -243,8 +255,9 @@ export function barrowYardDungeon(torchEvery = 4): Dungeon {
 /** Where the yard's fires burn (src/cryptFx.ts puts flames there): the braziers round the circle and the lamp posts. */
 export function yardFires(): Array<{ x: number; z: number; y: number; size: number; light: boolean }> {
   return FURNITURE.flatMap((f) => {
-    const fire = f.id === 'crypt_brazier' ? { y: 0.8, size: 0.5, dz: 0 }
-      : f.id === 'crypt_lamp_post' ? { y: 4.0, size: 0.14, dz: 1.1 }
+    const grow = f.scale ?? 1
+    const fire = f.id === 'crypt_brazier' ? { y: 0.8 * grow, size: 0.5 * grow, dz: 0 }
+      : f.id === 'crypt_lamp_post' ? { y: 4.0 * grow, size: 0.14 * grow, dz: 1.1 * grow }
       : undefined
     if (!fire) return []
     const yaw = ((f.yaw ?? 0) * Math.PI) / 180
