@@ -1,0 +1,272 @@
+{
+  "models/roaming/customization/armor/admiral-boots.glb": [
+    "SidekickSharedRig/admiral-boots/Skin"
+  ],
+  "models/roaming/customization/armor/admiral-chest.glb": [
+    "SidekickSharedRig/admiral-chest/Skin"
+  ],
+  "models/roaming/customization/armor/admiral-hands.glb": [
+    "SidekickSharedRig/admiral-hands/Skin"
+  ],
+  "models/roaming/customization/armor/admiral-legs.glb": [
+    "SidekickSharedRig/admiral-legs/Skin"
+  ],
+  "models/roaming/customization/armor/bonegnaw-boots.glb": [
+    "SidekickSharedRig/bonegnaw-boots/Skin"
+  ],
+  "models/roaming/customization/armor/bonegnaw-chest.glb": [
+    "SidekickSharedRig/bonegnaw-chest/Skin"
+  ],
+  "models/roaming/customization/armor/bonegnaw-hands.glb": [
+    "SidekickSharedRig/bonegnaw-hands/Skin"
+  ],
+  "models/roaming/customization/armor/buccaneer-chest.glb": [
+    "SidekickSharedRig/buccaneer-chest/Skin"
+  ],
+  "models/roaming/customization/armor/buccaneer-hands.glb": [
+    "SidekickSharedRig/buccaneer-hands/Skin"
+  ],
+  "models/roaming/customization/armor/corsair-chest.glb": [
+    "SidekickSharedRig/corsair-chest/Skin"
+  ],
+  "models/roaming/customization/armor/druid-chest.glb": [
+    "SidekickSharedRig/druid-chest/Skin"
+  ],
+  "models/roaming/customization/armor/druid-hands.glb": [
+    "SidekickSharedRig/druid-hands/Skin"
+  ],
+  "models/roaming/customization/armor/dusk-chest.glb": [
+    "SidekickSharedRig/dusk-chest/Skin"
+  ],
+  "models/roaming/customization/armor/dusk-hands.glb": [
+    "SidekickSharedRig/dusk-hands/Skin"
+  ],
+  "models/roaming/customization/armor/elf-chest.glb": [
+    "SidekickSharedRig/elf-chest/Skin"
+  ],
+  "models/roaming/customization/armor/elf-hands.glb": [
+    "SidekickSharedRig/elf-hands/Skin"
+  ],
+  "models/roaming/customization/armor/freebooter-chest.glb": [
+    "SidekickSharedRig/freebooter-chest/Skin"
+  ],
+  "models/roaming/customization/armor/freebooter-hands.glb": [
+    "SidekickSharedRig/freebooter-hands/Skin"
+  ],
+  "models/roaming/customization/armor/hearth-chest.glb": [
+    "SidekickSharedRig/hearth-chest/Skin"
+  ],
+  "models/roaming/customization/armor/hearth-hands.glb": [
+    "SidekickSharedRig/hearth-hands/Skin"
+  ],
+  "models/roaming/customization/armor/hearth-legs.glb": [
+    "SidekickSharedRig/hearth-legs/Skin"
+  ],
+  "models/roaming/customization/armor/herbalist-chest.glb": [
+    "SidekickSharedRig/herbalist-chest/Skin"
+  ],
+  "models/roaming/customization/armor/herbalist-hands.glb": [
+    "SidekickSharedRig/herbalist-hands/Skin"
+  ],
+  "models/roaming/customization/armor/herbalist-legs.glb": [
+    "SidekickSharedRig/herbalist-legs/Skin"
+  ],
+  "models/roaming/customization/armor/herder-chest.glb": [
+    "SidekickSharedRig/herder-chest/Skin"
+  ],
+  "models/roaming/customization/armor/herder-hands.glb": [
+    "SidekickSharedRig/herder-hands/Skin"
+  ],
+  "models/roaming/customization/armor/hexer-chest.glb": [
+    "SidekickSharedRig/hexer-chest/Skin"
+  ],
+  "models/roaming/customization/armor/hexer-hands.glb": [
+    "SidekickSharedRig/hexer-hands/Skin"
+  ],
+  "models/roaming/customization/armor/hexroot-boots.glb": [
+    "SidekickSharedRig/hexroot-boots/Skin"
+  ],
+  "models/roaming/customization/armor/hexroot-chest.glb": [
+    "SidekickSharedRig/hexroot-chest/Skin"
+  ],
+  "models/roaming/customization/armor/hexroot-hands.glb": [
+    "SidekickSharedRig/hexroot-hands/Skin"
+  ],
+  "models/roaming/customization/armor/hexroot-legs.glb": [
+    "SidekickSharedRig/hexroot-legs/Skin"
+  ],
+  "models/roaming/customization/armor/huskarl-chest.glb": [
+    "SidekickSharedRig/huskarl-chest/Skin"
+  ],
+  "models/roaming/customization/armor/huskarl-hands.glb": [
+    "SidekickSharedRig/huskarl-hands/Skin"
+  ],
+  "models/roaming/customization/armor/jarl-chest.glb": [
+    "SidekickSharedRig/jarl-chest/Skin"
+  ],
+  "models/roaming/customization/armor/jarl-hands.glb": [
+    "SidekickSharedRig/jarl-hands/Skin"
+  ],
+  "models/roaming/customization/armor/karl-chest.glb": [
+    "SidekickSharedRig/karl-chest/Skin"
+  ],
+  "models/roaming/customization/armor/karl-hands.glb": [
+    "SidekickSharedRig/karl-hands/Skin"
+  ],
+  "models/roaming/customization/armor/kingsown-boots.glb": [
+    "SidekickSharedRig/kingsown-boots/Skin"
+  ],
+  "models/roaming/customization/armor/kingsown-chest.glb": [
+    "SidekickSharedRig/kingsown-chest/Skin"
+  ],
+  "models/roaming/customization/armor/kingsown-hands.glb": [
+    "SidekickSharedRig/kingsown-hands/Skin"
+  ],
+  "models/roaming/customization/armor/kingsown-legs.glb": [
+    "SidekickSharedRig/kingsown-legs/Skin"
+  ],
+  "models/roaming/customization/armor/oni-hands.glb": [
+    "SidekickSharedRig/oni-hands/Skin"
+  ],
+  "models/roaming/customization/armor/raider-chest.glb": [
+    "SidekickSharedRig/raider-chest/Skin"
+  ],
+  "models/roaming/customization/armor/raider-hands.glb": [
+    "SidekickSharedRig/raider-hands/Skin"
+  ],
+  "models/roaming/customization/armor/ronin-hands.glb": [
+    "SidekickSharedRig/ronin-hands/Skin"
+  ],
+  "models/roaming/customization/armor/sage-chest.glb": [
+    "SidekickSharedRig/sage-chest/Skin"
+  ],
+  "models/roaming/customization/armor/sage-hands.glb": [
+    "SidekickSharedRig/sage-hands/Skin"
+  ],
+  "models/roaming/customization/armor/scout-chest.glb": [
+    "SidekickSharedRig/scout-chest/Skin"
+  ],
+  "models/roaming/customization/armor/scout-hands.glb": [
+    "SidekickSharedRig/scout-hands/Skin"
+  ],
+  "models/roaming/customization/armor/seadog-chest.glb": [
+    "SidekickSharedRig/seadog-chest/Skin"
+  ],
+  "models/roaming/customization/armor/seadog-hands.glb": [
+    "SidekickSharedRig/seadog-hands/Skin"
+  ],
+  "models/roaming/customization/armor/sentinel-chest.glb": [
+    "SidekickSharedRig/sentinel-chest/Skin"
+  ],
+  "models/roaming/customization/armor/sentinel-hands.glb": [
+    "SidekickSharedRig/sentinel-hands/Skin"
+  ],
+  "models/roaming/customization/armor/shrine-hands.glb": [
+    "SidekickSharedRig/shrine-hands/Skin"
+  ],
+  "models/roaming/customization/armor/smith-chest.glb": [
+    "SidekickSharedRig/smith-chest/Skin"
+  ],
+  "models/roaming/customization/armor/smith-hands.glb": [
+    "SidekickSharedRig/smith-hands/Skin"
+  ],
+  "models/roaming/customization/armor/sorc-chest.glb": [
+    "SidekickSharedRig/sorc-chest/Skin"
+  ],
+  "models/roaming/customization/armor/sorc-hands.glb": [
+    "SidekickSharedRig/sorc-hands/Skin"
+  ],
+  "models/roaming/customization/armor/spectral-hands.glb": [
+    "SidekickSharedRig/spectral-hands/Skin"
+  ],
+  "models/roaming/customization/armor/stag-chest.glb": [
+    "SidekickSharedRig/stag-chest/Skin"
+  ],
+  "models/roaming/customization/armor/stag-hands.glb": [
+    "SidekickSharedRig/stag-hands/Skin"
+  ],
+  "models/roaming/customization/armor/stalker-boots.glb": [
+    "SidekickSharedRig/stalker-boots/Skin"
+  ],
+  "models/roaming/customization/armor/stalker-chest.glb": [
+    "SidekickSharedRig/stalker-chest/Skin"
+  ],
+  "models/roaming/customization/armor/stalker-hands.glb": [
+    "SidekickSharedRig/stalker-hands/Skin"
+  ],
+  "models/roaming/customization/armor/striker-hands.glb": [
+    "SidekickSharedRig/striker-hands/Skin"
+  ],
+  "models/roaming/customization/armor/sunleaf-chest.glb": [
+    "SidekickSharedRig/sunleaf-chest/Skin"
+  ],
+  "models/roaming/customization/armor/sunleaf-hands.glb": [
+    "SidekickSharedRig/sunleaf-hands/Skin"
+  ],
+  "models/roaming/customization/armor/thorn-chest.glb": [
+    "SidekickSharedRig/thorn-chest/Skin"
+  ],
+  "models/roaming/customization/armor/thorn-hands.glb": [
+    "SidekickSharedRig/thorn-hands/Skin"
+  ],
+  "models/roaming/customization/armor/trapper-chest.glb": [
+    "SidekickSharedRig/trapper-chest/Skin"
+  ],
+  "models/roaming/customization/armor/trapper-hands.glb": [
+    "SidekickSharedRig/trapper-hands/Skin"
+  ],
+  "models/roaming/customization/armor/ulfhednar-chest.glb": [
+    "SidekickSharedRig/ulfhednar-chest/Skin"
+  ],
+  "models/roaming/customization/armor/ulfhednar-hands.glb": [
+    "SidekickSharedRig/ulfhednar-hands/Skin"
+  ],
+  "models/roaming/customization/armor/viking-hands.glb": [
+    "SidekickSharedRig/viking-hands/Skin"
+  ],
+  "models/roaming/customization/armor/warboss-chest.glb": [
+    "SidekickSharedRig/warboss-chest/Skin"
+  ],
+  "models/roaming/customization/armor/warboss-hands.glb": [
+    "SidekickSharedRig/warboss-hands/Skin"
+  ],
+  "models/roaming/customization/armor/warboss-legs.glb": [
+    "SidekickSharedRig/warboss-legs/Skin"
+  ],
+  "models/roaming/customization/armor/witch-chest.glb": [
+    "SidekickSharedRig/witch-chest/Skin"
+  ],
+  "models/roaming/customization/armor/witch-hands.glb": [
+    "SidekickSharedRig/witch-hands/Skin"
+  ],
+  "models/roaming/customization/male/boots.glb": [
+    "SidekickCustomizationSharedRig/male-boots"
+  ],
+  "models/roaming/customization/male/chest.glb": [
+    "SidekickCustomizationSharedRig/male-chest/Skin"
+  ],
+  "models/roaming/customization/male/core.glb": [
+    "SidekickCustomizationSharedRig/male-core/Skin"
+  ],
+  "models/roaming/customization/male/hands.glb": [
+    "SidekickCustomizationSharedRig/male-hands"
+  ],
+  "models/roaming/customization/male/legs.glb": [
+    "SidekickCustomizationSharedRig/male-legs/Skin"
+  ],
+  "models/roaming/customization/female/boots.glb": [
+    "SidekickCustomizationSharedRig/female-boots"
+  ],
+  "models/roaming/customization/female/chest.glb": [
+    "SidekickCustomizationSharedRig/female-chest/Skin"
+  ],
+  "models/roaming/customization/female/core.glb": [
+    "SidekickCustomizationSharedRig/female-core/Skin"
+  ],
+  "models/roaming/customization/female/hands.glb": [
+    "SidekickCustomizationSharedRig/female-hands"
+  ],
+  "models/roaming/customization/female/legs.glb": [
+    "SidekickCustomizationSharedRig/female-legs/Skin"
+  ]
+}

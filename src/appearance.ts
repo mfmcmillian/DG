@@ -1,3 +1,4 @@
+import { Color4 } from '@dcl/sdk/math'
 import { SKIN_TONED_ARMOR } from './equipmentCatalog'
 
 export type BodyType = 'male' | 'female'
@@ -52,8 +53,29 @@ export function setCommittedAppearance(characterId: string, appearance: Characte
   appearances.set(characterId, normalizeAppearance(appearance))
 }
 
+/**
+ * Skin-bearing pieces ship as one file, the skin on its own "Skin" node that
+ * is retinted at load (src/equipmentAvatar.ts, src/skinNodes.json). The tone
+ * rides on the path after a '#', so the part cache keeps one entry per tone.
+ */
+function tonedPath(file: string, tone: string): string {
+  return `${file}#${tone}`
+}
+
+/** The file a part path names, and the skin tone to tint it with when it carries one. */
+export function splitTonedPath(path: string): { file: string; tone?: string } {
+  const at = path.indexOf('#')
+  return at < 0 ? { file: path } : { file: path.slice(0, at), tone: path.slice(at + 1) }
+}
+
+/** The skin colour for a tone, as the material override uses it. */
+export function skinTint(tone: string): Color4 {
+  const hex = SKIN_TONES.find((entry) => entry.id === tone)?.color ?? SKIN_TONES[1].color
+  return Color4.fromHexString(hex)
+}
+
 export function appearancePart(appearance: CharacterAppearance, part: 'core' | 'chest' | 'hands' | 'legs' | 'boots'): string {
-  return `models/customization/${appearance.bodyType}/${appearance.skinTone}/${part}.glb`
+  return tonedPath(`models/roaming/customization/${appearance.bodyType}/${part}.glb`, appearance.skinTone)
 }
 
 export function appearanceHair(appearance: CharacterAppearance, showHair: boolean): string {
@@ -61,12 +83,13 @@ export function appearanceHair(appearance: CharacterAppearance, showHair: boolea
   return `models/customization/${appearance.bodyType}/hair/${showHair ? appearance.hairStyle : 'none'}-${appearance.hairColor}.glb`
 }
 
-/** Starter pieces with exposed skin; their per-tone files predate the roaming remap, so they sit under models/. */
+/** Starter pieces with exposed skin, built before the outfit catalog listed skin variants. */
 const STARTER_SKIN_ARMOR = new Set(['scout-chest', 'scout-hands', 'striker-hands'])
 
 export function appearanceArmor(appearance: CharacterAppearance, itemId: string): string | undefined {
-  // Armor pieces that contain exposed skin as well as fabric/metal come in the four tones.
-  if (STARTER_SKIN_ARMOR.has(itemId)) return `models/customization/armor/${appearance.skinTone}/${itemId}.glb`
-  if (SKIN_TONED_ARMOR.has(itemId)) return `models/roaming/customization/armor/${appearance.skinTone}/${itemId}.glb`
+  // Armor pieces that contain exposed skin as well as fabric/metal: one file, skin retinted to the hero's tone.
+  if (STARTER_SKIN_ARMOR.has(itemId) || SKIN_TONED_ARMOR.has(itemId)) {
+    return tonedPath(`models/roaming/customization/armor/${itemId}.glb`, appearance.skinTone)
+  }
   return undefined
 }

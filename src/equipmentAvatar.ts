@@ -1,12 +1,16 @@
 import {
-  Animator, ColliderLayer, engine, Entity, GltfContainer, GltfContainerLoadingState,
-  LoadingState, Transform, VisibilityComponent
+  Animator, ColliderLayer, engine, Entity, GltfContainer, GltfContainerLoadingState, GltfNodeModifiers,
+  LoadingState, MaterialTransparencyMode, Transform, VisibilityComponent
 } from '@dcl/sdk/ecs'
 import { EQUIPMENT_SLOTS, EquipmentItem, EquipmentLoadout, getEquipmentItem } from './equipmentCatalog'
 import { COMBAT_CLIPS, EQUIPMENT_CLIPS, EquipmentMotion, JumpMotion } from './combatAnimations'
-import { appearanceArmor, appearanceHair, appearancePart, BodyType, CharacterAppearance, getCommittedAppearance, normalizeAppearance } from './appearance'
+import {
+  appearanceArmor, appearanceHair, appearancePart, BodyType, CharacterAppearance, getCommittedAppearance, normalizeAppearance,
+  skinTint, splitTonedPath
+} from './appearance'
 import { moveAura, removeAura, setAuraShown } from './legendaryAura'
 import roamingModels from './roamingModels.json'
+import skinNodes from './skinNodes.json'
 import enemyBodies from './enemyBodies.json'
 import folkBodies from './folkBodies.json'
 
@@ -74,6 +78,8 @@ type EquipmentAvatar = {
 // Retain recently used alternatives, not every body/color combination in the pack.
 const MAX_CACHED_PARTS = 24
 const ANIMATED_MODELS: Readonly<Record<string, string>> = roamingModels
+/** Per skin-bearing GLB, the node paths of its skin (scripts/dedupe-skin-tones.mjs). */
+const SKIN_NODES: Readonly<Record<string, string[]>> = skinNodes
 const avatars = new Map<Entity, EquipmentAvatar>()
 const owners = new Map<Entity, Entity>()
 let systemAdded = false
@@ -154,7 +160,13 @@ export function equipmentModelPaths(
 ): string[] {
   const look = normalizeAppearance(appearance ?? getCommittedAppearance(characterId))
   const paths = [...bodyPartPaths(characterId, loadout, look), ...weaponPartPaths(characterId, getEquipmentItem(loadout.weapon))]
-  return paths.map((path) => ANIMATED_MODELS[path] ?? path)
+  return [...new Set(paths.map((path) => modelFile(path)))]
+}
+
+/** The GLB a part path loads: the tone marker dropped, the roaming remap applied. */
+function modelFile(path: string): string {
+  const { file } = splitTonedPath(path)
+  return ANIMATED_MODELS[file] ?? file
 }
 
 /** Inventory weapons are already loaded and advancing on the body's animation timeline. */
@@ -366,12 +378,25 @@ function createPart(root: Entity, path: string, pointerCollisions: boolean): Ent
   owners.set(child, root)
   Transform.create(child, { parent: root })
   VisibilityComponent.create(child, { visible: false })
+  const src = modelFile(path)
   GltfContainer.create(child, {
-    src: ANIMATED_MODELS[path] ?? path,
+    src,
     visibleMeshesCollisionMask: pointerCollisions ? ColliderLayer.CL_POINTER : 0,
     invisibleMeshesCollisionMask: 0
   })
   Animator.create(child, { states: animatorStates() })
+  // A skin-bearing piece ships in one tone; its skin nodes take the hero's.
+  const { tone } = splitTonedPath(path)
+  const nodes = tone ? SKIN_NODES[src] : undefined
+  if (tone && nodes?.length) {
+    const albedoColor = skinTint(tone)
+    GltfNodeModifiers.create(child, {
+      modifiers: nodes.map((nodePath) => ({
+        path: nodePath,
+        material: { material: { $case: 'pbr', pbr: { albedoColor, metallic: 0, roughness: 0.8, transparencyMode: MaterialTransparencyMode.MTM_OPAQUE } } }
+      }))
+    })
+  }
   return child
 }
 

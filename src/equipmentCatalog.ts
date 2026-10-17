@@ -552,7 +552,7 @@ DEFAULT_LOADOUTS.gravecaller = {
   boots: 'spectral-boots',
   weapon: GRAVECALLER_STARTER.id
 }
-/** Outfit pieces with bare skin: a per-tone file exists under models/roaming/customization/armor/<tone>/. */
+/** Outfit pieces with bare skin: one file under models/roaming/customization/armor/, its skin retinted per hero (src/appearance.ts). */
 export const SKIN_TONED_ARMOR = new Set<string>(outfitCatalog.skinVariants)
 
 /**
