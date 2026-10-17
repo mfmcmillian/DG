@@ -786,7 +786,9 @@ export function WorldHudUi() {
   const player = getPlayerCharacterState()
   const ready = created && player.active && player.loading === 'ready'
   const inHub = myPhase() === HUB && !getLobbyState().open
-  const canLeave = ready && inRun() && !inRaid()
+  // A phone in a fortress keeps the top right clear: no minimap, no vitals card, no door. The fight has the screen.
+  const bareRun = uiViewport().mobile && inRun()
+  const canLeave = ready && inRun() && !inRaid() && !bareRun
   const vitalsScale = cardScale(width, s, myPhase() === HUB)
   const minimapTop = Math.max(8 * s, reserved.top + 8 * s)
   // The card sits in the top right corner; in a run, under the dungeon minimap.
@@ -797,8 +799,8 @@ export function WorldHudUi() {
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>
     {showBar && <SkillBar width={width} bottom={bottom} scale={s} />}
     {ready && !inHub && <MobileCombatUi />}
-    {ready && <PlayerVitals right={right} top={runVitalsTop} scale={vitalsScale} />}
-    {ready && inRun() && <DungeonMinimap
+    {ready && !bareRun && <PlayerVitals right={right} top={runVitalsTop} scale={vitalsScale} />}
+    {ready && inRun() && !bareRun && <DungeonMinimap
       right={right}
       top={minimapTop}
       scale={s}
