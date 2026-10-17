@@ -22,6 +22,7 @@ import {
   getUnequippedItem
 } from './equipmentCatalog'
 import {
+  copyCommittedBy,
   getCommittedCopy,
   getCommittedLoadout as readCommittedLoadout,
   isCopyCommitted,
@@ -265,6 +266,7 @@ export function openInventory(options: { onClose?: () => void } = {}): boolean {
   state.filter = 'weapon'
   state.rarity = 'all'
   state.page = 0
+  wornBefore.clear()
 
   // If there is new gear, open directly to its tab & page
   const fresh = getInventoryNewItems()[0]
@@ -302,6 +304,7 @@ export function switchInventoryClass(id: CharacterId) {
   if (!adoptSavedCharacter(id)) return
   state.characterId = id
   state.page = 0
+  wornBefore.clear()
   const committed = getCommittedLoadout(id)
   const slot: EquipmentSlot = state.filter === 'weapon' ? 'weapon' : 'chest'
   state.selectedSlot = slot
@@ -392,6 +395,41 @@ export function setInventoryPage(page: number) {
   state.page = Math.max(0, Math.min(Math.floor(page), lastPage))
 }
 
+/**
+ * Per slot, the copy that was on before a click put something else there ('' when the
+ * slot was bare): what goes back on if that something is sold straight after. Only the
+ * first swap since the sheet opened is kept, so a run of clicks still returns to the start.
+ */
+const wornBefore = new Map<EquipmentSlot, string>()
+
+/**
+ * Take a copy off the current hero so it can be sold: the slot goes back to what it had
+ * before the click that put this on, or failing that to the best remaining piece. True
+ * when the copy is no longer on anyone of ours (also when it never was).
+ */
+export function releaseWornCopy(uid: string): boolean {
+  if (!state.open) return false
+  const worn = copyCommittedBy(uid)
+  if (!worn) return true
+  if (worn.characterId !== state.characterId) return false
+  const slot = worn.slot
+  const before = wornBefore.get(slot)
+  const previous = before ? inventoryEntry(before) : undefined
+  if (previous && previous.uid !== uid && !isInventoryItemLocked(previous.item.id)) {
+    equipInventoryEntry(previous.uid)
+  } else if (before === '' && slot !== 'weapon') {
+    unequipInventorySlot(slot)
+  } else {
+    const next = wardrobe().flatMap(entriesFor)
+      .filter((e) => e.item.slot === slot && e.uid !== uid && !isInventoryItemLocked(e.item.id))
+      .sort((a, b) => entryPowerScore(b) - entryPowerScore(a))[0]
+    if (next) equipInventoryEntry(next.uid)
+    else if (slot !== 'weapon') unequipInventorySlot(slot)
+  }
+  wornBefore.delete(slot)
+  return !copyCommittedBy(uid)
+}
+
 export function equipInventoryEntry(uid: string) {
   if (!state.open) return
   const entry = inventoryEntry(uid)
@@ -407,6 +445,10 @@ export function equipInventoryEntry(uid: string) {
   const sameCopy = getCommittedCopy(state.characterId, item.slot) === selectedCopy
   if (sameItem && sameCopy) return
 
+  if (!wornBefore.has(item.slot)) {
+    const bare = committed[item.slot] === getUnequippedItem(item.slot).id
+    wornBefore.set(item.slot, bare ? '' : activeUidOf(committed[item.slot], item.slot))
+  }
   committed[item.slot] = item.id
   setCommittedLoadout(state.characterId, committed)
   setCommittedCopy(state.characterId, item.slot, selectedCopy)
