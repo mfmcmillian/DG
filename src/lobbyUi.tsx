@@ -53,19 +53,22 @@ const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 const FRAME = { width: 1040, height: 880 }
 /** The Play choices, and the list of parties to step into. */
 const FRAME_CHOOSE = { width: 820, height: 612 }
+const FRAME_CREATE = { width: 820, height: 612 }
 const FRAME_JOIN = { width: 760, height: 560 }
 const FRAME_ARENA = { width: 1040, height: 760 }
-const LEFT = 500
-const RIGHT = 420
+/** Compact two-column widths for the Inventory-sized Create screen. */
+const LEFT = 390
+const RIGHT = 330
 let hovered = ''
 
 /** In virtual pixels of the UI root (uiScale.ts): the sheet fits the room the screen has, and never grows past its drawn size. */
 function layout(frame = FRAME) {
   const { width: screenWidth, height: screenHeight, reserved, mobile } = uiViewport()
-  // The first Play screen matches the Inventory's frame and placement. Deeper
-  // party screens retain their larger layouts.
-  const left = frame === FRAME_CHOOSE && !mobile ? Math.max(screenWidth * 0.25, reserved.left) + 24 : 24
-  return { ...sheetLayout(frame, { left, right: 24, top: 48, bottom: 24 }, { maxScale: frame === FRAME_CHOOSE ? 1.45 : 1 }), screenWidth, screenHeight }
+  // Play and Create match the Inventory's frame and placement. Deeper party
+  // management screens retain their larger layouts.
+  const inventorySized = frame === FRAME_CHOOSE || frame === FRAME_CREATE
+  const left = inventorySized && !mobile ? Math.max(screenWidth * 0.25, reserved.left) + 24 : 24
+  return { ...sheetLayout(frame, { left, right: 24, top: 48, bottom: 24 }, { maxScale: inventorySized ? 1.45 : 1 }), screenWidth, screenHeight }
 }
 
 export function heroLabel(address: string): string {
@@ -183,13 +186,13 @@ function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boole
       const active = current === diff.id
       const key = `diff-${diff.id}`
       const hover = hovered === key && open && canPick
-      return <UiEntity key={key} uiTransform={{ width: '100%', height: 64 * s, margin: { bottom: 8 * s }, padding: { left: 18 * s, right: 18 * s },
+      return <UiEntity key={key} uiTransform={{ width: '100%', height: 56 * s, margin: { bottom: 8 * s }, padding: { left: 18 * s, right: 18 * s },
         borderRadius: 4 * s, borderWidth: s, borderColor: active ? gold : hover ? goldLine : line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         opacity: open ? 1 : 0.55, flexShrink: 0, pointerFilter: open && canPick ? 'block' : 'none' }}
         uiBackground={{ color: active ? Color4.create(0.16, 0.12, 0.06, 0.96) : hover ? card : panel }}
         onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
         onMouseDown={!open || !canPick ? undefined : () => { hovered = ''; setLobbyPickDiff(diff.id) }}>
-        <Label value={t(diff.name)} font="serif" color={active ? gold : white} fontSize={26 * s} textAlign="middle-left" textWrap="nowrap"
+        <Label value={t(diff.name)} font="serif" color={active ? gold : white} fontSize={22 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ width: (RIGHT - 36 - 150) * s, height: '100%', pointerFilter: 'none' }} />
         <Label value={open ? '' : t('Level {n} needed', { n: diff.level })}
           color={coral} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
@@ -320,13 +323,15 @@ let invitePage = 0
  * ask them along. Without a party the first invite opens one and holds the
  * doors; with one, the list stops once the seats are taken.
  */
-function InviteList({ scale: s, party }: { scale: number; party?: PartyInfo }) {
+function InviteList({ scale: s, party, rowsPerPage = INVITE_ROWS, width = LEFT }: {
+  scale: number; party?: PartyInfo; rowsPerPage?: number; width?: number
+}) {
   const people = presence().filter((p) => p.inHall && !p.me && !!p.cls && !party?.members.includes(p.id))
   if (people.length === 0) return null
-  const pages = Math.max(1, Math.ceil(people.length / INVITE_ROWS))
+  const pages = Math.max(1, Math.ceil(people.length / rowsPerPage))
   invitePage = Math.max(0, Math.min(invitePage, pages - 1))
-  const first = invitePage * INVITE_ROWS
-  const rows = people.slice(first, first + INVITE_ROWS)
+  const first = invitePage * rowsPerPage
+  const rows = people.slice(first, first + rowsPerPage)
   const seats = party ? MAX_PARTY - party.members.length : MAX_PARTY - 1
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 18 * s }, pointerFilter: 'none' }}>
     <Heading title={t('IN THE HALL')} scale={s} />
@@ -336,10 +341,10 @@ function InviteList({ scale: s, party }: { scale: number; party?: PartyInfo }) {
         borderRadius: 4 * s, borderWidth: s, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}
         uiBackground={{ color: panel }}>
         <Label value={heroLabel(p.id)} color={white} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (RIGHT - 270) * s, height: '100%', pointerFilter: 'none' }} />
+          uiTransform={{ width: (width - 210) * s, height: '100%', pointerFilter: 'none' }} />
         <Label value={p.cls} color={muted} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
-          uiTransform={{ width: 130 * s, height: '100%', margin: { right: 8 * s }, pointerFilter: 'none' }} />
-        <Action id={`invite-${p.id}`} text={pending ? t('Invited') : t('Invite')} accent="gold" width={100} height={34} scale={s} fontSize={15}
+          uiTransform={{ width: 90 * s, height: '100%', margin: { right: 8 * s }, pointerFilter: 'none' }} />
+        <Action id={`invite-${p.id}`} text={pending ? t('Invited') : t('Invite')} accent="gold" width={90} height={34} scale={s} fontSize={14}
           disabled={pending || seats <= 0} onClick={() => invitePlayer(p.id)} />
       </UiEntity>
     })}
@@ -347,7 +352,7 @@ function InviteList({ scale: s, party }: { scale: number; party?: PartyInfo }) {
       justifyContent: 'flex-end', flexShrink: 0, pointerFilter: 'none' }}>
       <Action id="invite-previous" text="‹" onClick={() => { invitePage = Math.max(0, invitePage - 1) }}
         width={34} height={34} scale={s} disabled={invitePage === 0} fontSize={24} accent="gold" />
-      <Label value={`${first + 1}–${Math.min(first + INVITE_ROWS, people.length)} / ${people.length}`} color={muted}
+      <Label value={`${first + 1}–${Math.min(first + rowsPerPage, people.length)} / ${people.length}`} color={muted}
         fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
         uiTransform={{ width: 100 * s, height: 34 * s, pointerFilter: 'none' }} />
       <Action id="invite-next" text="›" onClick={() => { invitePage = Math.min(pages - 1, invitePage + 1) }}
@@ -412,10 +417,10 @@ function NoParty({ scale: s }: { scale: number }) {
   const open = !soon && lobbyLevelOpen(getLobbyPick().level)
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 14 * s }, pointerFilter: 'none' }}>
     <Action id="lobby-go" text={!synced ? t('Connecting…') : soon ? t('Coming soon') : !open ? t('Locked') : gate.ready ? t('Go') : gate.caption} onClick={() => goRun(getLobbyPick().level, getLobbyPick().diff)}
-      width={RIGHT} height={68} scale={s} fontSize={28} primary disabled={!synced || !open || !gate.ready} />
+      width={RIGHT} height={60} scale={s} fontSize={24} primary disabled={!synced || !open || !gate.ready} />
     {!synced && <Label value={t('Connecting to the hall…')} color={coral} fontSize={16 * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 24 * s, margin: { top: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
-    {!soon && <InviteList scale={s} />}
+    {!soon && <InviteList scale={s} rowsPerPage={1} width={RIGHT} />}
   </UiEntity>
 }
 
@@ -474,9 +479,10 @@ function Sheet({ frame, title, back, children }: { frame: { width: number; heigh
 
 /** The fortress and the ladder, with either the Go button or the party card beside them. */
 function CreateOrParty({ party }: { party?: PartyInfo }) {
-  const { scale: s } = layout(FRAME)
+  const frame = party ? FRAME : FRAME_CREATE
+  const { scale: s } = layout(frame)
   const canPick = !party || isLeader()
-  return <Sheet frame={FRAME} title={party ? partyTitle(party) : t('Create a party')} back={party ? undefined : () => setLobbyPage('choose')}>
+  return <Sheet frame={frame} title={party ? partyTitle(party) : t('Create a party')} back={party ? undefined : () => setLobbyPage('choose')}>
     <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       <UiEntity uiTransform={{ width: LEFT * s, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
         <MapCard scale={s} canPick={canPick} />
