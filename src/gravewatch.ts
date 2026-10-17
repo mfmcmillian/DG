@@ -5,6 +5,7 @@
 // comes with every answer and every countdown is drawn from it.
 
 import { engine, InputModifier, PointerLock } from '@dcl/sdk/ecs'
+import { isMobile } from '@dcl/sdk/platform'
 import { onNet, sendNet } from './net'
 import { isSoloMode, localAddress } from './multiplayer'
 import { getPlayerCharacterState, setPumpkinCurse } from './playerCharacter'
@@ -387,9 +388,9 @@ export function serverNow(): number {
   return Date.now() + clockOffset
 }
 
-/** The event shows at all: before its end, and only with a host to keep the ledger. */
+/** The event shows at all: before its end, only with a host to keep the ledger, and on PC alone (its sheets are built for a mouse). */
 export function available(): boolean {
-  return !isSoloMode() && serverNow() < GW_EVENT_END
+  return !isMobile() && !isSoloMode() && serverNow() < GW_EVENT_END
 }
 
 /**
