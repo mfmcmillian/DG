@@ -19,7 +19,6 @@ import {
   openParties, PartyInfo, setLobbyPage, setLobbyPickDiff, startRun
 } from './party'
 import { devToolsOn } from './devAccess'
-import { IconButton } from './hudButtons'
 import { closeLobby, invitePending, invitePlayer } from './party'
 import { presence } from './presence'
 import { InviteToast } from './inviteUi'
@@ -46,17 +45,16 @@ function realmGate(level: number): { ready: boolean; caption: string } {
   return { ready: isRealmPreloaded(style), caption: preloadCaption(getPreloadGroup(realmGroupId(style)), t('Preparing')) }
 }
 
-const { white, muted, gold, panel, card, line, goldLine, coral, cyan } = menuColors
+const { white, muted, gold, panel, card, line, goldLine, coral } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
-/** The create sheet and the party card, at their drawn size. */
-const FRAME = { width: 1040, height: 880 }
-/** The Play choices, and the list of parties to step into. */
-const FRAME_CHOOSE = { width: 820, height: 612 }
-const FRAME_CREATE = { width: 820, height: 612 }
+/** The Inventory's frame: Play, Create and the party sit where that sheet does, at its size. */
+const FRAME = { width: 820, height: 612 }
+const FRAME_CHOOSE = FRAME
+/** The list of parties to step into, and the Arena's placeholder, at their own sizes. */
 const FRAME_JOIN = { width: 760, height: 560 }
 const FRAME_ARENA = { width: 1040, height: 760 }
-/** Compact two-column widths for the Inventory-sized Create screen. */
+/** The two columns of the Create sheet: the fortress, and the ladder with the seats. */
 const LEFT = 390
 const RIGHT = 330
 let hovered = ''
@@ -64,11 +62,10 @@ let hovered = ''
 /** In virtual pixels of the UI root (uiScale.ts): the sheet fits the room the screen has, and never grows past its drawn size. */
 function layout(frame = FRAME) {
   const { width: screenWidth, height: screenHeight, reserved, mobile } = uiViewport()
-  // Play and Create match the Inventory's frame and placement. Deeper party
-  // management screens retain their larger layouts.
-  const inventorySized = frame === FRAME_CHOOSE || frame === FRAME_CREATE
+  // The Inventory's placement for the sheets that share its frame; Join and the Arena keep their own.
+  const inventorySized = frame === FRAME
   const left = inventorySized && !mobile ? Math.max(screenWidth * 0.25, reserved.left) + 24 : 24
-  return { ...sheetLayout(frame, { left, right: 24, top: 48, bottom: 24 }, { maxScale: inventorySized ? 1.45 : 1 }), screenWidth, screenHeight }
+  return { ...sheetLayout(frame, { left, right: 24, top: 48, bottom: 24 }, { maxScale: inventorySized ? 1.45 : 1, sidePadding: inventorySized ? 24 : 40 }), screenWidth, screenHeight }
 }
 
 export function heroLabel(address: string): string {
@@ -116,61 +113,37 @@ function LevelArrow({ id, glyph, scale: s, enabled, onClick }: { id: string; gly
   </UiEntity>
 }
 
-/** A realm with no map yet, as a card: its name and blurb, dimmed, with the packs that dress it and "Coming soon". */
-function ComingSoonCard({ scale: s, canPick, page }: { scale: number; canPick: boolean; page: number }) {
-  const realm = comingSoonPick(page)!
-  const picture = { w: LEFT, h: Math.round(LEFT * 400 / 570) }
-  const many = lobbyPages().length > 1 && canPick
-  return <UiEntity uiTransform={{ width: LEFT * s, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
-    <Pager scale={s} page={page} many={many} />
-    <UiEntity uiTransform={{ width: picture.w * s, height: picture.h * s, borderRadius: 6 * s, borderWidth: s, borderColor: line, flexShrink: 0,
-      alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
-      uiBackground={{ color: panel }}>
-      <Label value={t('Coming soon')} font="serif" color={gold} fontSize={34 * s} textAlign="middle-center" textWrap="nowrap"
-        uiTransform={{ width: '100%', height: 46 * s, pointerFilter: 'none' }} />
-    </UiEntity>
-    <Label value={t(realm.name)} font="serif" color={white} fontSize={34 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 44 * s, margin: { top: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
-    <Label value={t('The map is still being built.')} color={coral} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 26 * s, margin: { top: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />
-  </UiEntity>
-}
-
-/** "DUNGEON" and the arrows with "n / total" between them, over the picture. */
-function Pager({ scale: s, page, many }: { scale: number; page: number; many: boolean }) {
-  const pages = lobbyPages()
-  // A hidden level a developer lined the party up with has no page of its own; count it where it sits.
-  const at = pages.indexOf(page)
-  const count = at < 0 ? `${page + 1} / ${pages.length}` : `${at + 1} / ${pages.length}`
-  return <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 8 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-    <Label value={t('DUNGEON')} color={gold} fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: 200 * s, height: 24 * s, flexShrink: 0, pointerFilter: 'none' }} />
-    <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-      <LevelArrow id="level-prev" glyph="‹" scale={s} enabled={many} onClick={() => cycleLobbyPickLevel(-1)} />
-      <Label value={count} color={muted} fontSize={18 * s} textAlign="middle-center" textWrap="nowrap"
-        uiTransform={{ width: 72 * s, height: 24 * s, flexShrink: 0, pointerFilter: 'none' }} />
-      <LevelArrow id="level-next" glyph="›" scale={s} enabled={many} onClick={() => cycleLobbyPickLevel(1)} />
-    </UiEntity>
-  </UiEntity>
-}
-
-/** The picked dungeon, as a card: its picture and its name; a locked one says what to clear first. Arrows step along the ladder. */
+/**
+ * The picked dungeon: its picture, then its name between the arrows that step along
+ * the ladder. A locked one says what to clear first; one with no map yet says so.
+ */
 function MapCard({ scale: s, canPick }: { scale: number; canPick: boolean }) {
   const page = getLobbyPick().level
-  if (comingSoonPick(page)) return <ComingSoonCard scale={s} canPick={canPick} page={page} />
-  const level = levelById(page)
-  const open = lobbyLevelOpen(level.id)
-  const before = level.id > 0 ? LEVELS[level.id - 1] : undefined
+  const soon = comingSoonPick(page)
+  const level = soon ? undefined : levelById(page)
+  const open = !!level && lobbyLevelOpen(level.id)
+  const before = level && level.id > 0 ? LEVELS[level.id - 1] : undefined
   const picture = { w: LEFT, h: Math.round(LEFT * 400 / 570) }
   const many = lobbyPages().length > 1 && canPick
+  const note = soon ? t('The map is still being built.') : !open && before ? t('Clear {name} first', { name: before.name }) : ''
   return <UiEntity uiTransform={{ width: LEFT * s, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
-    <Pager scale={s} page={level.id} many={many} />
-    <UiEntity uiTransform={{ width: picture.w * s, height: picture.h * s, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexShrink: 0, pointerFilter: 'none', opacity: open ? 1 : 0.55 }}
-      uiBackground={{ textureMode: 'stretch', texture: { src: LEVEL_PICTURES[level.id] ?? LEVEL_PICTURES[0] } }} />
-    <Label value={level.name} font="serif" color={white} fontSize={34 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 44 * s, margin: { top: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
-    {!open && before && <Label value={t('Clear {name} first', { name: before.name })} color={coral} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 26 * s, flexShrink: 0, pointerFilter: 'none' }} />}
+    {level
+      ? <UiEntity uiTransform={{ width: picture.w * s, height: picture.h * s, borderRadius: 8 * s, borderWidth: s, borderColor: goldLine, flexShrink: 0, pointerFilter: 'none', opacity: open ? 1 : 0.55 }}
+        uiBackground={{ textureMode: 'stretch', texture: { src: LEVEL_PICTURES[level.id] ?? LEVEL_PICTURES[0] } }} />
+      : <UiEntity uiTransform={{ width: picture.w * s, height: picture.h * s, borderRadius: 8 * s, borderWidth: s, borderColor: line, flexShrink: 0,
+        alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
+        uiBackground={{ color: panel }}>
+        <Label value={t('Coming soon')} font="serif" color={gold} fontSize={30 * s} textAlign="middle-center" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 40 * s, pointerFilter: 'none' }} />
+      </UiEntity>}
+    <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 12 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+      <LevelArrow id="level-prev" glyph="‹" scale={s} enabled={many} onClick={() => cycleLobbyPickLevel(-1)} />
+      <Label value={soon ? t(soon.name) : level!.name} font="serif" color={white} fontSize={24 * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: (LEFT - 100) * s, height: '100%', pointerFilter: 'none' }} />
+      <LevelArrow id="level-next" glyph="›" scale={s} enabled={many} onClick={() => cycleLobbyPickLevel(1)} />
+    </UiEntity>
+    <Label value={note} color={coral} fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 22 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
   </UiEntity>
 }
 
@@ -180,7 +153,6 @@ function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boole
   const heroLvl = localXp().level
   const allowed = devToolsOn() ? DIFFICULTIES.length - 1 : difficultyAllowed(heroLvl)
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
-    <Heading title={t('HOW HARD')} scale={s} />
     {DIFFICULTIES.map((diff) => {
       const open = diff.id <= allowed
       const active = current === diff.id
@@ -314,157 +286,141 @@ function ArenaPage({ scale: s }: { scale: number }) {
   </UiEntity>
 }
 
-/** Hall players shown per invite page. Three fit beneath the dungeon preview, including the pager. */
-const INVITE_ROWS = 3
-let invitePage = 0
+/** Whether the hall-player picker is up over the sheet (the "+ Invite" seat was clicked). */
+let pickerOpen = false
 
-/**
- * Everyone else in the hall who has a champion picked, each with a button to
- * ask them along. Without a party the first invite opens one and holds the
- * doors; with one, the list stops once the seats are taken.
- */
-function InviteList({ scale: s, party, rowsPerPage = INVITE_ROWS, width = LEFT }: {
-  scale: number; party?: PartyInfo; rowsPerPage?: number; width?: number
-}) {
-  const people = presence().filter((p) => p.inHall && !p.me && !!p.cls && !party?.members.includes(p.id))
-  if (people.length === 0) return null
-  const pages = Math.max(1, Math.ceil(people.length / rowsPerPage))
-  invitePage = Math.max(0, Math.min(invitePage, pages - 1))
-  const first = invitePage * rowsPerPage
-  const rows = people.slice(first, first + rowsPerPage)
-  const seats = party ? MAX_PARTY - party.members.length : MAX_PARTY - 1
-  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 18 * s }, pointerFilter: 'none' }}>
-    <Heading title={t('IN THE HALL')} scale={s} />
-    {rows.map((p) => {
-      const pending = invitePending(p.id)
-      return <UiEntity key={p.id} uiTransform={{ width: '100%', height: 46 * s, margin: { bottom: 6 * s }, padding: { left: 14 * s, right: 6 * s },
-        borderRadius: 4 * s, borderWidth: s, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}
-        uiBackground={{ color: panel }}>
-        <Label value={heroLabel(p.id)} color={white} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (width - 210) * s, height: '100%', pointerFilter: 'none' }} />
-        <Label value={p.cls} color={muted} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
-          uiTransform={{ width: 90 * s, height: '100%', margin: { right: 8 * s }, pointerFilter: 'none' }} />
-        <Action id={`invite-${p.id}`} text={pending ? t('Invited') : t('Invite')} accent="gold" width={90} height={34} scale={s} fontSize={14}
-          disabled={pending || seats <= 0} onClick={() => invitePlayer(p.id)} />
-      </UiEntity>
-    })}
-    {pages > 1 && <UiEntity uiTransform={{ width: '100%', height: 34 * s, flexDirection: 'row', alignItems: 'center',
-      justifyContent: 'flex-end', flexShrink: 0, pointerFilter: 'none' }}>
-      <Action id="invite-previous" text="‹" onClick={() => { invitePage = Math.max(0, invitePage - 1) }}
-        width={34} height={34} scale={s} disabled={invitePage === 0} fontSize={24} accent="gold" />
-      <Label value={`${first + 1}–${Math.min(first + rowsPerPage, people.length)} / ${people.length}`} color={muted}
-        fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
-        uiTransform={{ width: 100 * s, height: 34 * s, pointerFilter: 'none' }} />
-      <Action id="invite-next" text="›" onClick={() => { invitePage = Math.min(pages - 1, invitePage + 1) }}
-        width={34} height={34} scale={s} disabled={invitePage >= pages - 1} fontSize={24} accent="gold" />
-    </UiEntity>}
-    {seats <= 0 && <Label value={t('The party is full.')} color={muted} fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 22 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
-  </UiEntity>
+/** Everyone else in the hall with a champion who is not in the party: who a seat could go to. */
+function hallPeople(members: readonly string[]) {
+  return presence().filter((p) => p.inHall && !p.me && !!p.cls && !members.includes(p.id))
 }
 
 /**
- * Our party while its doors are open. The leader closes them (Go now), holds
- * them for friends, or cancels; a member only needs to stand there. Readiness
- * is automatic (src/party.ts syncReadiness), so nothing here asks for it.
+ * The four seats, always all four: who is in (the leader crowned), who has been
+ * asked, and "+ Invite" on each empty one while there is anyone in the hall to ask.
+ * Without a party the first invite opens one and holds the doors (src/party.ts).
  */
-function PartyCard({ scale: s, party }: { scale: number; party: PartyInfo }) {
+function Seats({ scale: s, party }: { scale: number; party?: PartyInfo }) {
   const me = localAddress()
+  const members = party ? party.members : [me]
+  const leader = party ? party.leader : me
+  const people = hallPeople(members)
+  const asked = people.filter((p) => invitePending(p.id))
+  const canAsk = people.some((p) => !invitePending(p.id))
+  const classOf = (id: string) => presence().find((p) => p.id === id)?.cls ?? ''
+  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 12 * s }, pointerFilter: 'none' }}>
+    {Array.from({ length: MAX_PARTY }, (_, i) => {
+      const member = members[i]
+      const invited = member ? undefined : asked[i - members.length]
+      const empty = !member && !invited
+      const key = `seat-${i}`
+      const hover = hovered === key && empty && canAsk
+      const faint = Color4.create(0.32, 0.39, 0.44, 0.3)
+      return <UiEntity key={key} uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: i < MAX_PARTY - 1 ? 6 * s : 0 }, padding: { left: 14 * s, right: 14 * s },
+        borderRadius: 6 * s, borderWidth: s, borderColor: empty ? (hover ? goldLine : faint) : line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+        flexShrink: 0, pointerFilter: empty && canAsk ? 'block' : 'none' }}
+        uiBackground={{ color: empty ? (hover ? card : Color4.create(0, 0, 0, 0)) : panel }}
+        onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
+        onMouseDown={empty && canAsk ? () => { hovered = ''; pickerOpen = true } : undefined}>
+        <Label value={member ? `${member === leader ? '♛ ' : ''}${member === me ? t('You') : heroLabel(member)}` : invited ? heroLabel(invited.id) : canAsk ? `+ ${t('Invite')}` : t('Open seat')}
+          color={member ? white : invited ? muted : canAsk ? gold : Color4.create(0.5, 0.55, 0.6, 0.8)} fontSize={16 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: (RIGHT - 28 - 110) * s, height: '100%', pointerFilter: 'none' }} />
+        <Label value={member ? (member === me ? t(playerClassLabel()) : t(classOf(member))) : invited ? t('Invited') : ''}
+          color={invited ? gold : muted} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
+          uiTransform={{ width: 110 * s, height: '100%', pointerFilter: 'none' }} />
+      </UiEntity>
+    })}
+  </UiEntity>
+}
+
+/** The hero's own class, for the first seat. */
+function playerClassLabel(): string {
+  return presence().find((p) => p.me)?.cls ?? ''
+}
+
+/** The card over the sheet listing who in the hall a seat could go to; one press asks them. */
+function InvitePicker({ scale: s, party }: { scale: number; party?: PartyInfo }) {
+  const members = party ? party.members : [localAddress()]
+  const people = hallPeople(members).filter((p) => !invitePending(p.id)).slice(0, 6)
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%',
+    alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', pointerFilter: 'block' }}
+      uiBackground={{ color: veil }} onMouseDown={() => { pickerOpen = false }} />
+    <UiEntity uiTransform={{ width: 360 * s, padding: 18 * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
+      uiBackground={{ color: sheet }}>
+      <UiEntity uiTransform={{ width: '100%', height: 32 * s, margin: { bottom: 10 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value={t('IN THE HALL')} color={gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: 200 * s, height: '100%', pointerFilter: 'none' }} />
+        <Action id="invite-picker-close" text="×" onClick={() => { pickerOpen = false }} width={32} height={32} scale={s} fontSize={20} accent="gold" />
+      </UiEntity>
+      {people.map((p) => <UiEntity key={p.id} uiTransform={{ width: '100%', height: 44 * s, margin: { bottom: 6 * s }, padding: { left: 12 * s, right: 6 * s },
+        borderRadius: 6 * s, borderWidth: s, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}
+        uiBackground={{ color: panel }}>
+        <Label value={heroLabel(p.id)} color={white} fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: 130 * s, height: '100%', pointerFilter: 'none' }} />
+        <Label value={t(p.cls)} color={muted} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
+          uiTransform={{ width: 90 * s, height: '100%', margin: { right: 8 * s }, pointerFilter: 'none' }} />
+        <Action id={`invite-${p.id}`} text={t('Invite')} accent="gold" width={80} height={32} scale={s} fontSize={13}
+          onClick={() => { invitePlayer(p.id); pickerOpen = false }} />
+      </UiEntity>)}
+    </UiEntity>
+  </UiEntity>
+}
+
+/** Under the seats with a party up: the doors, and the leader's Go / hold / leave. A member only waits. */
+function PartyControls({ scale: s, party }: { scale: number; party: PartyInfo }) {
   const leader = isLeader()
   // The leader may be paging through the coming-soon realms: the run still goes to the party's level, but not from that page.
   const gate = realmGate(getLobbyPick().level)
   const wait = doorsWait(party)
   const held = party.wait <= 0
-  const countdown = held ? t('Doors held') : t('Doors close in {n}s', { n: Math.ceil(wait) })
-  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 14 * s }, pointerFilter: 'none' }}>
-    <Heading title={`${leader ? t('GOING WITH YOU') : t('GOING WITH {name}', { name: heroLabel(party.leader).toUpperCase() })}  ·  ${t(DIFFICULTIES[party.diff]?.name ?? '').toUpperCase()}`} scale={s} />
-    {party.members.map((m) => {
-      return <UiEntity key={m} uiTransform={{ width: '100%', height: 44 * s, margin: { bottom: 6 * s }, padding: { left: 14 * s, right: 14 * s },
-        borderRadius: 4 * s, borderWidth: s, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}
-        uiBackground={{ color: panel }}>
-        <Label value={`${m === party.leader ? '♛ ' : ''}${m === me ? t('You') : heroLabel(m)}`} color={white} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (RIGHT - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Label value={m === party.leader ? t('Leads') : ''} color={muted} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
-          uiTransform={{ width: 100 * s, height: '100%', pointerFilter: 'none' }} />
-      </UiEntity>
-    })}
-    {Array.from({ length: MAX_PARTY - party.members.length }).map((_, i) => <UiEntity key={`slot-${i}`}
-      uiTransform={{ width: '100%', height: 44 * s, margin: { bottom: 6 * s }, padding: { left: 14 * s }, borderRadius: 4 * s, borderWidth: s,
-        borderColor: Color4.create(0.32, 0.39, 0.44, 0.25), flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-      <Label value={t('Open seat')} color={Color4.create(0.5, 0.55, 0.6, 0.8)} fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
-        uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
-    </UiEntity>)}
-    <Label value={countdown} color={!held && wait < 5 ? gold : muted} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 26 * s, margin: { top: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />
-    <UiEntity uiTransform={{ width: '100%', height: 52 * s, margin: { top: 8 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 8 * s }, pointerFilter: 'none' }}>
+    <Label value={held ? t('Doors held') : t('Doors close in {n}s', { n: Math.ceil(wait) })} color={!held && wait < 5 ? gold : muted} fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ width: '100%', height: 48 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       {leader
-        ? <Action id="party-start" text={gate.ready ? t('Go now') : gate.caption} onClick={startRun}
-          width={150} height={52} scale={s} fontSize={20} primary disabled={!gate.ready} />
-        : <Label value={t('{name} says when.', { name: heroLabel(party.leader) })} color={muted} fontSize={16 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: 150 * s, height: '100%', pointerFilter: 'none' }} />}
-      {leader && <Action id="party-hold" text={held ? t('Close the doors') : t('Hold the doors')} width={150} height={52} scale={s} fontSize={16} accent="gold" active={held} onClick={holdDoors} />}
-      <Action id="party-leave" text={t('Leave party')} width={120} height={52} scale={s} fontSize={15} accent="gold"
+        ? <Action id="party-start" text={gate.ready ? t('Go now') : gate.caption} onClick={startRun} width={104} height={48} scale={s} fontSize={17} primary disabled={!gate.ready} />
+        : <Label value={t('{name} says when.', { name: heroLabel(party.leader) })} color={muted} fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: 214 * s, height: '100%', pointerFilter: 'none' }} />}
+      {leader && <Action id="party-hold" text={held ? t('Close the doors') : t('Hold the doors')} width={110} height={48} scale={s} fontSize={12} accent="gold" active={held} onClick={holdDoors} />}
+      <Action id="party-leave" text={t('Leave party')} width={100} height={48} scale={s} fontSize={12} accent="gold"
         onClick={() => { leaveParty(); setLobbyPage('choose') }} />
     </UiEntity>
   </UiEntity>
 }
 
-/** No party yet: the one button, and whoever in the hall could come along. */
-function NoParty({ scale: s }: { scale: number }) {
+/** Under the seats with no party yet: the one button. */
+function GoButton({ scale: s }: { scale: number }) {
   const synced = isClientSynced()
   const soon = !!comingSoonPick(getLobbyPick().level)
   const gate = realmGate(getLobbyPick().level)
   const open = !soon && lobbyLevelOpen(getLobbyPick().level)
-  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 14 * s }, pointerFilter: 'none' }}>
-    <Action id="lobby-go" text={!synced ? t('Connecting…') : soon ? t('Coming soon') : !open ? t('Locked') : gate.ready ? t('Go') : gate.caption} onClick={() => goRun(getLobbyPick().level, getLobbyPick().diff)}
-      width={RIGHT} height={60} scale={s} fontSize={24} primary disabled={!synced || !open || !gate.ready} />
-    {!synced && <Label value={t('Connecting to the hall…')} color={coral} fontSize={16 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 24 * s, margin: { top: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
-    {!soon && <InviteList scale={s} rowsPerPage={1} width={RIGHT} />}
-  </UiEntity>
+  return <Action id="lobby-go" text={!synced ? t('Connecting…') : soon ? t('Coming soon') : !open ? t('Locked') : gate.ready ? t('Go') : gate.caption}
+    onClick={() => goRun(getLobbyPick().level, getLobbyPick().diff)}
+    width={RIGHT} height={56} scale={s} fontSize={24} primary disabled={!synced || !open || !gate.ready} />
 }
 
-/** The one tool on the sheet: the way out. Inventory and Settings are the hall's. */
-function LobbyTools({ scale: s }: { scale: number }) {
-  return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
-    <IconButton id="lobby-close" label={t('Back to the hall')} icon="images/hud/close.png" scale={s} tooltip="below" onClick={closeLobby} />
-  </UiEntity>
-}
-
-/** A "‹ Back" under the title, to the page before. */
-function BackLink({ scale: s, onClick }: { scale: number; onClick: () => void }) {
-  const hover = hovered === 'lobby-back'
-  return <UiEntity uiTransform={{ width: 120 * s, height: 26 * s, flexShrink: 0, pointerFilter: 'block' }}
-    onMouseEnter={() => { hovered = 'lobby-back' }} onMouseLeave={() => { if (hovered === 'lobby-back') hovered = '' }}
-    onMouseDown={() => { hovered = ''; onClick() }}>
-    <Label value={`‹ ${t('Back')}`} color={hover ? white : gold} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
-  </UiEntity>
-}
-
-/** The sheet every page sits on: the crest line, the title, the tools, the gold rule, and whatever the page puts under it. */
+/**
+ * The sheet every page sits on: the veil (a click on it goes back to the hall), the
+ * title with a "‹" beside it when there is a page before, "×", and whatever the page puts under.
+ */
 function Sheet({ frame, title, back, children }: { frame: { width: number; height: number }; title: string; back?: () => void; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[] }) {
   const { scale: s, width, height, x, y, screenWidth, screenHeight } = layout(frame)
   const banner = getLobbyState().banner
-  const headHeight = back ? 100 : 74
+  const pad = frame === FRAME ? 24 : 40
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
-    <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />
+    <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }} onMouseDown={closeLobby} />
     <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
-      padding: { left: 40 * s, right: 40 * s, top: 28 * s, bottom: 28 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine,
-      flexDirection: 'column', pointerFilter: 'none' }}
+      padding: pad * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
-      <UiEntity uiTransform={{ width: '100%', height: headHeight * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
-        <UiEntity uiTransform={{ flexDirection: 'column', pointerFilter: 'none' }}>
-          <Label value="DUNGEONS OF ANTROM" color={gold} fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: 420 * s, height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
-          <Label value={title} font="serif" color={white} fontSize={40 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: 600 * s, height: 52 * s, flexShrink: 0, pointerFilter: 'none' }} />
-          {back && <BackLink scale={s} onClick={back} />}
+      <UiEntity uiTransform={{ width: '100%', height: 48 * s, margin: { bottom: 16 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+          {back && <Action id="lobby-back" text="‹" onClick={back} width={36} height={36} scale={s} fontSize={22} accent="gold" />}
+          {back && <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />}
+          <Label value={title} font="serif" color={white} fontSize={30 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: 500 * s, height: '100%', pointerFilter: 'none' }} />
         </UiEntity>
-        <LobbyTools scale={s} />
+        <Action id="lobby-close" text="×" onClick={closeLobby} width={36} height={36} scale={s} fontSize={22} accent="gold" />
       </UiEntity>
-      <UiEntity uiTransform={{ width: 200 * s, height: 2 * s, margin: { bottom: banner ? 8 * s : 16 * s }, flexShrink: 0, pointerFilter: 'none' }}
-        uiBackground={{ color: gold }} />
       {banner && <UiEntity uiTransform={{ width: '100%', height: 30 * s, margin: { bottom: 12 * s }, padding: { left: 14 * s, right: 14 * s },
         borderRadius: 4 * s, borderWidth: s, borderColor: goldLine, alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
         uiBackground={{ color: Color4.create(0.16, 0.12, 0.06, 0.96) }}>
@@ -477,29 +433,28 @@ function Sheet({ frame, title, back, children }: { frame: { width: number; heigh
   </UiEntity>
 }
 
-/** The fortress and the ladder, with either the Go button or the party card beside them. */
+/** The fortress on the left; the ladder, the four seats and Go (or the party's doors) on the right. */
 function CreateOrParty({ party }: { party?: PartyInfo }) {
-  const frame = party ? FRAME : FRAME_CREATE
-  const { scale: s } = layout(frame)
+  const { scale: s } = layout(FRAME)
   const canPick = !party || isLeader()
-  return <Sheet frame={frame} title={party ? partyTitle(party) : t('Create a party')} back={party ? undefined : () => setLobbyPage('choose')}>
+  if (pickerOpen && !hallPeople(party ? party.members : [localAddress()]).some((p) => !invitePending(p.id))) pickerOpen = false
+  return <Sheet frame={FRAME} title={party ? partyTitle(party) : t('Create a party')} back={party ? undefined : () => setLobbyPage('choose')}>
     <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-      <UiEntity uiTransform={{ width: LEFT * s, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
-        <MapCard scale={s} canPick={canPick} />
-        {party && party.members.length < MAX_PARTY && !comingSoonPick(getLobbyPick().level) &&
-          <InviteList scale={s} party={party} />}
-      </UiEntity>
+      <MapCard scale={s} canPick={canPick} />
       <UiEntity uiTransform={{ width: RIGHT * s, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
         <DifficultyLadder scale={s} canPick={canPick} />
-        {party ? <PartyCard scale={s} party={party} /> : <NoParty scale={s} />}
+        <Seats scale={s} party={party} />
+        {party ? <PartyControls scale={s} party={party} /> : <UiEntity uiTransform={{ margin: { top: 12 * s }, pointerFilter: 'none' }}><GoButton scale={s} /></UiEntity>}
       </UiEntity>
     </UiEntity>
+    {pickerOpen && <InvitePicker scale={s} party={party} />}
   </Sheet>
 }
 
 export function LobbyUi() {
   const party = myParty()
   const page = getLobbyState().page
+  if (!getLobbyState().open) pickerOpen = false
   if (page === 'arena') {
     const { scale: s } = layout(FRAME_ARENA)
     return <Sheet frame={FRAME_ARENA} title={t('Arena')} back={() => setLobbyPage('choose')}>
