@@ -1,5 +1,8 @@
-// The settings sheet: language, camera choice and the developer panel switch. Same
-// dark sheet, gold rule and flat buttons as the lobby.
+// The settings sheet: one row per choice, a caption on the left and the
+// choice itself on the right, nothing to read. Language flags, the camera,
+// the body the hero fights in, the keys. Developer and admin tools live on
+// their own pages behind one button each, so a player never sees them.
+// Same dark sheet as the Inventory; a click outside it closes it.
 
 import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
@@ -20,31 +23,140 @@ import { addGiftDropHost, getGiftDropAdmin, removeGiftDropHost, startGiftDrop } 
 const { white, muted, gold, panel, card, line, goldLine } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
-const FRAME = { width: 680, height: 640 }
+const FRAME = { width: 540, height: 0 }
+const ROW = 40
+const GAP = 12
+const CAPTION = 96
 
 /** The keys, for anyone who missed them in the yard. */
 const CONTROLS: Array<[string, string]> = [
-  ['E', 'Light blow'], ['F', 'Heavy blow'], ['Space', 'Guard'], ['Ctrl', 'Roll'], ['1-4', 'Skills'], ['E', 'Hold, near folk or the upgrade pit']
+  ['E', 'Light hit'], ['F', 'Heavy hit'], ['Space', 'Guard'], ['Ctrl', 'Roll'], ['1-4', 'Skills'], ['E', 'Talk']
 ]
-let hovered = ''
 let adminPage = false
+let devPage = false
 let hostDraft = ''
 let hostInput = 0
 let streamerPage = 0
 
 /** In virtual pixels of the UI root (uiScale.ts): the sheet fits the room the screen has, and never grows past its drawn size. */
-function layout(extra = 0) {
-  return sheetLayout({ width: FRAME.width, height: FRAME.height + extra }, { left: 24, right: 24, top: 48, bottom: 24 }, { maxScale: 1 })
+function layout(height: number) {
+  return sheetLayout({ width: FRAME.width, height }, { left: 24, right: 24, top: 48, bottom: 24 }, { maxScale: 1, sidePadding: 24 })
 }
 
-function Heading({ title, scale: s }: { title: string; scale: number }) {
-  return <Label value={title} color={gold} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
-    uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+/** The sheet's frame: veil behind as a sibling (a click on it closes), the sheet itself, its title row. */
+function Sheet({ height, title, onClose, closeText = '×', children }: {
+  height: number; title: string; onClose: () => void; closeText?: string; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]
+}) {
+  const { scale: s, width, height: h, x, y } = layout(height)
+  return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }} onMouseDown={onClose} />
+    <UiEntity uiTransform={{ width, height: h, positionType: 'absolute', position: { left: x, top: y },
+      padding: 24 * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
+      uiBackground={{ color: sheet }}>
+      <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 16 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value={title} font="serif" color={white} fontSize={24 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: 300 * s, height: '100%', pointerFilter: 'none' }} />
+        <Action id={`sheet-close-${title}`} text={closeText} onClick={onClose} width={closeText === '×' ? 36 : 80} height={36} scale={s} fontSize={closeText === '×' ? 22 : 13} accent="gold" />
+      </UiEntity>
+      {children}
+    </UiEntity>
+  </UiEntity>
+}
+
+/** One choice: its caption on the left, the control on the right. */
+function Row({ caption, scale: s, height = ROW, last, children }: {
+  caption: string; scale: number; height?: number; last?: boolean; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]
+}) {
+  return <UiEntity uiTransform={{ width: '100%', height: height * s, margin: { bottom: last ? 0 : GAP * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={caption} color={gold} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: CAPTION * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ flexGrow: 1, height: '100%', flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+      {children}
+    </UiEntity>
+  </UiEntity>
+}
+
+/** Two or three buttons, one lit: the choice is whichever is gold. */
+function Segmented({ id, options, value, onPick, scale: s, width = 120 }: {
+  id: string; options: Array<{ id: string; label: string }>; value: string; onPick: (id: string) => void; scale: number; width?: number
+}) {
+  return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+    {options.map((o, i) => <UiEntity key={`${id}-${o.id}`} uiTransform={{ margin: { right: i < options.length - 1 ? 8 * s : 0 }, pointerFilter: 'none' }}>
+      <Action id={`${id}-${o.id}`} text={o.label} onClick={() => onPick(o.id)} width={width} height={36} scale={s} fontSize={13} accent="gold" active={value === o.id} />
+    </UiEntity>)}
+  </UiEntity>
+}
+
+function KeyCap({ keyName, what, scale: s, width }: { key?: string; keyName: string; what: string; scale: number; width: number }) {
+  return <UiEntity uiTransform={{ width: width * s, height: 26 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ width: Math.max(28, 10 + keyName.length * 8) * s, height: 22 * s, borderRadius: 4 * s, borderWidth: s, borderColor: line, justifyContent: 'center', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
+      uiBackground={{ color: card }}>
+      <Label value={keyName === 'Space' ? t('Space') : keyName} color={white} fontSize={10.5 * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
+    </UiEntity>
+    <Label value={t(what)} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ height: '100%', margin: { left: 6 * s }, flexGrow: 1, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+// --- developer and admin pages -----------------------------------------------------------
+
+/** A developer row: what it is on the left, its buttons on the right. English only: ours alone. */
+function DevRow({ text, scale: s, children }: { text: string; scale: number; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[] }) {
+  return <UiEntity uiTransform={{ width: '100%', height: 38 * s, margin: { bottom: 8 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={text} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>{children}</UiEntity>
+  </UiEntity>
+}
+
+const Gap = ({ scale: s }: { scale: number }) => <UiEntity uiTransform={{ width: 8 * s, pointerFilter: 'none' }} />
+
+function DeveloperUi() {
+  const settings = getSettings()
+  const mobile = uiViewport().mobile
+  const rows = 7 + (mobile ? 1 : 0)
+  const { scale: s } = layout(48 + 56 + rows * 46)
+  return <Sheet height={48 + 56 + rows * 46} title="Developer" closeText="Back" onClose={() => { devPage = false }}>
+    <DevRow text="Dungeon panel: seed, room counts, spawn markers, native camera." scale={s}>
+      <Action id="settings-dev" text={settings.devTools ? 'Shown' : 'Hidden'} onClick={() => { setDevTools(!getSettings().devTools); flushHeroSave() }}
+        width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={settings.devTools} />
+    </DevRow>
+    {mobile && <DevRow text="Mobile taps: ground movement and enemy approach." scale={s}>
+      <Action id="settings-mobile-tap" text={settings.mobileTapWorld ? 'Enabled' : 'Off'} onClick={() => { setMobileTapWorld(!getSettings().mobileTapWorld); flushHeroSave() }}
+        width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={settings.mobileTapWorld} />
+    </DevRow>}
+    <DevRow text={`Jump: ${LEVELS[getLobbyPick().level]?.name ?? ''} (does not write clears)`} scale={s}>
+      <Action id="settings-level-prev" text="Prev" onClick={() => cycleLobbyPickLevel(-1)} width={64} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-level-next" text="Next" onClick={() => cycleLobbyPickLevel(1)} width={64} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text={`Armoury: ${getUnlockedItems().length} loot item(s) owned`} scale={s}>
+      <Action id="settings-armoury-all" text="Grant all" onClick={unlockAllWeapons} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-armoury-none" text="Starter only" onClick={relockAllWeapons} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text={`Purse: ${getLootState().coins} coins`} scale={s}>
+      <Action id="settings-coins-add" text="+1000" onClick={() => { setCoins(getLootState().coins + 1000); flushHeroSave() }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-coins-none" text="Empty" onClick={() => { setCoins(0); flushHeroSave() }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text={`Gravewatch: ${getGravewatch().embers} embers (server test ledger)`} scale={s}>
+      <Action id="settings-embers-add" text="+1000 embers" onClick={grantTestEmbers} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text="Launch the Rising for everyone eligible in the hall" scale={s}>
+      <Action id="settings-rising-film" text="With film" onClick={() => { devPage = false; closeSettings(); gravewatchRising('launch-cinematic') }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-rising-skip" text="Skip film" onClick={() => { devPage = false; closeSettings(); gravewatchRising('launch-skip') }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text="Drop five mystery reward chests in the Great Hall" scale={s}>
+      <Action id="settings-gift-drop" text="Drop chests" onClick={() => { devPage = false; closeSettings(); startGiftDrop() }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+  </Sheet>
 }
 
 function StreamerAdminUi() {
   const state = getGiftDropAdmin()
-  const { scale: s, width, height, x, y } = layout()
   const rowsPerPage = 5
   const pages = Math.max(1, Math.ceil(state.hosts.length / rowsPerPage))
   streamerPage = Math.max(0, Math.min(streamerPage, pages - 1))
@@ -55,235 +167,86 @@ function StreamerAdminUi() {
     hostDraft = ''
     hostInput++
   }
-  return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
-    <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />
-    <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
-      padding: { left: 40 * s, right: 40 * s, top: 28 * s, bottom: 28 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine,
-      flexDirection: 'column', pointerFilter: 'none' }} uiBackground={{ color: sheet }}>
-      <UiEntity uiTransform={{ width: '100%', height: 62 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
-        <UiEntity uiTransform={{ flexDirection: 'column', pointerFilter: 'none' }}>
-          <Label value="SUPER ADMIN" color={gold} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: 420 * s, height: 18 * s, pointerFilter: 'none' }} />
-          <Label value="Streamer access" font="serif" color={white} fontSize={32 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: 420 * s, height: 42 * s, pointerFilter: 'none' }} />
-        </UiEntity>
-        <Action id="streamer-admin-back" text="Back" onClick={() => { adminPage = false }} width={88} height={38} scale={s} fontSize={14} accent="gold" />
-      </UiEntity>
-      <UiEntity uiTransform={{ width: 240 * s, height: 2 * s, margin: { bottom: 18 * s }, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: gold }} />
-      <Label value="Wallets listed here get one Chest Party launch every rolling 24 hours." color={muted} fontSize={13 * s}
-        textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 24 * s, margin: { bottom: 12 * s }, pointerFilter: 'none' }} />
-      <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { bottom: 16 * s }, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-        <Input key={`host-input-${hostInput}`} placeholder="0x wallet address" fontSize={13 * s} color={white}
-          onChange={(value) => { hostDraft = value }} onSubmit={submit}
-          uiTransform={{ height: 40 * s, flexGrow: 1, padding: { left: 12 * s, right: 12 * s }, borderRadius: 4 * s, borderWidth: s, borderColor: line }}
-          uiBackground={{ color: panel }} />
-        <UiEntity uiTransform={{ width: 10 * s, pointerFilter: 'none' }} />
-        <Action id="streamer-admin-add" text="Add wallet" onClick={submit} width={124} height={40} scale={s} fontSize={14} accent="gold" />
-      </UiEntity>
-      <Heading title={`STREAMERS · ${state.hosts.length}`} scale={s} />
-      {hosts.map((wallet) => <UiEntity key={wallet} uiTransform={{ width: '100%', height: 48 * s, margin: { bottom: 7 * s },
-        padding: { left: 14 * s, right: 7 * s }, borderRadius: 4 * s, borderWidth: s, borderColor: line,
-        flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: panel }}>
-        <Label value={wallet} color={white} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
-        <Action id={`streamer-remove-${wallet}`} text="Remove" onClick={() => removeGiftDropHost(wallet)}
-          width={96} height={34} scale={s} fontSize={13} accent="gold" />
-      </UiEntity>)}
-      {state.hosts.length === 0 && <Label value="No streamer wallets added." color={muted} fontSize={14 * s} textAlign="middle-left"
-        uiTransform={{ width: '100%', height: 44 * s, pointerFilter: 'none' }} />}
-      {pages > 1 && <UiEntity uiTransform={{ width: '100%', height: 34 * s, flexDirection: 'row', justifyContent: 'flex-end', flexShrink: 0, pointerFilter: 'none' }}>
-        <Action id="streamer-admin-previous" text="‹" onClick={() => { streamerPage = Math.max(0, streamerPage - 1) }}
-          width={34} height={34} scale={s} disabled={streamerPage === 0} fontSize={24} accent="gold" />
-        <Label value={`${first + 1}–${Math.min(first + rowsPerPage, state.hosts.length)} / ${state.hosts.length}`} color={muted} fontSize={13 * s}
-          uiTransform={{ width: 100 * s, height: 34 * s, pointerFilter: 'none' }} />
-        <Action id="streamer-admin-next" text="›" onClick={() => { streamerPage = Math.min(pages - 1, streamerPage + 1) }}
-          width={34} height={34} scale={s} disabled={streamerPage >= pages - 1} fontSize={24} accent="gold" />
-      </UiEntity>}
-      <Label value={state.note} color={gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
-        uiTransform={{ width: '100%', height: 22 * s, margin: { top: 8 * s }, pointerFilter: 'none' }} />
+  const height = 48 + 56 + 32 + 56 + 24 + rowsPerPage * 55 + 34 + 30
+  const { scale: s } = layout(height)
+  return <Sheet height={height} title="Streamer access" closeText="Back" onClose={() => { adminPage = false }}>
+    <Label value="Wallets listed here get one Chest Party launch every rolling 24 hours." color={muted} fontSize={12 * s}
+      textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 16 * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+      <Input key={`host-input-${hostInput}`} placeholder="0x wallet address" fontSize={13 * s} color={white}
+        onChange={(value) => { hostDraft = value }} onSubmit={submit}
+        uiTransform={{ height: 40 * s, flexGrow: 1, padding: { left: 12 * s, right: 12 * s }, borderRadius: 4 * s, borderWidth: s, borderColor: line }}
+        uiBackground={{ color: panel }} />
+      <Gap scale={s} />
+      <Action id="streamer-admin-add" text="Add wallet" onClick={submit} width={110} height={40} scale={s} fontSize={13} accent="gold" />
     </UiEntity>
-  </UiEntity>
+    <Label value={`STREAMERS · ${state.hosts.length}`} color={gold} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 18 * s, margin: { bottom: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    {hosts.map((wallet) => <UiEntity key={wallet} uiTransform={{ width: '100%', height: 48 * s, margin: { bottom: 7 * s },
+      padding: { left: 14 * s, right: 7 * s }, borderRadius: 4 * s, borderWidth: s, borderColor: line,
+      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: panel }}>
+      <Label value={wallet} color={white} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+        uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
+      <Action id={`streamer-remove-${wallet}`} text="Remove" onClick={() => removeGiftDropHost(wallet)}
+        width={90} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </UiEntity>)}
+    {state.hosts.length === 0 && <Label value="No streamer wallets added." color={muted} fontSize={13 * s} textAlign="middle-left"
+      uiTransform={{ width: '100%', height: 44 * s, pointerFilter: 'none' }} />}
+    {pages > 1 && <UiEntity uiTransform={{ width: '100%', height: 34 * s, flexDirection: 'row', justifyContent: 'flex-end', flexShrink: 0, pointerFilter: 'none' }}>
+      <Action id="streamer-admin-previous" text="‹" onClick={() => { streamerPage = Math.max(0, streamerPage - 1) }}
+        width={34} height={34} scale={s} disabled={streamerPage === 0} fontSize={22} accent="gold" />
+      <Label value={`${first + 1}–${Math.min(first + rowsPerPage, state.hosts.length)} / ${state.hosts.length}`} color={muted} fontSize={12 * s}
+        textAlign="middle-center" uiTransform={{ width: 100 * s, height: 34 * s, pointerFilter: 'none' }} />
+      <Action id="streamer-admin-next" text="›" onClick={() => { streamerPage = Math.min(pages - 1, streamerPage + 1) }}
+        width={34} height={34} scale={s} disabled={streamerPage >= pages - 1} fontSize={22} accent="gold" />
+    </UiEntity>}
+    <Label value={state.note} color={gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 22 * s, margin: { top: 8 * s }, pointerFilter: 'none' }} />
+  </Sheet>
 }
+
+// --- the sheet ------------------------------------------------------------------------------
 
 export function SettingsUi() {
   const settings = getSettings()
-  // The DEVELOPER heading is ours alone (preview or a listed wallet); its
-  // jump and armoury rows only show with the panel switched on.
   const developer = isDeveloper()
   const superAdmin = isSuperAdmin()
-  const dev = developer && settings.devTools
-  const giftAdmin = getGiftDropAdmin()
-  const chestHost = !developer && giftAdmin.allowed
+  const chestHost = !developer && getGiftDropAdmin().allowed
   if (adminPage && superAdmin) return <StreamerAdminUi />
-  const mobile = uiViewport().mobile
-  const { scale: s, width, height, x, y, inner } = layout((developer ? 80 + (dev ? (mobile ? 350 : 300) : 0) : 0) + (superAdmin ? 80 : 0) + (chestHost ? 90 : 0))
-  return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
-    <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />
-    <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
-      padding: { left: 40 * s, right: 40 * s, top: 28 * s, bottom: 28 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine,
-      flexDirection: 'column', pointerFilter: 'none' }}
-      uiBackground={{ color: sheet }}>
-      <UiEntity uiTransform={{ width: '100%', height: 62 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
-        <UiEntity uiTransform={{ flexDirection: 'column', pointerFilter: 'none' }}>
-          <Label value="DUNGEONS OF ANTROM" color={gold} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: 300 * s, height: 18 * s, flexShrink: 0, pointerFilter: 'none' }} />
-          <Label value={t('Settings')} font="serif" color={white} fontSize={32 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: 300 * s, height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />
-        </UiEntity>
-        <Action id="settings-close" text="×" onClick={closeSettings} width={38} height={38} scale={s} fontSize={26} accent="gold" />
+  if (devPage && developer) return <DeveloperUi />
+  const tools = developer || superAdmin
+  const rows = 4 + (chestHost ? 1 : 0) + (tools ? 1 : 0)
+  // Padding, title row, the rows (the keys row is two lines tall) and the gaps between them.
+  const height = 48 + 56 + rows * ROW + 24 + (rows - 1) * GAP
+  const { scale: s } = layout(height)
+  const inner = FRAME.width - 48 - CAPTION
+  const capWidth = Math.floor(inner / 3)
+
+  return <Sheet height={height} title={t('Settings')} onClose={() => { closeSettings() }}>
+    <Row caption={t('LANGUAGE')} scale={s}>
+      <LanguageRow scale={s} caption="none" />
+    </Row>
+    <Row caption={t('CAMERA')} scale={s}>
+      <Segmented id="camera" scale={s} value={settings.camera} onPick={(id) => setCameraPreference(id as typeof settings.camera)}
+        options={CAMERA_OPTIONS.map((o) => ({ id: o.id, label: t(o.name) }))} />
+    </Row>
+    <Row caption={t('BODY')} scale={s}>
+      <Segmented id="body" scale={s} value={settings.nativeAvatar ? 'avatar' : 'hero'}
+        onPick={(id) => { setNativeAvatar(id === 'avatar'); flushHeroSave() }}
+        options={[{ id: 'hero', label: t('Hero body') }, { id: 'avatar', label: t('My avatar') }]} />
+    </Row>
+    <Row caption={t('CONTROLS')} scale={s} height={ROW + 24} last={!chestHost && !tools}>
+      <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', pointerFilter: 'none' }}>
+        {CONTROLS.map(([key, what], i) => <KeyCap key={`ctl-${i}`} keyName={key} what={what} scale={s} width={capWidth} />)}
       </UiEntity>
-      <UiEntity uiTransform={{ width: 200 * s, height: 2 * s, margin: { bottom: 18 * s }, flexShrink: 0, pointerFilter: 'none' }}
-        uiBackground={{ color: gold }} />
-
-      <Heading title={t('LANGUAGE')} scale={s} />
-      <UiEntity uiTransform={{ width: '100%', height: 36 * s, margin: { bottom: 16 * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-        <LanguageRow scale={s} />
-      </UiEntity>
-
-      <Heading title={t('CONTROLS')} scale={s} />
-      <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', margin: { bottom: 12 * s }, flexShrink: 0, pointerFilter: 'none' }}>
-        {CONTROLS.map(([key, what], i) => <UiEntity key={`ctl-${i}`} uiTransform={{ width: (i === CONTROLS.length - 1 ? inner : inner / 3) * s, height: 26 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-          <UiEntity uiTransform={{ width: Math.max(28, 10 + key.length * 8) * s, height: 20 * s, borderRadius: 4 * s, borderWidth: s, borderColor: line, justifyContent: 'center', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
-            uiBackground={{ color: card }}>
-            <Label value={key === 'Space' ? t('Space') : key} color={white} fontSize={10.5 * s} textAlign="middle-center" textWrap="nowrap"
-              uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
-          </UiEntity>
-          <Label value={t(what)} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ height: '100%', margin: { left: 6 * s }, flexGrow: 1, pointerFilter: 'none' }} />
-        </UiEntity>)}
-      </UiEntity>
-
-      <Heading title={t('CAMERA')} scale={s} />
-      {CAMERA_OPTIONS.map((option) => {
-        const active = settings.camera === option.id
-        const key = `camera-${option.id}`
-        const hover = hovered === key
-        return <UiEntity key={key} uiTransform={{ width: '100%', height: 64 * s, margin: { bottom: 8 * s }, padding: { left: 16 * s, right: 16 * s },
-          borderRadius: 4 * s, borderWidth: s, borderColor: active ? gold : hover ? goldLine : line, flexDirection: 'column', justifyContent: 'center',
-          flexShrink: 0, pointerFilter: 'block' }}
-          uiBackground={{ color: active ? Color4.create(0.16, 0.12, 0.06, 0.96) : hover ? card : panel }}
-          onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
-          onMouseDown={() => { hovered = ''; setCameraPreference(option.id) }}>
-          <UiEntity uiTransform={{ width: '100%', height: 24 * s, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-            <Label value={t(option.name)} font="serif" color={active ? gold : white} fontSize={18 * s} textAlign="middle-left" textWrap="nowrap"
-              uiTransform={{ width: (inner - 140) * s, height: '100%', pointerFilter: 'none' }} />
-            <Label value={active ? t('Selected') : ''} color={gold} fontSize={11 * s} textAlign="middle-right" textWrap="nowrap"
-              uiTransform={{ width: 100 * s, height: '100%', pointerFilter: 'none' }} />
-          </UiEntity>
-          <Label value={t(option.blurb)} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: '100%', height: 18 * s, flexShrink: 0, pointerFilter: 'none' }} />
-        </UiEntity>
-      })}
-
-      <UiEntity uiTransform={{ width: '100%', height: 20 * s, margin: { top: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
-        <Heading title={t('HERO')} scale={s} />
-      </UiEntity>
-      <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value={t('Fight as your own avatar (experimental). Your clips play on it; the weapon rides its hand.')} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="settings-native" text={settings.nativeAvatar ? t('My avatar') : t('Hero body')} onClick={() => {
-          setNativeAvatar(!getSettings().nativeAvatar)
-          flushHeroSave()
-        }}
-          width={136} height={38} scale={s} fontSize={13} accent="gold" active={settings.nativeAvatar} />
-      </UiEntity>
-
-      {chestHost && <UiEntity uiTransform={{ width: '100%', height: 20 * s, margin: { top: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
-        <Heading title="ADMIN" scale={s} />
-      </UiEntity>}
-      {chestHost && <UiEntity uiTransform={{ width: '100%', height: 54 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value="Launch five mystery reward chests in the Great Hall. Available once every 24 hours." color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="wrap"
-          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="settings-host-gift-drop" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-      </UiEntity>}
-
-      {superAdmin && <UiEntity uiTransform={{ width: '100%', height: 20 * s, margin: { top: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
-        <Heading title="SUPER ADMIN" scale={s} />
-      </UiEntity>}
-      {superAdmin && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value="Add or remove wallets allowed to launch a daily Chest Party." color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="settings-streamer-admin" text="Manage" onClick={() => { adminPage = true }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-      </UiEntity>}
-
-      {developer && <UiEntity uiTransform={{ width: '100%', height: 20 * s, margin: { top: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
-        <Heading title="DEVELOPER" scale={s} />
-      </UiEntity>}
-      {developer && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value="Dungeon panel: seed, room counts, spawn markers and the native camera." color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="settings-dev" text={settings.devTools ? 'Shown' : 'Hidden'} onClick={() => {
-          setDevTools(!getSettings().devTools)
-          flushHeroSave()
-        }}
-          width={136} height={38} scale={s} fontSize={13} accent="gold" active={settings.devTools} />
-      </UiEntity>}
-
-      {dev && mobile && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row',
-        alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value="Mobile taps: ground movement and enemy approach." color={muted} fontSize={11.5 * s}
-          textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="settings-mobile-tap" text={settings.mobileTapWorld ? 'Enabled' : 'Off'} onClick={() => {
-          setMobileTapWorld(!getSettings().mobileTapWorld)
-          flushHeroSave()
-        }} width={136} height={38} scale={s} fontSize={13} accent="gold" active={settings.mobileTapWorld} />
-      </UiEntity>}
-
-      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value={`Jump: ${LEVELS[getLobbyPick().level]?.name ?? ''} (does not write clears).`} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 200) * s, height: '100%', pointerFilter: 'none' }} />
-        <UiEntity uiTransform={{ flexDirection: 'row', pointerFilter: 'none' }}>
-          <Action id="settings-level-prev" text="Prev" onClick={() => cycleLobbyPickLevel(-1)} width={72} height={38} scale={s} fontSize={13} accent="gold" />
-          <UiEntity uiTransform={{ width: 8 * s, pointerFilter: 'none' }} />
-          <Action id="settings-level-next" text="Next" onClick={() => cycleLobbyPickLevel(1)} width={72} height={38} scale={s} fontSize={13} accent="gold" />
-        </UiEntity>
-      </UiEntity>}
-
-      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value={`Armoury: ${getUnlockedItems().length} loot weapon(s) owned.`} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 290) * s, height: '100%', pointerFilter: 'none' }} />
-        <UiEntity uiTransform={{ flexDirection: 'row', pointerFilter: 'none' }}>
-          <Action id="settings-armoury-all" text="Grant all" onClick={unlockAllWeapons} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-          <UiEntity uiTransform={{ width: 8 * s, pointerFilter: 'none' }} />
-          <Action id="settings-armoury-none" text="Starter only" onClick={relockAllWeapons} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-        </UiEntity>
-      </UiEntity>}
-
-      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value={`Purse: ${getLootState().coins} coins (for testing the pit).`} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 290) * s, height: '100%', pointerFilter: 'none' }} />
-        <UiEntity uiTransform={{ flexDirection: 'row', pointerFilter: 'none' }}>
-          <Action id="settings-coins-add" text="+1000 coins" onClick={() => { setCoins(getLootState().coins + 1000); flushHeroSave() }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-          <UiEntity uiTransform={{ width: 8 * s, pointerFilter: 'none' }} />
-          <Action id="settings-coins-none" text="Empty purse" onClick={() => { setCoins(0); flushHeroSave() }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-        </UiEntity>
-      </UiEntity>}
-
-      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value={`Gravewatch: ${getGravewatch().embers} embers (server test ledger).`} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="settings-embers-add" text="+1000 embers" onClick={grantTestEmbers} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-      </UiEntity>}
-
-      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value="Launch the official Rising for everyone currently eligible in the hall." color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="wrap"
-          uiTransform={{ width: (inner - 290) * s, height: '100%', pointerFilter: 'none' }} />
-        <UiEntity uiTransform={{ flexDirection: 'row', pointerFilter: 'none' }}>
-          <Action id="settings-rising-film" text="With film" onClick={() => { closeSettings(); gravewatchRising('launch-cinematic') }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-          <UiEntity uiTransform={{ width: 8 * s, pointerFilter: 'none' }} />
-          <Action id="settings-rising-skip" text="Skip film" onClick={() => { closeSettings(); gravewatchRising('launch-skip') }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-        </UiEntity>
-      </UiEntity>}
-
-      {dev && <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value="Drop five mystery reward chests for heroes currently in the Great Hall." color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="wrap"
-          uiTransform={{ width: (inner - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="settings-gift-drop" text="Drop chests" onClick={() => { closeSettings(); startGiftDrop() }} width={136} height={38} scale={s} fontSize={13} accent="gold" />
-      </UiEntity>}
-
-      <Label value={t('Saved with your champion.')} color={muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
-        uiTransform={{ width: '100%', height: 20 * s, margin: { top: 18 * s }, flexShrink: 0, pointerFilter: 'none' }} />
-    </UiEntity>
-  </UiEntity>
+    </Row>
+    {chestHost && <Row caption="ADMIN" scale={s} last={!tools}>
+      <Action id="settings-host-gift-drop" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={120} height={36} scale={s} fontSize={13} accent="gold" />
+    </Row>}
+    {tools && <Row caption="TOOLS" scale={s} last>
+      {developer && <Action id="settings-developer" text="Developer ›" onClick={() => { devPage = true }} width={120} height={36} scale={s} fontSize={13} accent="gold" />}
+      {developer && superAdmin && <Gap scale={s} />}
+      {superAdmin && <Action id="settings-streamer-admin" text="Streamers ›" onClick={() => { adminPage = true }} width={120} height={36} scale={s} fontSize={13} accent="gold" />}
+    </Row>}
+  </Sheet>
 }
