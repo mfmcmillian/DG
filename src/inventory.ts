@@ -27,7 +27,7 @@ import {
 } from './equipmentState'
 import { classAllowsArmor, classAllowsWeapon, HERO_CLASSES } from './heroClasses'
 import { isGearNew, markGearSeen } from './newGear'
-import { rarityOf, Rarity } from './weapons'
+import { RARITIES, rarityOf, Rarity } from './weapons'
 import { addGear, bagRow, bagRowsOf, clearBag, ownsGear, setGearProbes } from './shared/gearBag'
 
 export type InventoryFilter = 'all' | 'other' | EquipmentSlot
@@ -62,7 +62,7 @@ const state: InventoryState = {
   page: 0
 }
 
-export const INVENTORY_PAGE_SIZE = 12
+export const INVENTORY_PAGE_SIZE = 6
 
 let initialized = false
 let onApply: (character: CharacterDefinition) => void = () => {}
@@ -184,10 +184,17 @@ export function inventoryEntry(uid: string): InventoryEntry | undefined {
   return row && item ? { uid, item, rank: row.rank, level: row.level, affix: row.affix, virtual: false } : undefined
 }
 
-/** The backpack: every copy the hero owns that its class can use, under the current filter. */
+/** The backpack: every copy the hero owns that its class can use, under the current filter, best gear first. */
 export function getInventoryItems(): InventoryEntry[] {
   const entries = filtered(wardrobe()).flatMap(entriesFor)
-  return state.rarity === 'all' ? entries : entries.filter((entry) => rarityOf(entry.item.id, entry.rank) === state.rarity)
+  const byRarity = state.rarity === 'all' ? entries : entries.filter((entry) => rarityOf(entry.item.id, entry.rank) === state.rarity)
+  return byRarity.sort((a, b) => {
+    const ra = RARITIES[rarityOf(a.item.id, a.rank)].rank
+    const rb = RARITIES[rarityOf(b.item.id, b.rank)].rank
+    if (rb !== ra) return rb - ra
+    if (b.level !== a.level) return b.level - a.level
+    return 0
+  })
 }
 
 /** Owned gear not yet looked at, whatever the filter (the backpack's NEW tags and tab dots). */
@@ -205,7 +212,7 @@ export function getInventoryFoundCount(): number {
   return filtered(wardrobe()).filter((item) => !isInventoryItemLocked(item.id)).length
 }
 
-/** The class's gear, the empty slots left out: taking a piece off is the detail panel's Unequip, not a card. */
+/** The class's gear, the empty slots left out: taking a piece off is Unequip, not a card. */
 function wardrobe(): EquipmentItem[] {
   const characterId = getInventoryCharacter().id
   return EQUIPMENT_ITEMS.filter((item) => usableByHero(item, characterId) && item.id !== getUnequippedItem(item.slot).id)
@@ -267,8 +274,8 @@ export function selectInventorySlot(slot: EquipmentSlot) {
   if (!state.open || !EQUIPMENT_SLOTS.some((entry) => entry.id === slot)) return
   state.selectedSlot = slot
   state.selectedItemId = getCommittedLoadout()[slot]
-  state.selectedUid = activeUidOf(state.selectedItemId)
-  state.filter = slot
+  state.selectedUid = activeUidOf(state.selectedItemId, slot)
+  state.filter = state.filter === slot ? 'all' : slot
   state.page = 0
 }
 
@@ -286,6 +293,7 @@ export function setInventoryFilter(filter: InventoryFilter) {
   if (!state.open) return
   if (filter !== 'all' && filter !== 'other' && !EQUIPMENT_SLOTS.some((slot) => slot.id === filter)) return
   state.filter = filter
+  if (filter !== 'all' && filter !== 'other') state.selectedSlot = filter
   state.page = 0
 }
 
@@ -301,11 +309,16 @@ export function setInventoryPage(page: number) {
   state.page = Math.max(0, Math.min(Math.floor(page), lastPage))
 }
 
-export function equipSelectedItem() {
+export function equipInventoryEntry(uid: string) {
   if (!state.open) return
-  const item = EQUIPMENT_ITEMS.find((entry) => entry.id === state.selectedItemId && entry.slot === state.selectedSlot)
-  if (!item || isInventoryItemLocked(item.id)) return
-  const selectedCopy = state.selectedUid.startsWith(FREE_COPY) || bagRow(state.selectedUid)?.item === item.id ? state.selectedUid : undefined
+  const entry = inventoryEntry(uid)
+  if (!entry || isInventoryItemLocked(entry.item.id)) return
+  markGearSeen(uid)
+  const item = entry.item
+  state.selectedSlot = item.slot
+  state.selectedItemId = item.id
+  state.selectedUid = uid
+  const selectedCopy = uid.startsWith(FREE_COPY) || bagRow(uid)?.item === item.id ? uid : undefined
   const committed = getCommittedLoadout()
   const sameItem = committed[item.slot] === item.id
   const sameCopy = getCommittedCopy(state.characterId, item.slot) === selectedCopy
@@ -317,15 +330,24 @@ export function equipSelectedItem() {
   onApply(getInventoryCharacter())
 }
 
-export function unequipSelectedSlot() {
-  if (!state.open) return
-  const item = getUnequippedItem(state.selectedSlot)
+export function unequipInventorySlot(slot: EquipmentSlot) {
+  if (!state.open || slot === 'weapon') return
+  const item = getUnequippedItem(slot)
   const committed = getCommittedLoadout()
-  if (committed[state.selectedSlot] === item.id) return
-  committed[state.selectedSlot] = item.id
+  if (committed[slot] === item.id) return
+  committed[slot] = item.id
   setCommittedLoadout(state.characterId, committed)
-  setCommittedCopy(state.characterId, state.selectedSlot, undefined)
+  setCommittedCopy(state.characterId, slot, undefined)
+  state.selectedSlot = slot
   state.selectedItemId = item.id
   state.selectedUid = FREE_COPY + item.id
   onApply(getInventoryCharacter())
+}
+
+export function equipSelectedItem() {
+  equipInventoryEntry(state.selectedUid)
+}
+
+export function unequipSelectedSlot() {
+  unequipInventorySlot(state.selectedSlot)
 }
