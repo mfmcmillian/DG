@@ -11,7 +11,7 @@ import { onDungeonLoaded } from './dungeon'
 import { EQUIPMENT_SLOTS } from './equipmentCatalog'
 import { t } from './i18n'
 import { getLootState, spendCoins } from './loot'
-import { menuColors, MenuAction as Action } from './menuUi'
+import { menuColors, MenuAction as Action, CoinAmount } from './menuUi'
 import { sellGear, sellMany, SellOffer, sellOffers } from './sell'
 import { BAG_STEP, bagCap, bagCount, bagExpandCost, BagKind, expandBag } from './shared/gearBag'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
@@ -116,7 +116,7 @@ export function BagRoom({ kind, coins, scale: s, compact }: { key?: string; kind
   return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
     <Label value={label} color={muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ width: (compact ? 92 : 120) * s, height: 28 * s, margin: { right: (compact ? 4 : 8) * s }, pointerFilter: 'none' }} />
-    <Action id={`bag-expand-${kind}`} text={cost ? (compact ? t('+{n} (◆ {coins})', { n: BAG_STEP, coins: cost }) : t('+{n} slots (◆ {coins})', { n: BAG_STEP, coins: cost })) : t('Bag is full size')}
+    <Action id={`bag-expand-${kind}`} text={cost ? t('+{n} slots', { n: BAG_STEP }) : t('Bag is full size')} coins={cost || undefined}
       onClick={() => buyBagRoom(kind)} width={compact ? 100 : 150} height={28} scale={s} fontSize={11} accent="gold" disabled={!cost || coins < cost} />
   </UiEntity>
 }
@@ -139,8 +139,8 @@ function OfferRow({ offer, scale: s }: { key?: string; offer: SellOffer; scale: 
       <Label value={subtitle(offer)} color={rarity.color} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: '100%', height: 15 * s, flexShrink: 0, pointerFilter: 'none' }} />
     </UiEntity>
-    <Label value={`◆ ${offer.coins}`} color={gold} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
-      uiTransform={{ width: 90 * s, height: '100%', margin: { right: 12 * s }, pointerFilter: 'none' }} />
+    <CoinAmount value={offer.coins} scale={s} fontSize={13} width={90} height={ROW.height} />
+    <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />
     <Action id={id} text={t('Sell')} onClick={() => sellOne(offer.uid)} width={74} height={30} scale={s} fontSize={12} accent="gold" />
   </UiEntity>
 }
@@ -170,8 +170,8 @@ export function SellUi() {
             uiTransform={{ width: 300 * s, height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />
         </UiEntity>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-          <Label value={`◆ ${coins}`} color={gold} fontSize={16 * s} textAlign="middle-right" textWrap="nowrap"
-            uiTransform={{ width: 120 * s, height: 38 * s, margin: { right: 16 * s }, pointerFilter: 'none' }} />
+          <CoinAmount value={coins} scale={s} fontSize={16} width={120} height={38} />
+          <UiEntity uiTransform={{ width: 16 * s, pointerFilter: 'none' }} />
           <Action id="sell-close" text="×" onClick={closeSell} width={38} height={38} scale={s} fontSize={26} accent="gold" />
         </UiEntity>
       </UiEntity>
@@ -217,7 +217,8 @@ export function SellUi() {
             uiTransform={{ width: 220 * s, height: 38 * s, margin: { right: 12 * s }, pointerFilter: 'none' }} />
           <Action id="sell-done" text={t('Done')} onClick={closeSell} width={110} height={40} scale={s} fontSize={14} accent="gold" />
           <UiEntity uiTransform={{ width: 10 * s, pointerFilter: 'none' }} />
-          <Action id="sell-all" text={canSellShown ? t('Sell all {tier} (◆ {n})', { tier: t(RARITIES[tab as Rarity].label), n: total }) : t('Sell a tier at a time')}
+          <Action id="sell-all" text={canSellShown ? t('Sell all {tier}', { tier: t(RARITIES[tab as Rarity].label) }) : t('Sell a tier at a time')}
+            coins={canSellShown ? total : undefined}
             onClick={() => sellShown(offers)} width={220} height={40} scale={s} fontSize={13} accent="gold" primary disabled={!canSellShown} />
         </UiEntity>
       </UiEntity>

@@ -8,7 +8,7 @@ import {
 } from './inventory'
 import { CHARACTERS, CharacterId, isCharacterUnlocked } from './characterPicker'
 import { EquipmentItem, EquipmentSlot, EQUIPMENT_SLOTS, getEquipmentItem, getUnequippedItem } from './equipmentCatalog'
-import { menuColors, MenuAction as Action } from './menuUi'
+import { menuColors, MenuAction as Action, CoinAmount } from './menuUi'
 import { gearDisplayName, RARITIES, rarityOf, weaponStats } from './weapons'
 import { armorBonuses, armorPieceStats } from './armor'
 import { HeroAttackMotion, resolveCombatHit } from './combatActions'
@@ -275,8 +275,8 @@ export function InventoryUi() {
         </UiEntity>
 
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-          <Label value={`◆ ${coins}`} color={gold} fontSize={16 * s} textAlign="middle-right" textWrap="nowrap"
-            uiTransform={{ width: 100 * s, height: 36 * s, margin: { right: 10 * s }, pointerFilter: 'none' }} />
+          <CoinAmount value={coins} scale={s} fontSize={16} width={100} height={36} />
+          <UiEntity uiTransform={{ width: 10 * s, pointerFilter: 'none' }} />
           <Action id="inventory-close" text="×" onClick={closeInventory} width={36} height={36} scale={s} fontSize={22} accent="gold" />
         </UiEntity>
       </UiEntity>

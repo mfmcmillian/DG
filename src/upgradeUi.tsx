@@ -13,7 +13,7 @@ import { onDungeonLoaded } from './dungeon'
 import { getEquipmentItemOrNull } from './equipmentCatalog'
 import { t } from './i18n'
 import { getLootState } from './loot'
-import { menuColors, MenuAction as Action } from './menuUi'
+import { menuColors, MenuAction as Action, CoinAmount } from './menuUi'
 import { startPitCinematic } from './pitCinematic'
 import { attemptUpgrade, LEVEL_FLAT_DAMAGE, LEVEL_PERCENT, UpgradeOffer, upgradeOffers } from './upgrades'
 import { MAX_LEVEL } from './shared/upgradeRanks'
@@ -114,9 +114,11 @@ function WeaponCard({ offer, scale: s }: { key?: string; offer: UpgradeOffer; sc
       <Label value={to ? t('Lv {n}', { n: to }) : ''} color={to ? gold : muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: 50 * s, height: '100%', pointerFilter: 'none' }} />
     </UiEntity>
-    <Label value={to ? `◆ ${offer.coins}` : t('Cannot rise further')}
-      color={to ? (offer.affordable ? gold : coral) : muted} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 16 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    {to
+      ? <CoinAmount value={offer.coins} scale={s} fontSize={12} color={offer.affordable ? gold : coral} align="left" height={16} />
+      : <Label value={t('Cannot rise further')}
+        color={muted} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 16 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
     {offer.equipped && <UiEntity uiTransform={{ width: 46 * s, height: 16 * s, positionType: 'absolute', position: { top: -8 * s, right: 8 * s },
       borderRadius: 8 * s, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
       uiBackground={{ color: gold }}>
@@ -152,8 +154,8 @@ export function UpgradeUi() {
             uiTransform={{ width: 300 * s, height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />
         </UiEntity>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-          <Label value={`◆ ${coins}`} color={gold} fontSize={16 * s} textAlign="middle-right" textWrap="nowrap"
-            uiTransform={{ width: 120 * s, height: 38 * s, margin: { right: 16 * s }, pointerFilter: 'none' }} />
+          <CoinAmount value={coins} scale={s} fontSize={16} width={120} height={38} />
+          <UiEntity uiTransform={{ width: 16 * s, pointerFilter: 'none' }} />
           <Action id="upgrade-close" text="×" onClick={closeUpgradePicker} width={38} height={38} scale={s} fontSize={26} accent="gold" />
         </UiEntity>
       </UiEntity>

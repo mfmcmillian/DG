@@ -230,9 +230,13 @@ function PlayerVitals({ right, top, scale: s }: { right: number; top: number; sc
     <UiEntity uiTransform={{ width: '100%', height: 22 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       <Label value={fit(name, 16)} color={white} font="sans-serif" fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: inner - 70 * s - toggle - 6 * s, height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
-      <Label value={state.party > 1 && !hall ? `◆ ${coins}  ·  ${state.party}` : `◆ ${coins}`} color={gold} font="sans-serif" fontSize={13 * s}
-        textAlign="middle-right" textWrap="nowrap"
-        uiTransform={{ width: 70 * s, height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
+      <UiEntity uiTransform={{ width: 70 * s, height: 22 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ width: 14 * s, height: 14 * s, margin: { right: 4 * s }, flexShrink: 0, pointerFilter: 'none' }}
+          uiBackground={{ textureMode: 'stretch', texture: { src: 'images/hud/coin.png' } }} />
+        <Label value={state.party > 1 && !hall ? `${coins}  ·  ${state.party}` : `${coins}`} color={gold} font="sans-serif" fontSize={13 * s}
+          textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
+      </UiEntity>
       {/* Fold / unfold. */}
       <UiEntity uiTransform={{ width: toggle, height: toggle, margin: { left: 6 * s }, borderRadius: 4 * s, flexShrink: 0, justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
         uiBackground={{ color: hovered === 'vitals-fold' ? hoverPanel : track }}

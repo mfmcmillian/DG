@@ -42,30 +42,68 @@ export type MenuActionProps = {
   fontSize?: number
   /** Active highlight. Gold matches the hall banners; cyan is the inventory accent; green points somewhere aside. */
   accent?: 'gold' | 'cyan' | 'green'
+  /** A price: the coin and the amount drawn after the caption. */
+  coins?: number
 }
 
 let hoveredAction = ''
 
+export const COIN_ICON = 'images/hud/coin.png'
+
+/** Rough width of `text` at `px`, for laying out a caption beside an icon. */
+function captionWidth(text: string, px: number): number {
+  let n = 0
+  for (const ch of text) n += ch.charCodeAt(0) > 0x2e7f ? 2 : 1
+  return n * px * 0.56 + 4
+}
+
+/**
+ * A coin amount: the coin from the loot pile, then the number. `width` is the
+ * box it right- or left-aligns in; left out, it hugs its content.
+ */
+export function CoinAmount({ value, scale: s, fontSize = 14, color = menuColors.gold, align = 'right', width, height, font }: {
+  value: number | string; scale: number; fontSize?: number; color?: Color4; align?: 'left' | 'right'
+  width?: number; height?: number; font?: 'sans-serif' | 'serif' | 'monospace'
+}) {
+  const text = `${value}`
+  const icon = fontSize * 1.15
+  const h = (height ?? fontSize * 1.6) * s
+  return <UiEntity uiTransform={{ width: width !== undefined ? width * s : undefined, height: h, flexDirection: 'row', alignItems: 'center',
+    justifyContent: align === 'right' ? 'flex-end' : 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ width: icon * s, height: icon * s, margin: { right: fontSize * 0.3 * s }, flexShrink: 0, pointerFilter: 'none' }}
+      uiBackground={{ textureMode: 'stretch', texture: { src: COIN_ICON } }} />
+    <Label value={text} color={color} font={font} fontSize={fontSize * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: captionWidth(text, fontSize) * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
 /** Shared menu control styling and interaction; scene actions stay with each menu. */
 export function MenuAction({ id, text, onClick, width, height = 42, scale: s,
-  active, primary, disabled, fontSize = 16, accent = 'cyan' }: MenuActionProps) {
+  active, primary, disabled, fontSize = 16, accent = 'cyan', coins }: MenuActionProps) {
   const hover = hoveredAction === id && !disabled
   const { white, muted, gold, goldHover, cyan, green, greenHover, ink, panel, card, selectedCard, selectedGold, selectedGreen, line } = menuColors
   const mark = accent === 'gold' ? gold : accent === 'green' ? green : cyan
   const fill = accent === 'gold' ? selectedGold : accent === 'green' ? selectedGreen : selectedCard
   const lit = accent === 'green' ? (hover ? greenHover : green) : (hover ? goldHover : gold)
+  const color = primary ? ink : active ? mark : hover ? white : muted
   return <UiEntity key={id}
     uiTransform={{ width: width * s, minWidth: width * s, height: height * s, flexShrink: 0,
       borderRadius: 4 * s, borderWidth: s, borderColor: primary ? mark : active ? mark : hover ? mark : line,
-      alignItems: 'center', justifyContent: 'center', opacity: disabled ? 0.42 : 1,
+      alignItems: 'center', justifyContent: 'center', flexDirection: 'row', opacity: disabled ? 0.42 : 1,
       pointerFilter: disabled ? 'none' : 'block' }}
     uiBackground={{ color: primary ? lit : active ? fill : hover ? card : panel }}
     onMouseEnter={disabled ? undefined : () => { hoveredAction = id }}
     onMouseLeave={() => { if (hoveredAction === id) hoveredAction = '' }}
     onMouseDown={disabled ? undefined : () => { fxSound(/close|cancel|back|leave/.test(id) ? 'cancel' : 'click', 0.5); onClick() }}>
-    <Label value={primary ? boldCaption(text) : text} color={primary ? ink : active ? mark : hover ? white : muted}
-      fontSize={fontSize * s} textWrap="nowrap"
-      uiTransform={{ width: '100%', height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
+    {coins === undefined
+      ? <Label value={primary ? boldCaption(text) : text} color={color}
+        fontSize={fontSize * s} textWrap="nowrap"
+        uiTransform={{ width: '100%', height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
+      : <UiEntity uiTransform={{ height: '100%', flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+        <Label value={primary ? boldCaption(text) : text} color={color} fontSize={fontSize * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: captionWidth(text, fontSize) * s, height: '100%', margin: { right: fontSize * 0.5 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+        <CoinAmount value={coins} scale={s} fontSize={fontSize} color={primary ? ink : gold} align="left" height={height} />
+      </UiEntity>}
   </UiEntity>
 }
 
