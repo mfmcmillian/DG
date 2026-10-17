@@ -411,18 +411,21 @@ function launchManual(id: string, intro: 'cinematic' | 'skip'): string {
   if (arenaOpen()) return 'busy'
   const comers = [...new Set([id, ...allFighters().map((f) => f.address)])]
     .filter((hero) => !hooks!.isGuest(hero) && heroPosition(hero) !== undefined && !inOtherRun(hero))
-  // Once this week's Rising is won, a further launch is an encore: the same
-  // fight and films, but it pays no embers or XP and writes no result, so the
-  // night's rewards cannot be farmed twice (the week's wearable is already live).
+  // Outside the Saturday window this is a rehearsal: the same fight and films,
+  // but it pays no embers or XP, writes no result, and leaves the 9:15 move
+  // untouched. Once this week's Rising is won, a further launch is an encore
+  // on the same terms, so the night's rewards cannot be farmed twice.
+  const live = risingAt(Date.now()).phase === 'fight'
   const encore = result === 'won'
-  testing = encore
+  const rehearsal = !live || encore
+  testing = rehearsal
   manual = true
-  moved = true
+  if (live) moved = true
   ensureRising(comers.length, intro)
-  if (!encore) metricsGravewatchRising('attempts')
+  if (!rehearsal) metricsGravewatchRising('attempts')
   for (const hero of comers) {
     const added = risingAdd(hero)
-    if (encore) continue
+    if (rehearsal) continue
     if (added) metricsGravewatchAction(hero, 'join')
     fought.add(hero)
   }
@@ -431,7 +434,7 @@ function launchManual(id: string, intro: 'cinematic' | 'skip'): string {
   holdRun(RISING_PARTY, intro === 'cinematic' ? CINEMATIC_WAKE_SECONDS : 8)
   notice(comers, intro === 'cinematic' ? 'THE LYCHGATE SEALS' : 'THE DEAD ARE RISING')
   for (const hero of comers) hooks.tell(hero)
-  console.log(`[Rising] official manual launch (${intro}${encore ? ', encore' : ''}) moves ${comers.length} heroes into the Lychgate`)
+  console.log(`[Rising] manual launch (${intro}${encore ? ', encore' : !live ? ', rehearsal' : ''}) moves ${comers.length} heroes into the Lychgate`)
   return 'launched'
 }
 

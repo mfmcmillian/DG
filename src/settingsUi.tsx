@@ -152,7 +152,7 @@ function DeveloperUi() {
     <DevRow text={`Gravewatch: ${getGravewatch().embers} embers (server test ledger)`} scale={s}>
       <Action id="settings-embers-add" text="+1000 embers" onClick={grantTestEmbers} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
     </DevRow>
-    <DevRow text="Launch the Rising for everyone eligible in the hall" scale={s}>
+    <DevRow text="Launch the Rising for everyone in the hall · off-hours it is a rehearsal, no rewards" scale={s}>
       <Action id="settings-rising-film" text="With film" onClick={() => { devPage = false; closeSettings(); gravewatchRising('launch-cinematic') }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
       <Gap scale={s} />
       <Action id="settings-rising-skip" text="Skip film" onClick={() => { devPage = false; closeSettings(); gravewatchRising('launch-skip') }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
