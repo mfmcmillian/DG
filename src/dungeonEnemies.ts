@@ -71,6 +71,7 @@ import { heroBonusesFor, heroLevel } from './heroXp'
 import {
   createDecal, Decal, destroyDecal, fxDeathPuff, fxExplosion, fxGlitter, fxImpact, fxMagicBurst, fxNumber, fxSlam, fxSlash, fxSound, FxSound, fxWoodHit, updateDecal
 } from './combatFx'
+import { raidBossWakeFx, raidRaiseFx, setStoneSkin, stonePhaseFx, stonePhaseOf } from './risingFx'
 import { kickCrawlerCamera } from './dungeon/crawlerCamera'
 import { playBossIntro } from './cinematics'
 import { hudConsumedWorldPointer, tapCombatAction } from './combatControls'
@@ -132,6 +133,8 @@ type Enemy = CombatPose & {
   hyperArmor: boolean
   /** The public raid boss may only be interrupted once in this window. */
   interruptReady: number
+  /** Client: which third of his health the raid boss's stone skin last showed (src/risingFx.ts). */
+  stonePhase?: number
   rollSeconds: number
   rollDir: number
   /** Seconds left of answering a blow from outside the leash: face it, close to the edge, do not chase. */
@@ -927,8 +930,11 @@ function wake(e: Enemy) {
     playMotion(e, e.boss ? 'menace_enter' : 'combat_idle', true)
     syncTransform(e)
   }
-  fxMagicBurst(Vector3.create(e.position.x, e.position.y + 0.9, e.position.z), Color4.create(0.85, 0.2, 0.1, 1), e.boss ? 1.1 : 0.55)
-  if (e.boss || e.archetype.role === 'elite') fxSound('roar', 0.5)
+  if (e.archetype.raidBoss) raidBossWakeFx(e.position, e.archetype.scale)
+  else {
+    fxMagicBurst(Vector3.create(e.position.x, e.position.y + 0.9, e.position.z), Color4.create(0.85, 0.2, 0.1, 1), e.boss ? 1.1 : 0.55)
+    if (e.boss || e.archetype.role === 'elite') fxSound('roar', 0.5)
+  }
   if (e.boss) showNotice(`${e.archetype.name}!`, 2)
   // The boss takes the room: a few seconds on him as he rises, then back to the party.
   if (e.boss) playBossIntro(e.position, e.facing)
@@ -1361,6 +1367,19 @@ function tickEnemyPresentation(e: Enemy, dt: number) {
     if (e.hitStop <= 0) {
       e.hitStop = 0
       setEquipmentTimeScale(e.body, 1)
+    }
+  }
+  // The raid boss's stone skin heats as he is worn down; the first pass sets the cold stone once his parts are in.
+  if (e.archetype.raidBoss && e.loading === 'ready' && !e.dead && !e.asleep) {
+    const phase = stonePhaseOf(e.health, e.maxHealth)
+    if (phase !== e.stonePhase) {
+      const first = e.stonePhase === undefined
+      e.stonePhase = phase
+      setStoneSkin(e.body, phase)
+      if (!first) {
+        stonePhaseFx(e.position, e.archetype.scale, phase)
+        showNotice(`${e.archetype.name} ${phase === 2 ? 'burns from within!' : 'is cracking!'}`, 2.5)
+      }
     }
   }
 }
@@ -1977,9 +1996,10 @@ function presentEnemyFx(fx: EnemyFxNet) {
       return
     }
     case 'raise': {
-      // Grave-light out of the circle, and over every skeleton that just stood up.
+      // Grave-light out of the circle, and over every skeleton that just stood up. The raid boss's circle erupts.
       fxMagicBurst(at, Color4.create(0.3, 1, 0.5, 1), 1.6)
       fxGlitter(at, Color4.create(0.5, 1, 0.6, 1))
+      if (fx.i >= 0 && sim?.enemies[fx.i]?.archetype.raidBoss) raidRaiseFx(at)
       fxSound('raise_dead', 1)
       if (sim) for (const e of sim.enemies) if (!e.asleep && !e.dead && !e.boss && e.stage >= 0 && sim.gauntlet?.stages[e.stage]?.kind === 'boss' && Vector3.distance(e.position, at) < 40) fxMagicBurst(Vector3.create(e.position.x, e.position.y + 0.6, e.position.z), Color4.create(0.3, 1, 0.5, 1), 0.6)
       if (noticeSeconds === 0) showNotice(`${(fx.i >= 0 && sim?.enemies[fx.i]?.archetype.name) || LICH_NAME} raises the dead!`, 2.5)
@@ -3829,6 +3849,10 @@ type HellfireFx = {
   impacted: boolean
 }
 const hellfires: HellfireFx[] = []
+/** Where hellfire has burned: the mark lingers this long. */
+const SCORCH_SECONDS = 8
+type Scorch = { at: Vector3; decal: Decal; age: number; emberAt: number }
+const scorches: Scorch[] = []
 
 function fireSphere(position: Vector3, scale: number): Entity {
   const entity = engine.addEntity()
@@ -3915,8 +3939,26 @@ function tickHellfireFx(dt: number) {
     fxSound('fire_flare', 0.8)
     engine.removeEntity(h.orb)
     for (const mote of h.motes) engine.removeEntity(mote)
-    destroyDecal(h.decal)
+    // The ground stays scorched a while: the ring dims and shrinks, embers lift off it.
+    scorches.push({ at: h.at, decal: h.decal, age: 0, emberAt: 0 })
     hellfires.splice(i, 1)
+  }
+  for (let i = scorches.length - 1; i >= 0; i--) {
+    const s = scorches[i]
+    s.age += dt
+    const left = 1 - s.age / SCORCH_SECONDS
+    if (left <= 0) {
+      destroyDecal(s.decal)
+      scorches.splice(i, 1)
+      continue
+    }
+    updateDecal(s.decal, true, s.at, HELLFIRE_RADIUS, 0.3 + 0.7 * left, Color3.create(0.7, 0.2, 0.03))
+    if (s.age >= s.emberAt) {
+      s.emberAt = s.age + 0.35 + (1 - left) * 0.6
+      const a = Math.random() * Math.PI * 2
+      const r = Math.random() * HELLFIRE_RADIUS * 0.9
+      fxGlitter(Vector3.create(s.at.x + Math.sin(a) * r, s.at.y + 0.2, s.at.z + Math.cos(a) * r), Color4.create(1, 0.4, 0.08, 1))
+    }
   }
 }
 
@@ -3927,6 +3969,8 @@ function clearHellfireFx() {
     destroyDecal(h.decal)
   }
   hellfires.length = 0
+  for (const s of scorches) destroyDecal(s.decal)
+  scorches.length = 0
 }
 
 function slam(e: Enemy, fighters: NetFighter[]) {

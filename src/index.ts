@@ -30,6 +30,7 @@ import { initializeUpgradePicker } from './upgradeUi'
 import { initializeHints } from './hints'
 import { initializeColossusClient } from './raid/colossusClient'
 import { initializeGravewatch } from './gravewatch'
+import { initializeRisingFx } from './risingFx'
 import { initializeCombatFx } from './combatFx'
 import { initializeProjectiles } from './projectiles'
 import { initializeLoot } from './loot'
@@ -122,6 +123,7 @@ function initClient() {
   initializeHints()
   initializeColossusClient()
   initializeGravewatch()
+  initializeRisingFx()
   // Lobby mirror and saved hero ride on the room; a client that goes solo also
   // hosts the party registry itself (see partyServer's onHostStart binding).
   initializeParty()
