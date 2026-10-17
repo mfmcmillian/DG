@@ -318,6 +318,10 @@ export function InventoryUi() {
   const inspectRarity = inspect ? RARITIES[rarityOf(inspect.item.id, inspect.rank)] : undefined
   const inspectStats = inspect ? hoverStatLine(state.characterId, inspect) : undefined
   const inspectWornBy = inspect ? wornByOther(inspect) : ''
+  // Why the clicked tile cannot go: the free starter copy is not a thing in the bag; another champion's gear is theirs.
+  const saleBlock = selected && salePrice === undefined
+    ? (selected.virtual ? t('Starter · not for sale') : t('Worn by {name}', { name: t(wornByOther(selected)) }))
+    : undefined
 
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
     {/* The veil is a sibling under the sheet, not its parent: a click on it closes, a click in the sheet cannot reach it. */}
@@ -442,7 +446,8 @@ export function InventoryUi() {
                 uiTransform={{ width: 190 * s, height: 24 * s, pointerFilter: 'none' }} />
               <Label value={inspectStats?.text ?? ''} color={white} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
                 uiTransform={{ width: 150 * s, height: 24 * s, pointerFilter: 'none' }} />
-              <Label value={inspectWornBy ? t('Worn by {name}', { name: t(inspectWornBy) }) : ''} color={gold} fontSize={11 * s} textAlign="middle-right" textWrap="nowrap"
+              <Label value={inspectWornBy ? t('Worn by {name}', { name: t(inspectWornBy) }) : inspect?.virtual ? t('Starter') : ''}
+                color={inspectWornBy ? gold : muted} fontSize={11 * s} textAlign="middle-right" textWrap="nowrap"
                 uiTransform={{ width: 76 * s, height: 24 * s, pointerFilter: 'none' }} />
               <Label value={inspectStats?.deltaText ?? ''}
                 color={inspectStats?.better === true ? green : inspectStats?.better === false ? coral : gold}
@@ -455,8 +460,9 @@ export function InventoryUi() {
           {/* Footer: Bag room · Sell · Pager */}
           <UiEntity uiTransform={{ width: '100%', height: 36 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
             <BagRoom kind={bagKind} coins={coins} scale={s} />
-            <Action id="inventory-sell" text={t('Sell')} coins={salePrice} onClick={() => { confirmSale = selected }}
-              width={120} height={32} scale={s} fontSize={13} accent="gold" disabled={salePrice === undefined} />
+            {/* The button says why when the clicked tile cannot be sold, instead of sitting grey with no word. */}
+            <Action id="inventory-sell" text={saleBlock ?? t('Sell')} coins={salePrice} onClick={() => { confirmSale = selected }}
+              width={saleBlock ? 170 : 120} height={32} scale={s} fontSize={saleBlock ? 11.5 : 13} accent="gold" disabled={salePrice === undefined} />
             <UiEntity uiTransform={{ width: 136 * s, height: 32 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
               <Action id="inventory-previous" text="‹" onClick={() => setInventoryPage(page - 1)} width={32} height={32}
                 scale={s} disabled={page === 0} fontSize={20} accent="gold" />
