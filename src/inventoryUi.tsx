@@ -255,8 +255,9 @@ export function InventoryUi() {
   const inspectStats = inspect ? hoverStatLine(state.characterId, inspect) : undefined
   const inspectWornBy = inspect ? wornByOther(inspect) : ''
 
-  return <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }}
-    onMouseDown={closeInventory}>
+  return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
+    {/* The veil is a sibling under the sheet, not its parent: a click on it closes, a click in the sheet cannot reach it. */}
+    <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }} onMouseDown={closeInventory} />
     <UiEntity uiTransform={{ positionType: 'absolute', position: { left: x, top: y }, width, height,
       padding: 24 * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine,
       flexDirection: 'column', pointerFilter: 'block' }}
