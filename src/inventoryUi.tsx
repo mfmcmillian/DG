@@ -20,6 +20,8 @@ import { levelFlatBonus, levelMultiplier, upgradeAffixOf, upgradeLevelOf, upgrad
 import { t } from './i18n'
 import { isGearNew, newGearCount } from './newGear'
 import { copyCommittedBy, getCommittedCopy } from './equipmentState'
+import { getLootState } from './loot'
+import { BagRoom } from './sellUi'
 
 const { white, muted, gold, green, line, panel, card, selectedGold, goldLine, coral } = menuColors
 /** The lobby's sheet, shared by every full-screen panel. */
@@ -283,6 +285,7 @@ export function InventoryUi() {
   const error = state.loading === 'error'
   const locked = isInventoryItemLocked(selected.id)
   const freshCount = newGearCount()
+  const coins = getLootState().coins
   // Which tabs hold something new (the "All" tab needs no dot: the header says so).
   const freshItems = getInventoryNewItems()
   const freshIn = (filter: 'weapon' | 'head' | 'chest' | 'other') => freshItems.some(({ item }) =>
@@ -373,6 +376,12 @@ export function InventoryUi() {
       {visibleItems.map((entry, index) => <BackpackCard key={`cell-${entry.uid}`} entry={entry} index={index} scale={s} />)}
       {visibleItems.length === 0 && <Label value={t('Nothing here yet. Gear drops in the dungeons.')} color={muted} fontSize={16 * s} textAlign="middle-center" textWrap="nowrap"
         uiTransform={rect(666, 212, 576, 112, s)} />}
+      {/* The bag's room and a bigger bag for coin, beside the pager. */}
+      <UiEntity uiTransform={{ ...rect(666, 587, 408, 28, s), flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+        <BagRoom kind="weapon" coins={coins} scale={s} compact />
+        <UiEntity uiTransform={{ width: 16 * s, pointerFilter: 'none' }} />
+        <BagRoom kind="armor" coins={coins} scale={s} compact />
+      </UiEntity>
       {pages > 1 && <UiEntity uiTransform={{ ...rect(1082, 584, 160, 34, s), flexDirection: 'row', justifyContent: 'space-between' }}>
         <Action id="inventory-previous" text="‹" onClick={() => setInventoryPage(page - 1)} width={34} height={34}
           scale={s} disabled={page === 0} fontSize={26} accent="gold" />

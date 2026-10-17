@@ -890,6 +890,7 @@
   "Sell": "Vendre",
   "Sell a tier at a time": "Vendez une rareté à la fois",
   "+{n} slots (◆ {coins})": "+{n} places (◆ {coins})",
+  "+{n} (◆ {coins})": "+{n} (◆ {coins})",
   "Bag is full size": "Sac à sa taille maximale",
   "Sell all {tier} (◆ {n})": "Tout vendre : {tier} (◆ {n})",
   "Sell my extras": "Vendre mon surplus",

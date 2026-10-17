@@ -105,14 +105,19 @@ function buyBagRoom(kind: BagKind) {
   expandBag(kind)
 }
 
-/** One kind's room in the bag, and the button that buys more of it. */
-function BagRoom({ kind, label, coins, scale: s }: { key?: string; kind: BagKind; label: string; coins: number; scale: number }) {
+/**
+ * One kind's room in the bag ("59/60 weapons") and the button that buys more
+ * of it. Shown by the Quartermaster and in the Equipment screen's backpack;
+ * `compact` is the narrow form that fits beside the backpack's pager.
+ */
+export function BagRoom({ kind, coins, scale: s, compact }: { key?: string; kind: BagKind; coins: number; scale: number; compact?: boolean }) {
   const cost = bagExpandCost(kind)
+  const label = kind === 'weapon' ? t('{n}/{cap} weapons', { n: bagCount('weapon'), cap: bagCap('weapon') }) : t('{n}/{cap} armor', { n: bagCount('armor'), cap: bagCap('armor') })
   return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
     <Label value={label} color={muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: 120 * s, height: 28 * s, margin: { right: 8 * s }, pointerFilter: 'none' }} />
-    <Action id={`bag-expand-${kind}`} text={cost ? t('+{n} slots (◆ {coins})', { n: BAG_STEP, coins: cost }) : t('Bag is full size')}
-      onClick={() => buyBagRoom(kind)} width={150} height={28} scale={s} fontSize={11} accent="gold" disabled={!cost || coins < cost} />
+      uiTransform={{ width: (compact ? 92 : 120) * s, height: 28 * s, margin: { right: (compact ? 4 : 8) * s }, pointerFilter: 'none' }} />
+    <Action id={`bag-expand-${kind}`} text={cost ? (compact ? t('+{n} (◆ {coins})', { n: BAG_STEP, coins: cost }) : t('+{n} slots (◆ {coins})', { n: BAG_STEP, coins: cost })) : t('Bag is full size')}
+      onClick={() => buyBagRoom(kind)} width={compact ? 100 : 150} height={28} scale={s} fontSize={11} accent="gold" disabled={!cost || coins < cost} />
   </UiEntity>
 }
 
@@ -177,9 +182,9 @@ export function SellUi() {
         uiTransform={{ width: '100%', height: 18 * s, margin: { bottom: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
       {/* The bag's room, and a bigger bag for coin. */}
       <UiEntity uiTransform={{ width: '100%', height: 30 * s, flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }}>
-        <BagRoom kind="weapon" label={t('{n}/{cap} weapons', { n: bagCount('weapon'), cap: bagCap('weapon') })} coins={coins} scale={s} />
+        <BagRoom kind="weapon" coins={coins} scale={s} />
         <UiEntity uiTransform={{ width: 24 * s, pointerFilter: 'none' }} />
-        <BagRoom kind="armor" label={t('{n}/{cap} armor', { n: bagCount('armor'), cap: bagCap('armor') })} coins={coins} scale={s} />
+        <BagRoom kind="armor" coins={coins} scale={s} />
       </UiEntity>
 
       <UiEntity uiTransform={{ width: '100%', height: 32 * s, flexDirection: 'row', margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
