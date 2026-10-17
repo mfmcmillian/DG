@@ -18,7 +18,6 @@ import {
   EquipmentItem,
   EquipmentLoadout,
   EquipmentSlot,
-  getEquipmentItem,
   getEquipmentItemOrNull,
   getUnequippedItem
 } from './equipmentCatalog'
@@ -34,7 +33,6 @@ import { isGearNew, markGearSeen } from './newGear'
 import { RARITIES, rarityOf, Rarity, weaponStats } from './weapons'
 import { armorPieceStats } from './armor'
 import { HeroAttackMotion, resolveCombatHit } from './combatActions'
-import { upgradeAffixOf, upgradeLevelOf, upgradeRankOf } from './shared/upgradeRanks'
 import { addGear, bagRow, bagRowsOf, clearBag, ownsGear, setGearProbes } from './shared/gearBag'
 
 export type InventoryFilter = 'all' | 'other' | EquipmentSlot
@@ -328,6 +326,7 @@ export function autoEquipBest() {
   if (!state.open) return
   const all = wardrobe().flatMap(entriesFor)
   const committed = getCommittedLoadout(state.characterId)
+  const chosenCopies = new Map<EquipmentSlot, string | undefined>()
   let changed = false
 
   for (const { id: slot } of EQUIPMENT_SLOTS) {
@@ -335,28 +334,22 @@ export function autoEquipBest() {
     if (!candidates.length) continue
     candidates.sort((a, b) => entryPowerScore(b, state.characterId) - entryPowerScore(a, state.characterId))
     const best = candidates[0]
-    const currentItem = getEquipmentItem(committed[slot])
-    const currentUid = activeUidOf(currentItem.id, slot)
-    const currentEntry: InventoryEntry = inventoryEntry(currentUid) ?? {
-      uid: currentUid,
-      item: currentItem,
-      rank: upgradeRankOf(currentItem.id),
-      level: upgradeLevelOf(currentItem.id),
-      affix: upgradeAffixOf(currentItem.id),
-      virtual: true
-    }
-    const isEmpty = currentItem.id === getUnequippedItem(slot).id
-    if (!isEmpty && entryPowerScore(best, state.characterId) <= entryPowerScore(currentEntry, state.characterId)) continue
+    const bestCopy = best.uid.startsWith(FREE_COPY) || bagRow(best.uid)?.item === best.item.id ? best.uid : undefined
+    const sameItem = committed[slot] === best.item.id
+    const sameCopy = getCommittedCopy(state.characterId, slot) === bestCopy
+    if (sameItem && sameCopy) continue
 
     markGearSeen(best.uid)
-    const bestCopy = best.uid.startsWith(FREE_COPY) || bagRow(best.uid)?.item === best.item.id ? best.uid : undefined
     committed[slot] = best.item.id
-    setCommittedCopy(state.characterId, slot, bestCopy)
+    chosenCopies.set(slot, bestCopy)
     changed = true
   }
 
   if (changed) {
     setCommittedLoadout(state.characterId, committed)
+    for (const [slot, copy] of chosenCopies) {
+      setCommittedCopy(state.characterId, slot, copy)
+    }
     onApply(getInventoryCharacter())
     const list = getInventoryItems()
     if (list.length) {
