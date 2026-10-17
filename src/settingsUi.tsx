@@ -7,7 +7,7 @@
 import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
-import { menuColors, MenuAction as Action } from './menuUi'
+import { menuColors, MenuAction as Action, SheetClose, sheetCloseSize } from './menuUi'
 import { CAMERA_OPTIONS, closeSettings, getSettings, setCameraPreference, setDevTools, setMobileTapWorld, setNativeAvatar } from './settings'
 import { getUnlockedItems, relockAllWeapons, unlockAllWeapons } from './inventory'
 import { isDeveloper, isSuperAdmin } from './devAccess'
@@ -60,10 +60,10 @@ function Sheet({ title, onClose, closeText = '×', children }: {
     <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
       padding: 24 * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
-      <UiEntity uiTransform={{ width: '100%', height: 48 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ width: '100%', height: Math.max(48, sheetCloseSize()) * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
         <Label value={title} font="serif" color={white} fontSize={30 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ width: 400 * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id={`sheet-close-${title}`} text={closeText} onClick={onClose} width={closeText === '×' ? 36 : 90} height={36} scale={s} fontSize={closeText === '×' ? 22 : 14} accent="gold" />
+        <SheetClose id={`sheet-close-${title}`} text={closeText} onClick={onClose} scale={s} />
       </UiEntity>
       <UiEntity uiTransform={{ width: '100%', flexGrow: 1, flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
         {children}

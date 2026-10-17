@@ -8,7 +8,7 @@ import {
 } from './inventory'
 import { CHARACTERS, CharacterId, isCharacterUnlocked } from './characterPicker'
 import { EquipmentItem, EquipmentSlot, EQUIPMENT_SLOTS, getEquipmentItem, getUnequippedItem } from './equipmentCatalog'
-import { menuColors, MenuAction as Action, CoinAmount } from './menuUi'
+import { menuColors, MenuAction as Action, CoinAmount, SheetClose, sheetCloseSize } from './menuUi'
 import { gearDisplayName, RARITIES, rarityOf, weaponStats } from './weapons'
 import { armorBonuses, armorPieceStats } from './armor'
 import { HeroAttackMotion, resolveCombatHit } from './combatActions'
@@ -332,7 +332,7 @@ export function InventoryUi() {
       uiBackground={{ color: sheet }}>
 
       {/* Top Row: Champion portraits + Coins + Close */}
-      <UiEntity uiTransform={{ width: '100%', height: 66 * s, margin: { bottom: 10 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ width: '100%', height: Math.max(66, sheetCloseSize()) * s, margin: { bottom: 10 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'flex-start', pointerFilter: 'none' }}>
           <Label value={t('CHAMPION')} color={gold} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
             uiTransform={{ width: 66 * s, height: 48 * s, margin: { right: 4 * s }, pointerFilter: 'none' }} />
@@ -345,7 +345,7 @@ export function InventoryUi() {
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
           <CoinAmount value={coins} scale={s} fontSize={16} width={100} height={36} />
           <UiEntity uiTransform={{ width: 10 * s, pointerFilter: 'none' }} />
-          <Action id="inventory-close" text="×" onClick={closeInventory} width={36} height={36} scale={s} fontSize={22} accent="gold" />
+          <SheetClose id="inventory-close" onClick={closeInventory} scale={s} />
         </UiEntity>
       </UiEntity>
 

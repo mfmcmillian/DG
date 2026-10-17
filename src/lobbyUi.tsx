@@ -13,7 +13,7 @@ import { Color4 } from '@dcl/sdk/math'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 import { playerDisplayName } from './heroNameTag'
 import { isClientSynced, localAddress } from './multiplayer'
-import { menuColors, MenuAction as Action } from './menuUi'
+import { menuColors, MenuAction as Action, SheetClose, sheetCloseSize } from './menuUi'
 import {
   comingSoonPick, cycleLobbyPickLevel, doorsWait, getLobbyPick, getLobbyState, goRun, holdDoors, isLeader, joinParty, leaveParty, lobbyPages, myParty,
   openParties, PartyInfo, setLobbyPage, setLobbyPickDiff, startRun
@@ -347,10 +347,10 @@ function InvitePicker({ scale: s, party }: { scale: number; party?: PartyInfo })
       uiBackground={{ color: veil }} onMouseDown={() => { pickerOpen = false }} />
     <UiEntity uiTransform={{ width: 360 * s, padding: 18 * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
-      <UiEntity uiTransform={{ width: '100%', height: 32 * s, margin: { bottom: 10 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ width: '100%', height: Math.max(32, sheetCloseSize()) * s, margin: { bottom: 10 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
         <Label value={t('IN THE HALL')} color={gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ width: 200 * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id="invite-picker-close" text="×" onClick={() => { pickerOpen = false }} width={32} height={32} scale={s} fontSize={20} accent="gold" />
+        <SheetClose id="invite-picker-close" onClick={() => { pickerOpen = false }} scale={s} />
       </UiEntity>
       {people.map((p) => <UiEntity key={p.id} uiTransform={{ width: '100%', height: 44 * s, margin: { bottom: 6 * s }, padding: { left: 12 * s, right: 6 * s },
         borderRadius: 6 * s, borderWidth: s, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}
@@ -412,14 +412,14 @@ function Sheet({ frame, title, back, children }: { frame: { width: number; heigh
     <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
       padding: pad * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
-      <UiEntity uiTransform={{ width: '100%', height: 48 * s, margin: { bottom: 16 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ width: '100%', height: Math.max(48, sheetCloseSize()) * s, margin: { bottom: 16 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-          {back && <Action id="lobby-back" text="‹" onClick={back} width={36} height={36} scale={s} fontSize={22} accent="gold" />}
+          {back && <SheetClose id="lobby-back" text="‹" onClick={back} scale={s} />}
           {back && <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />}
           <Label value={title} font="serif" color={white} fontSize={30 * s} textAlign="middle-left" textWrap="nowrap"
             uiTransform={{ width: 500 * s, height: '100%', pointerFilter: 'none' }} />
         </UiEntity>
-        <Action id="lobby-close" text="×" onClick={closeLobby} width={36} height={36} scale={s} fontSize={22} accent="gold" />
+        <SheetClose id="lobby-close" onClick={closeLobby} scale={s} />
       </UiEntity>
       {banner && <UiEntity uiTransform={{ width: '100%', height: 30 * s, margin: { bottom: 12 * s }, padding: { left: 14 * s, right: 14 * s },
         borderRadius: 4 * s, borderWidth: s, borderColor: goldLine, alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}

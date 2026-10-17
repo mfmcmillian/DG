@@ -1,5 +1,6 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
+import { isMobile } from '@dcl/sdk/platform'
 import { kitSliced, UI_KIT } from './uiKit'
 import { markupOverTapsOk } from './explorerAgent'
 import { fxSound } from './combatFx'
@@ -75,6 +76,18 @@ export function CoinAmount({ value, scale: s, fontSize = 14, color = menuColors.
     <Label value={text} color={color} font={font} fontSize={fontSize * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ width: captionWidth(text, fontSize) * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
   </UiEntity>
+}
+
+/** The × (or Back) in a sheet's corner: 36 on PC, twice that on a touch screen so a thumb finds it. */
+export function sheetCloseSize(): number {
+  return isMobile() ? 72 : 36
+}
+
+export function SheetClose({ id, text = '×', onClick, scale }: { id: string; text?: string; onClick: () => void; scale: number }) {
+  const size = sheetCloseSize()
+  const cross = text.length === 1
+  return <MenuAction id={id} text={text} onClick={onClick} width={cross ? size : size * 2.5} height={size} scale={scale}
+    fontSize={cross ? size * 0.6 : size * 0.4} accent="gold" />
 }
 
 /** Shared menu control styling and interaction; scene actions stay with each menu. */
