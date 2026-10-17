@@ -152,6 +152,13 @@ function bind() {
 
 // --- who ------------------------------------------------------------------------------
 
+/** Another server module pays embers (a Chest Party chest, say): credited, then the player's sheet is pushed so the "+n embers" toast shows. Returns what was paid. */
+export async function creditEmbers(id: string, amount: number, why: string): Promise<number> {
+  const paid = await credit(id, amount, why)
+  if (paid > 0) await tell(id, '')
+  return paid
+}
+
 export function isDev(id: string): boolean {
   return DEVELOPERS.has(id)
 }

@@ -1,6 +1,6 @@
 import { engine, Transform } from '@dcl/sdk/ecs'
 import { EnvVar, Storage } from '@dcl/sdk/server'
-import { isDev, isGuest } from './gravewatchServer'
+import { creditEmbers, isDev, isGuest } from './gravewatchServer'
 import { allFighters, playerEntityByAddress } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { HUB, partyOf } from './partyLookup'
@@ -172,8 +172,11 @@ async function env(name: string): Promise<string> {
 /** The Rewards keys a chest may hand out: the first, and any numbered after it (REWARDS_KEY_GIFT_2, _3…). */
 const GIFT_KEYS = ['REWARDS_KEY_GIFT', 'REWARDS_KEY_GIFT_2', 'REWARDS_KEY_GIFT_3']
 
+/** How a dispenser answered: the wearable went out; every dispenser turned the wallet down (it has them already, or they are gone); or the service could not be reached. */
+type Grant = 'granted' | 'refused' | 'failed'
+
 /** A chest picks one of the set keys at random; if that dispenser refuses, the others are tried. */
-async function grantReward(id: string): Promise<boolean> {
+async function grantReward(id: string): Promise<Grant> {
   const keys: Array<{ name: string; key: string }> = []
   for (const name of GIFT_KEYS) {
     const key = await env(name)
@@ -181,19 +184,22 @@ async function grantReward(id: string): Promise<boolean> {
   }
   if (keys.length === 0) {
     console.log('[GiftDrop] REWARDS_KEY_GIFT is unset')
-    return false
+    return 'refused'
   }
   for (let i = keys.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1))
     ;[keys[i], keys[j]] = [keys[j], keys[i]]
   }
+  let failed = false
   for (const { name, key } of keys) {
-    if (await requestReward(id, name, key)) return true
+    const answer = await requestReward(id, name, key)
+    if (answer === 'granted') return 'granted'
+    if (answer === 'failed') failed = true
   }
-  return false
+  return failed ? 'failed' : 'refused'
 }
 
-async function requestReward(id: string, name: string, key: string): Promise<boolean> {
+async function requestReward(id: string, name: string, key: string): Promise<Grant> {
   const request: Record<string, string> = { campaign_key: key, beneficiary: id }
   // A dispenser key carries its item; the first key may be a campaign master key, which needs the item
   // named: the collection contract (REWARDS_GIFT_TARGET) and the item id within it (REWARDS_GIFT_VALUE).
@@ -217,12 +223,21 @@ async function requestReward(id: string, name: string, key: string): Promise<boo
     } catch {
       body = {}
     }
-    if (response.ok && body.ok !== false) return true
+    if (response.ok && body.ok !== false) return 'granted'
     console.log(`[GiftDrop] ${name} refused for ${id}: ${String(body.error ?? response.status)}`)
+    // The service answered: the dispenser is out, or this wallet already holds the piece. Not a network fault.
+    return response.status >= 500 ? 'failed' : 'refused'
   } catch (error) {
     console.log(`[GiftDrop] ${name} request failed for ${id}: ${String(error)}`)
   }
-  return false
+  return 'failed'
+}
+
+/** What a chest holds for a hero who already has the wearables: embers, this many at least and at most. */
+const CHEST_EMBERS = { min: 10, max: 50 }
+
+function rollChestEmbers(): number {
+  return CHEST_EMBERS.min + Math.floor(Math.random() * (CHEST_EMBERS.max - CHEST_EMBERS.min + 1))
 }
 
 async function claimChest(id: string, requestedDrop: number, chestId: number) {
@@ -244,17 +259,24 @@ async function claimChest(id: string, requestedDrop: number, chestId: number) {
   note(id, 'The chest opens...')
   const granted = await grantReward(id)
   busy.delete(chestId)
-  if (!granted) {
+  if (granted === 'failed') {
     note(id, 'The reward could not be sent. This chest is still available.')
     return
   }
   if (requestedDrop !== state.drop) return
+  // Every dispenser turned the wallet down: the hero has the wearables already, so the chest holds embers instead.
+  let embers = 0
+  if (granted === 'refused') {
+    embers = await creditEmbers(id, rollChestEmbers(), 'chest party')
+  }
   chest.claimed = true
   state.winners.push(id)
   publish()
   sendNet('gwNote', { text: 'A mystery chest has been claimed!' }, { to: state.eligible })
-  note(id, 'Mystery wearable sent. Check your backpack!')
-  console.log(`[GiftDrop] ${id} claimed chest ${chestId} from drop ${requestedDrop}`)
+  if (granted === 'granted') note(id, 'Mystery wearable sent. Check your backpack!')
+  else if (embers > 0) note(id, `You already hold the mystery wearables, so the chest held ${embers} embers instead.`)
+  else note(id, 'You already hold the mystery wearables. The chest held only dust.')
+  console.log(`[GiftDrop] ${id} claimed chest ${chestId} from drop ${requestedDrop}${embers ? ` for ${embers} embers` : ''}`)
 }
 
 /** Headless authority for developer drops, eligibility, race-free claims and reward delivery. */
