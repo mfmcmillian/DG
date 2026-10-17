@@ -57,12 +57,12 @@ const state: InventoryState = {
   selectedSlot: 'weapon',
   selectedItemId: '',
   selectedUid: '',
-  filter: 'all',
+  filter: 'weapon',
   rarity: 'all',
   page: 0
 }
 
-export const INVENTORY_PAGE_SIZE = 6
+export const INVENTORY_PAGE_SIZE = 15
 
 let initialized = false
 let onApply: (character: CharacterDefinition) => void = () => {}
@@ -184,11 +184,21 @@ export function inventoryEntry(uid: string): InventoryEntry | undefined {
   return row && item ? { uid, item, rank: row.rank, level: row.level, affix: row.affix, virtual: false } : undefined
 }
 
-/** The backpack: every copy the hero owns that its class can use, under the current filter, best gear first. */
+function isEquippedEntry(entry: InventoryEntry): boolean {
+  const committed = readCommittedLoadout(state.characterId)
+  if (committed[entry.item.slot] !== entry.item.id) return false
+  const activeUid = getCommittedCopy(state.characterId, entry.item.slot) ?? FREE_COPY + entry.item.id
+  return activeUid === entry.uid
+}
+
+/** The backpack: every copy the hero owns that its class can use, under the current filter, equipped & best gear first. */
 export function getInventoryItems(): InventoryEntry[] {
   const entries = filtered(wardrobe()).flatMap(entriesFor)
   const byRarity = state.rarity === 'all' ? entries : entries.filter((entry) => rarityOf(entry.item.id, entry.rank) === state.rarity)
   return byRarity.sort((a, b) => {
+    const ea = isEquippedEntry(a) ? 1 : 0
+    const eb = isEquippedEntry(b) ? 1 : 0
+    if (eb !== ea) return eb - ea
     const ra = RARITIES[rarityOf(a.item.id, a.rank)].rank
     const rb = RARITIES[rarityOf(b.item.id, b.rank)].rank
     if (rb !== ra) return rb - ra
@@ -220,7 +230,7 @@ function wardrobe(): EquipmentItem[] {
 
 function filtered(items: EquipmentItem[]): EquipmentItem[] {
   if (state.filter === 'all') return items
-  if (state.filter === 'other') return items.filter((item) => item.slot !== 'head' && item.slot !== 'chest' && item.slot !== 'weapon')
+  if (state.filter === 'other') return items.filter((item) => item.slot !== 'weapon')
   return items.filter((item) => item.slot === state.filter)
 }
 
@@ -244,16 +254,24 @@ export function openInventory(options: { onClose?: () => void } = {}): boolean {
   state.open = true
   state.characterId = getEquippedCharacter().id
   state.selectedSlot = 'weapon'
-  state.filter = 'all'
+  state.filter = 'weapon'
   state.rarity = 'all'
   state.page = 0
-  const committed = getCommittedLoadout()
-  state.selectedItemId = committed[state.selectedSlot]
-  state.selectedUid = activeUidOf(state.selectedItemId)
 
-  // Something new in the bag: open on its page so it is not missed.
-  const firstNew = getInventoryItems().findIndex((entry) => isGearNew(entry.uid))
-  if (firstNew >= 0) state.page = Math.floor(firstNew / INVENTORY_PAGE_SIZE)
+  // If there is new gear, open directly to its tab & page
+  const fresh = getInventoryNewItems()[0]
+  if (fresh) {
+    state.filter = fresh.item.slot === 'weapon' ? 'weapon' : 'other'
+    state.selectedSlot = fresh.item.slot
+    state.selectedItemId = fresh.item.id
+    state.selectedUid = fresh.uid
+    const idx = getInventoryItems().findIndex((e) => e.uid === fresh.uid)
+    if (idx >= 0) state.page = Math.floor(idx / INVENTORY_PAGE_SIZE)
+  } else {
+    const committed = getCommittedLoadout()
+    state.selectedItemId = committed[state.selectedSlot]
+    state.selectedUid = activeUidOf(state.selectedItemId)
+  }
 
   InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
   PointerLock.createOrReplace(engine.CameraEntity, { isPointerLocked: false })
@@ -275,7 +293,7 @@ export function selectInventorySlot(slot: EquipmentSlot) {
   state.selectedSlot = slot
   state.selectedItemId = getCommittedLoadout()[slot]
   state.selectedUid = activeUidOf(state.selectedItemId, slot)
-  state.filter = state.filter === slot ? 'all' : slot
+  state.filter = slot
   state.page = 0
 }
 
@@ -293,8 +311,13 @@ export function setInventoryFilter(filter: InventoryFilter) {
   if (!state.open) return
   if (filter !== 'all' && filter !== 'other' && !EQUIPMENT_SLOTS.some((slot) => slot.id === filter)) return
   state.filter = filter
-  if (filter !== 'all' && filter !== 'other') state.selectedSlot = filter
   state.page = 0
+  const list = getInventoryItems()
+  if (list.length) {
+    state.selectedSlot = list[0].item.slot
+    state.selectedItemId = list[0].item.id
+    state.selectedUid = list[0].uid
+  }
 }
 
 export function setInventoryRarity(filter: InventoryRarityFilter) {
