@@ -52,7 +52,7 @@ const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 /** The create sheet and the party card, at their drawn size. */
 const FRAME = { width: 1040, height: 880 }
 /** The Play choices, and the list of parties to step into. */
-const FRAME_CHOOSE = { width: 1040, height: 440 }
+const FRAME_CHOOSE = { width: 820, height: 612 }
 const FRAME_JOIN = { width: 760, height: 560 }
 const FRAME_ARENA = { width: 1040, height: 760 }
 const LEFT = 500
@@ -61,8 +61,11 @@ let hovered = ''
 
 /** In virtual pixels of the UI root (uiScale.ts): the sheet fits the room the screen has, and never grows past its drawn size. */
 function layout(frame = FRAME) {
-  const { width: screenWidth, height: screenHeight } = uiViewport()
-  return { ...sheetLayout(frame, { left: 24, right: 24, top: 48, bottom: 24 }, { maxScale: 1 }), screenWidth, screenHeight }
+  const { width: screenWidth, height: screenHeight, reserved, mobile } = uiViewport()
+  // The first Play screen matches the Inventory's frame and placement. Deeper
+  // party screens retain their larger layouts.
+  const left = frame === FRAME_CHOOSE && !mobile ? Math.max(screenWidth * 0.25, reserved.left) + 24 : 24
+  return { ...sheetLayout(frame, { left, right: 24, top: 48, bottom: 24 }, { maxScale: frame === FRAME_CHOOSE ? 1.45 : 1 }), screenWidth, screenHeight }
 }
 
 export function heroLabel(address: string): string {
@@ -272,25 +275,29 @@ function JoinPage({ scale: s, width }: { scale: number; width: number }) {
 /** The three things Play offers: a dungeon party, an open party, or the Arena. */
 function ChoosePage({ scale: s, width, party }: { scale: number; width: number; party?: PartyInfo }) {
   const open = openParties().length
-  const cardWidth = (width - 44) / 3
+  const rowWidth = width
   const card = (id: string, title: string, line: string, action: ReactEcs.JSX.Element) =>
-    <UiEntity key={id} uiTransform={{ width: cardWidth * s, height: 230 * s, padding: { left: 24 * s, right: 24 * s, top: 24 * s, bottom: 24 * s },
-      borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}
+    <UiEntity key={id} uiTransform={{ width: rowWidth * s, height: 118 * s, padding: { left: 22 * s, right: 18 * s, top: 16 * s, bottom: 16 * s },
+      margin: { bottom: id === 'choose-arena' ? 0 : 14 * s },
+      borderRadius: 8 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'row', alignItems: 'center',
+      justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}
       uiBackground={{ color: panel }}>
-      <Label value={title} font="serif" color={white} fontSize={36 * s} textAlign="middle-left" textWrap="nowrap"
-        uiTransform={{ width: '100%', height: 46 * s, flexShrink: 0, pointerFilter: 'none' }} />
-      <Label value={line} color={muted} fontSize={19 * s} textAlign="top-left" textWrap="wrap"
-        uiTransform={{ width: '100%', flexGrow: 1, margin: { top: 8 * s, bottom: 12 * s }, pointerFilter: 'none' }} />
+      <UiEntity uiTransform={{ width: (rowWidth - 240) * s, height: '100%', flexDirection: 'column', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value={title} font="serif" color={white} fontSize={25 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 34 * s, flexShrink: 0, pointerFilter: 'none' }} />
+        <Label value={line} color={muted} fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 24 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+      </UiEntity>
       {action}
     </UiEntity>
-  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', justifyContent: 'center', flexGrow: 1, pointerFilter: 'none' }}>
     {card('choose-create', party ? t('Your party') : t('Create a party'), party ? tn(party.members.length, 'One player.', '{n} players.') : t('Pick a fortress and go.'),
-      <Action id="choose-create-go" text={party ? t('Open') : t('Create')} onClick={() => setLobbyPage('create')} width={cardWidth - 48} height={60} scale={s} fontSize={24} primary />)}
+      <Action id="choose-create-go" text={party ? t('Open') : t('Create')} onClick={() => setLobbyPage('create')} width={200} height={54} scale={s} fontSize={20} primary />)}
     {card('choose-join', t('Join a party'),
       party ? t('Leave your party first.') : open > 0 ? tn(open, 'One party has its doors open.', '{n} parties have their doors open.') : t('No parties open right now.'),
-      <Action id="choose-join-go" text={open > 0 ? `${t('Join')}  ·  ${open}` : t('Join')} onClick={() => setLobbyPage('join')} width={cardWidth - 48} height={60} scale={s} fontSize={24} accent="gold" active={open > 0} disabled={!!party} />)}
+      <Action id="choose-join-go" text={open > 0 ? `${t('Join')}  ·  ${open}` : t('Join')} onClick={() => setLobbyPage('join')} width={200} height={54} scale={s} fontSize={20} accent="gold" active={open > 0} disabled={!!party} />)}
     {card('choose-arena', t('Arena'), t('Player battles are being prepared.'),
-      <Action id="choose-arena-go" text={t('Coming soon')} onClick={() => undefined} width={cardWidth - 48} height={60} scale={s} fontSize={24} accent="gold" disabled />)}
+      <Action id="choose-arena-go" text={t('Coming soon')} onClick={() => undefined} width={200} height={54} scale={s} fontSize={20} accent="gold" disabled />)}
   </UiEntity>
 }
 
