@@ -1,11 +1,14 @@
 import { engine, InputModifier, PointerLock } from '@dcl/sdk/ecs'
 import {
+  adoptSavedCharacter,
   CHARACTERS,
   CharacterDefinition,
+  CharacterId,
   closePicker,
   getPickerState,
   openPicker,
-  getEquippedCharacter
+  getEquippedCharacter,
+  isCharacterUnlocked
 } from './characterPicker'
 import { onDungeonLoaded } from './dungeon'
 import {
@@ -15,6 +18,7 @@ import {
   EquipmentItem,
   EquipmentLoadout,
   EquipmentSlot,
+  getEquipmentItem,
   getEquipmentItemOrNull,
   getUnequippedItem
 } from './equipmentCatalog'
@@ -25,9 +29,12 @@ import {
   setCommittedCopy,
   setCommittedLoadout
 } from './equipmentState'
-import { classAllowsArmor, classAllowsWeapon, HERO_CLASSES } from './heroClasses'
+import { classAllowsArmor, classAllowsWeapon, HERO_CLASSES, heroClassOf } from './heroClasses'
 import { isGearNew, markGearSeen } from './newGear'
-import { RARITIES, rarityOf, Rarity } from './weapons'
+import { RARITIES, rarityOf, Rarity, weaponStats } from './weapons'
+import { armorPieceStats } from './armor'
+import { HeroAttackMotion, resolveCombatHit } from './combatActions'
+import { upgradeAffixOf, upgradeLevelOf, upgradeRankOf } from './shared/upgradeRanks'
 import { addGear, bagRow, bagRowsOf, clearBag, ownsGear, setGearProbes } from './shared/gearBag'
 
 export type InventoryFilter = 'all' | 'other' | EquipmentSlot
@@ -191,6 +198,22 @@ function isEquippedEntry(entry: InventoryEntry): boolean {
   return activeUid === entry.uid
 }
 
+/** Numeric power score of a copy for the current hero class (used for sorting & Auto Equip). */
+export function entryPowerScore(entry: InventoryEntry, characterId = state.characterId): number {
+  const item = entry.item
+  if (item.weapon) {
+    const cls = heroClassOf(characterId)
+    const w = weaponStats(item.id, true, entry.rank, entry.level, entry.affix)
+    const hit = (motion: HeroAttackMotion, finisher: boolean) => resolveCombatHit(motion, false, finisher, w).damage
+    const light = hit(cls.light[0], false)
+    const finisher = hit(cls.light[cls.light.length - 1], true)
+    const heavy = hit(cls.heavy, false) * (cls.ranged[cls.heavy]?.count ?? 1)
+    return light + finisher * 0.5 + heavy + RARITIES[rarityOf(item.id, entry.rank)].rank * 5 + entry.level * 2
+  }
+  const s = armorPieceStats(item, () => entry.rank, () => entry.level, () => entry.affix)
+  return s.toughness * 2.5 + s.might * 2.5 + s.health * 1.2 + s.stamina * 1.2 + RARITIES[rarityOf(item.id, entry.rank)].rank * 3 + entry.level
+}
+
 /** The backpack: every copy the hero owns that its class can use, under the current filter, equipped & best gear first. */
 export function getInventoryItems(): InventoryEntry[] {
   const entries = filtered(wardrobe()).flatMap(entriesFor)
@@ -199,10 +222,9 @@ export function getInventoryItems(): InventoryEntry[] {
     const ea = isEquippedEntry(a) ? 1 : 0
     const eb = isEquippedEntry(b) ? 1 : 0
     if (eb !== ea) return eb - ea
-    const ra = RARITIES[rarityOf(a.item.id, a.rank)].rank
-    const rb = RARITIES[rarityOf(b.item.id, b.rank)].rank
-    if (rb !== ra) return rb - ra
-    if (b.level !== a.level) return b.level - a.level
+    const pa = entryPowerScore(a)
+    const pb = entryPowerScore(b)
+    if (pb !== pa) return pb - pa
     return 0
   })
 }
@@ -286,6 +308,63 @@ export function closeInventory() {
   const current = InputModifier.getOrNull(engine.PlayerEntity)
   if (current?.mode?.$case === 'standard' && current.mode.standard.disableAll) InputModifier.deleteFrom(engine.PlayerEntity)
   after?.()
+}
+
+/** Switch class directly from the Inventory header without opening the 3D Character menu. */
+export function switchInventoryClass(id: CharacterId) {
+  if (!state.open || id === state.characterId || !isCharacterUnlocked(id)) return
+  if (!adoptSavedCharacter(id)) return
+  state.characterId = id
+  state.page = 0
+  const committed = getCommittedLoadout(id)
+  const slot: EquipmentSlot = state.filter === 'weapon' ? 'weapon' : 'chest'
+  state.selectedSlot = slot
+  state.selectedItemId = committed[slot]
+  state.selectedUid = activeUidOf(state.selectedItemId, slot)
+}
+
+/** Equip the highest-scoring weapon and armor pieces owned for the current class across all 7 slots. */
+export function autoEquipBest() {
+  if (!state.open) return
+  const all = wardrobe().flatMap(entriesFor)
+  const committed = getCommittedLoadout(state.characterId)
+  let changed = false
+
+  for (const { id: slot } of EQUIPMENT_SLOTS) {
+    const candidates = all.filter((e) => e.item.slot === slot && !isInventoryItemLocked(e.item.id))
+    if (!candidates.length) continue
+    candidates.sort((a, b) => entryPowerScore(b, state.characterId) - entryPowerScore(a, state.characterId))
+    const best = candidates[0]
+    const currentItem = getEquipmentItem(committed[slot])
+    const currentUid = activeUidOf(currentItem.id, slot)
+    const currentEntry: InventoryEntry = inventoryEntry(currentUid) ?? {
+      uid: currentUid,
+      item: currentItem,
+      rank: upgradeRankOf(currentItem.id),
+      level: upgradeLevelOf(currentItem.id),
+      affix: upgradeAffixOf(currentItem.id),
+      virtual: true
+    }
+    const isEmpty = currentItem.id === getUnequippedItem(slot).id
+    if (!isEmpty && entryPowerScore(best, state.characterId) <= entryPowerScore(currentEntry, state.characterId)) continue
+
+    markGearSeen(best.uid)
+    const bestCopy = best.uid.startsWith(FREE_COPY) || bagRow(best.uid)?.item === best.item.id ? best.uid : undefined
+    committed[slot] = best.item.id
+    setCommittedCopy(state.characterId, slot, bestCopy)
+    changed = true
+  }
+
+  if (changed) {
+    setCommittedLoadout(state.characterId, committed)
+    onApply(getInventoryCharacter())
+    const list = getInventoryItems()
+    if (list.length) {
+      state.selectedSlot = list[0].item.slot
+      state.selectedItemId = list[0].item.id
+      state.selectedUid = list[0].uid
+    }
+  }
 }
 
 export function selectInventorySlot(slot: EquipmentSlot) {

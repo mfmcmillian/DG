@@ -73,9 +73,9 @@ const stamina = Color4.create(0.35, 0.72, 0.95, 1)
 const staminaLow = Color4.create(0.95, 0.62, 0.2, 1)
 const gold = Color4.create(1, 0.84, 0.32, 1)
 const bossRed = Color4.create(0.75, 0.12, 0.2, 1)
-/** The hall's bottom-right stack: Settings, Character, Inventory and Play. */
+/** The hall's bottom-right stack: Settings, Inventory and Play. */
 const STACK_WIDTH = 190
-const STACK_HEIGHT = 50 + 10 + 50 + 10 + 50 + 10 + 66
+const STACK_HEIGHT = 50 + 10 + 50 + 10 + 66
 /** The featured Gravewatch event card, while the event runs (gravewatchUi.tsx GravewatchButton). */
 const GW_STACK_EXTRA = 90
 let hovered = ''
@@ -685,7 +685,7 @@ function GravecallerReveal({ width, height, scale: s }: { width: number; height:
         font="sans-serif" fontSize={14 * s} textAlign="middle-center" textWrap="wrap"
         uiTransform={{ width: '100%', height: 42 * s, margin: { top: 8 * s, bottom: 20 * s }, pointerFilter: 'none' }} />
       <MenuAction id="gravecaller-reveal-close" text={t('View Gravecaller')}
-        onClick={() => { dismissGravecallerReveal(); acknowledgeGravecaller(); openPicker() }}
+        onClick={() => { dismissGravecallerReveal(); acknowledgeGravecaller(); openInventory() }}
         width={190} height={44} scale={s} fontSize={15} primary />
     </UiEntity>
   </UiEntity>
@@ -823,17 +823,14 @@ export function WorldHudUi() {
       {recentLogs().map((line, i) => <Label key={i} value={line} color={white} font="sans-serif" fontSize={9 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: '100%', height: 12 * s, pointerFilter: 'none' }} />)}
     </UiEntity>}
-    {/* The hall: Settings, Character, Inventory and Play stacked bottom-right, while the unfolded card does not need the edge. Class and look are chosen here; a champion in the fortress is committed to it. */}
+    {/* The hall: Settings, Inventory and Play stacked bottom-right, while the unfolded card does not need the edge. Class and gear are chosen in Inventory. */}
     {created && inHub && (vitalsCollapsed || !ready) && <UiEntity uiTransform={{ positionType: 'absolute', position: { right, bottom },
       width: STACK_WIDTH * s, flexDirection: 'column', alignItems: 'flex-end', pointerFilter: 'none' }}>
       <StackButton id="settings" label={t('Settings')} icon="images/hud/settings.png" scale={s} onClick={openSettings} />
       <UiEntity uiTransform={{ height: 10 * s, pointerFilter: 'none' }} />
-      <StackButton id="character" label={t('Character')} icon="images/hud/character.png" scale={s}
-        onClick={() => { acknowledgeGravecaller(); openPicker() }}
-        glow={getLobbyState().gravecallerNew} badge={getLobbyState().gravecallerNew ? t('NEW') : undefined} />
-      <UiEntity uiTransform={{ height: 10 * s, pointerFilter: 'none' }} />
-      <StackButton id="inventory" label={t('Inventory')} icon="images/hud/inventory.png" scale={s} tone="gold" disabled={!ready} onClick={openInventory}
-        glow={newGearCount() > 0 || newGearWaiting()} badge={t('NEW')} />
+      <StackButton id="inventory" label={t('Inventory')} icon="images/hud/inventory.png" scale={s} tone="gold" disabled={!ready}
+        onClick={() => { acknowledgeGravecaller(); openInventory() }}
+        glow={newGearCount() > 0 || newGearWaiting() || getLobbyState().gravecallerNew} badge={t('NEW')} />
       <UiEntity uiTransform={{ height: 10 * s, pointerFilter: 'none' }} />
       <GravewatchButton scale={s} disabled={!ready} />
       <StackButton id="play" label={myParty() ? t('Party') : t('Play')} scale={s} tone="green" height={66} fontSize={28} disabled={!ready}

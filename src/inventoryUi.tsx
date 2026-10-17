@@ -4,8 +4,9 @@ import {
   getInventoryState, getInventoryItems, getInventoryNewItems, isInventoryItemLocked,
   getCommittedLoadout, inventoryEntry, InventoryEntry, FREE_COPY, INVENTORY_PAGE_SIZE,
   selectInventoryItem, setInventoryFilter, setInventoryPage,
-  equipSelectedItem, unequipSelectedSlot, closeInventory
+  equipSelectedItem, unequipSelectedSlot, switchInventoryClass, autoEquipBest, closeInventory
 } from './inventory'
+import { CHARACTERS, isCharacterUnlocked } from './characterPicker'
 import { EquipmentItem, EquipmentSlot, EQUIPMENT_SLOTS, getEquipmentItem, getUnequippedItem } from './equipmentCatalog'
 import { menuColors, MenuAction as Action } from './menuUi'
 import { gearDisplayName, RARITIES, rarityOf, weaponStats } from './weapons'
@@ -24,7 +25,7 @@ const { white, muted, gold, green, line, panel, card, selectedGold, goldLine, co
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 const ink = Color4.create(0.12, 0.08, 0.02, 1)
-const FRAME = { width: 820, height: 540 }
+const FRAME = { width: 820, height: 590 }
 
 let hovered = ''
 let transferConfirmUid = ''
@@ -135,7 +136,7 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
       textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ positionType: 'absolute', position: { left: 6 * s, bottom: 3 * s }, width: 48 * s, height: 15 * s, pointerFilter: 'none' }} />}
 
-    {/* Top-right: E badge when equipped */}
+    {/* Top-right: ✓ badge when equipped */}
     {equipped && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 4 * s, top: 4 * s },
       width: 20 * s, height: 20 * s, borderRadius: 10 * s, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
       uiBackground={{ color: gold }}>
@@ -213,26 +214,44 @@ export function InventoryUi() {
       flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
 
-      {/* Top Bar: 2 big tabs (Weapons / Armor) + Coins + Close */}
-      <UiEntity uiTransform={{ width: '100%', height: 44 * s, margin: { bottom: 16 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+      {/* Top Row: Class Switcher + Coins + Close */}
+      <UiEntity uiTransform={{ width: '100%', height: 38 * s, margin: { bottom: 12 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-          <UiEntity uiTransform={{ margin: { right: 10 * s }, pointerFilter: 'none' }}>
-            <Action id="tab-weapons" text={t('Weapons')} onClick={() => setInventoryFilter('weapon')}
-              width={130} height={40} scale={s} fontSize={15} accent="gold" active={onWeaponTab} />
-            {freshWeapons && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6 * s, top: 6 * s }, width: 8 * s, height: 8 * s, borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />}
-          </UiEntity>
-          <UiEntity uiTransform={{ pointerFilter: 'none' }}>
-            <Action id="tab-armor" text={t('Armor')} onClick={() => setInventoryFilter('other')}
-              width={130} height={40} scale={s} fontSize={15} accent="gold" active={!onWeaponTab} />
-            {freshArmor && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6 * s, top: 6 * s }, width: 8 * s, height: 8 * s, borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />}
-          </UiEntity>
+          {CHARACTERS.map((ch) => {
+            const unlocked = isCharacterUnlocked(ch.id)
+            if (!unlocked && ch.id === 'gravecaller') return null
+            return <UiEntity key={ch.id} uiTransform={{ margin: { right: 8 * s }, pointerFilter: 'none' }}>
+              <Action id={`cls-${ch.id}`} text={t(ch.name)} onClick={() => switchInventoryClass(ch.id)}
+                width={106} height={34} scale={s} fontSize={12.5} accent="gold"
+                active={state.characterId === ch.id} disabled={!unlocked} />
+            </UiEntity>
+          })}
         </UiEntity>
 
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
           <Label value={`◆ ${coins}`} color={gold} fontSize={16 * s} textAlign="middle-right" textWrap="nowrap"
-            uiTransform={{ width: 110 * s, height: 38 * s, margin: { right: 12 * s }, pointerFilter: 'none' }} />
-          <Action id="inventory-close" text="×" onClick={closeInventory} width={38} height={38} scale={s} fontSize={24} accent="gold" />
+            uiTransform={{ width: 100 * s, height: 36 * s, margin: { right: 10 * s }, pointerFilter: 'none' }} />
+          <Action id="inventory-close" text="×" onClick={closeInventory} width={36} height={36} scale={s} fontSize={22} accent="gold" />
         </UiEntity>
+      </UiEntity>
+
+      {/* Second Row: Weapons / Armor tabs + Auto Equip */}
+      <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 14 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+          <UiEntity uiTransform={{ margin: { right: 10 * s }, pointerFilter: 'none' }}>
+            <Action id="tab-weapons" text={t('Weapons')} onClick={() => setInventoryFilter('weapon')}
+              width={126} height={38} scale={s} fontSize={14} accent="gold" active={onWeaponTab} />
+            {freshWeapons && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6 * s, top: 6 * s }, width: 8 * s, height: 8 * s, borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />}
+          </UiEntity>
+          <UiEntity uiTransform={{ pointerFilter: 'none' }}>
+            <Action id="tab-armor" text={t('Armor')} onClick={() => setInventoryFilter('other')}
+              width={126} height={38} scale={s} fontSize={14} accent="gold" active={!onWeaponTab} />
+            {freshArmor && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6 * s, top: 6 * s }, width: 8 * s, height: 8 * s, borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />}
+          </UiEntity>
+        </UiEntity>
+
+        <Action id="inventory-auto-equip" text={t('Auto Equip')} onClick={autoEquipBest}
+          width={148} height={38} scale={s} fontSize={13.5} accent="green" primary />
       </UiEntity>
 
       {/* Main Content: Left Selected Item Card + Right 5x3 Icon Grid */}
