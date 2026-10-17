@@ -1,14 +1,4 @@
-import {
-  engine,
-  Entity,
-  Transform
-} from '@dcl/sdk/ecs'
-import { Quaternion } from '@dcl/sdk/math'
-import { openSceneCamera, closeSceneCamera, SceneCameraSession } from './sceneCamera'
-import {
-  createMenuPreviewStage, destroyMenuPreviewStage, MENU_CAMERA_POSITION, MENU_CAMERA_TARGET,
-  MENU_PREVIEW_FACING, MenuPreviewStage, updateMenuPreviewStage
-} from './menuPreviewStage'
+import { engine, InputModifier, PointerLock } from '@dcl/sdk/ecs'
 import {
   CHARACTERS,
   CharacterDefinition,
@@ -17,6 +7,7 @@ import {
   openPicker,
   getEquippedCharacter
 } from './characterPicker'
+import { onDungeonLoaded } from './dungeon'
 import {
   DEFAULT_LOADOUTS,
   EQUIPMENT_ITEMS,
@@ -28,14 +19,6 @@ import {
   getUnequippedItem
 } from './equipmentCatalog'
 import {
-  destroyEquipmentAvatar,
-  getEquipmentLoading,
-  setEquipmentAvatar,
-  setEquipmentMotion,
-  setEquipmentPreviewWeapon,
-  setEquipmentVisible
-} from './equipmentAvatar'
-import {
   getCommittedCopy,
   getCommittedLoadout as readCommittedLoadout,
   isCopyCommitted,
@@ -44,8 +27,7 @@ import {
 } from './equipmentState'
 import { classAllowsArmor, classAllowsWeapon, HERO_CLASSES } from './heroClasses'
 import { isGearNew, markGearSeen } from './newGear'
-import { setLegendaryAura } from './legendaryAura'
-import { legendaryPieces, rarityOf, Rarity } from './weapons'
+import { rarityOf, Rarity } from './weapons'
 import { addGear, bagRow, bagRowsOf, clearBag, ownsGear, setGearProbes } from './shared/gearBag'
 
 export type InventoryFilter = 'all' | 'other' | EquipmentSlot
@@ -67,35 +49,23 @@ export interface InventoryState {
   filter: InventoryFilter
   rarity: InventoryRarityFilter
   page: number
-  loading: 'loading' | 'ready' | 'error'
 }
 
 const state: InventoryState = {
   open: false,
   characterId: 'vanguard',
-  selectedSlot: 'chest',
+  selectedSlot: 'weapon',
   selectedItemId: '',
   selectedUid: '',
   filter: 'all',
   rarity: 'all',
-  page: 0,
-  loading: 'loading'
+  page: 0
 }
 
-const PAGE_SIZE = 12
+export const INVENTORY_PAGE_SIZE = 12
 
 let initialized = false
 let onApply: (character: CharacterDefinition) => void = () => {}
-let committedPreview: Entity | undefined
-let candidatePreview: Entity | undefined
-let previewLoadout: EquipmentLoadout | undefined
-let facing = MENU_PREVIEW_FACING
-let generation = 0
-let pendingUnequip: { generation: number; slot: EquipmentSlot; itemId: string } | undefined
-let equipmentWasApplied = false
-let cameraSession: SceneCameraSession | undefined
-let stage: MenuPreviewStage | undefined
-const previewVisibility = new Map<Entity, boolean>()
 
 export function initializeInventory(
   applyEquipment: (character: CharacterDefinition) => void
@@ -104,7 +74,7 @@ export function initializeInventory(
   if (initialized) return
   initialized = true
   setGearProbes((id) => (getEquipmentItemOrNull(id)?.slot === 'weapon' ? 'weapon' : 'armor'), isCopyCommitted)
-  engine.addSystem(inventorySystem)
+  onDungeonLoaded(closeInventory)
 }
 
 export function getInventoryState(): Readonly<InventoryState> {
@@ -117,16 +87,6 @@ export function getInventoryCharacter(): CharacterDefinition {
 
 export function getCommittedLoadout(characterId = state.characterId): EquipmentLoadout {
   return readCommittedLoadout(characterId)
-}
-
-export function getPreviewLoadout(): EquipmentLoadout {
-  return { ...(previewLoadout ?? getCommittedLoadout()) }
-}
-
-export function getInventoryIsDirty(): boolean {
-  if (!state.open || !previewLoadout) return false
-  const committed = getCommittedLoadout()
-  return EQUIPMENT_SLOTS.some((slot) => previewLoadout![slot.id] !== committed[slot.id])
 }
 
 // Loot-gated gear: locked until the dungeon hands it over. Every loot weapon
@@ -273,31 +233,23 @@ export function openInventory(options: { onClose?: () => void } = {}): boolean {
     return false
   }
   closePicker()
-  const session = openSceneCamera('inventory', MENU_CAMERA_POSITION, MENU_CAMERA_TARGET)
-  if (!session) return false
-  cameraSession = session
   onCloseOnce = options.onClose
   state.open = true
   state.characterId = getEquippedCharacter().id
-  state.selectedSlot = 'chest'
+  state.selectedSlot = 'weapon'
   state.filter = 'all'
   state.rarity = 'all'
   state.page = 0
-  state.loading = 'loading'
-  previewLoadout = getCommittedLoadout()
-  state.selectedItemId = previewLoadout[state.selectedSlot]
+  const committed = getCommittedLoadout()
+  state.selectedItemId = committed[state.selectedSlot]
   state.selectedUid = activeUidOf(state.selectedItemId)
-  equipmentWasApplied = false
-  pendingUnequip = undefined
-  facing = MENU_PREVIEW_FACING
-  generation++
 
   // Something new in the bag: open on its page so it is not missed.
   const firstNew = getInventoryItems().findIndex((entry) => isGearNew(entry.uid))
-  if (firstNew >= 0) state.page = Math.floor(firstNew / PAGE_SIZE)
+  if (firstNew >= 0) state.page = Math.floor(firstNew / INVENTORY_PAGE_SIZE)
 
-  stage = createMenuPreviewStage('inventory')
-  committedPreview = createPreview(getCommittedLoadout())
+  InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
+  PointerLock.createOrReplace(engine.CameraEntity, { isPointerLocked: false })
   return true
 }
 
@@ -306,23 +258,8 @@ export function closeInventory() {
   state.open = false
   const after = onCloseOnce
   onCloseOnce = undefined
-  pendingUnequip = undefined
-  generation++
-
-  closeSceneCamera(cameraSession)
-  cameraSession = undefined
-
-  // Apply the final committed outfit once when returning to the playable character.
-  if (equipmentWasApplied) onApply(getInventoryCharacter())
-
-  removePreview(candidatePreview)
-  removePreview(committedPreview)
-  candidatePreview = undefined
-  committedPreview = undefined
-  if (stage) destroyMenuPreviewStage(stage)
-  stage = undefined
-  previewVisibility.clear()
-  previewLoadout = undefined
+  const current = InputModifier.getOrNull(engine.PlayerEntity)
+  if (current?.mode?.$case === 'standard' && current.mode.standard.disableAll) InputModifier.deleteFrom(engine.PlayerEntity)
   after?.()
 }
 
@@ -333,30 +270,16 @@ export function selectInventorySlot(slot: EquipmentSlot) {
   state.selectedUid = activeUidOf(state.selectedItemId)
   state.filter = slot
   state.page = 0
-  revertInventoryPreview()
 }
 
-/**
- * Pick a card. Another copy of the same item needs no visual rebuild, but still
- * waits for the Equip button so taking it from another champion can be confirmed.
- * Anything with a different look is tried on first.
- */
 export function selectInventoryItem(uid: string) {
   if (!state.open) return
   const entry = inventoryEntry(uid)
   if (!entry) return
   markGearSeen(uid)
-  const item = entry.item
-  state.selectedSlot = item.slot
-  state.selectedItemId = item.id
+  state.selectedSlot = entry.item.slot
+  state.selectedItemId = entry.item.id
   state.selectedUid = uid
-  const committed = getCommittedLoadout()
-  if (committed[item.slot] === item.id && !getInventoryIsDirty()) {
-    return
-  }
-  const next = { ...committed }
-  next[item.slot] = item.id
-  replaceCandidate(next)
 }
 
 export function setInventoryFilter(filter: InventoryFilter) {
@@ -374,180 +297,35 @@ export function setInventoryRarity(filter: InventoryRarityFilter) {
 
 export function setInventoryPage(page: number) {
   if (!state.open || !Number.isFinite(page)) return
-  const lastPage = Math.max(0, Math.ceil(getInventoryItems().length / PAGE_SIZE) - 1)
+  const lastPage = Math.max(0, Math.ceil(getInventoryItems().length / INVENTORY_PAGE_SIZE) - 1)
   state.page = Math.max(0, Math.min(Math.floor(page), lastPage))
 }
 
 export function equipSelectedItem() {
-  if (!state.open || state.loading !== 'ready') return
+  if (!state.open) return
   const item = EQUIPMENT_ITEMS.find((entry) => entry.id === state.selectedItemId && entry.slot === state.selectedSlot)
-  if (!item || previewLoadout?.[item.slot] !== item.id || isInventoryItemLocked(item.id)) return
+  if (!item || isInventoryItemLocked(item.id)) return
   const selectedCopy = state.selectedUid.startsWith(FREE_COPY) || bagRow(state.selectedUid)?.item === item.id ? state.selectedUid : undefined
-  const copyChange = getCommittedLoadout()[item.slot] === item.id && getCommittedCopy(state.characterId, item.slot) !== selectedCopy
-  if (!getInventoryIsDirty() && !copyChange) return
-  const readyPreview = candidatePreview ?? committedPreview
-  if (readyPreview === undefined || getEquipmentLoading(readyPreview) !== 'ready') return
-  if (candidatePreview === undefined && item.slot !== 'weapon' && !copyChange) return
-
   const committed = getCommittedLoadout()
+  const sameItem = committed[item.slot] === item.id
+  const sameCopy = getCommittedCopy(state.characterId, item.slot) === selectedCopy
+  if (sameItem && sameCopy) return
+
   committed[item.slot] = item.id
   setCommittedLoadout(state.characterId, committed)
-  // The card picked is the unique copy that goes on; taking it off another champion happens here.
   setCommittedCopy(state.characterId, item.slot, selectedCopy)
-  previewLoadout = getCommittedLoadout()
-  pendingUnequip = undefined
-  equipmentWasApplied = true
-
-  if (candidatePreview !== undefined) {
-    removePreview(committedPreview)
-    committedPreview = candidatePreview
-    candidatePreview = undefined
-  }
-  showPreview(committedPreview, true)
+  onApply(getInventoryCharacter())
 }
 
 export function unequipSelectedSlot() {
   if (!state.open) return
   const item = getUnequippedItem(state.selectedSlot)
-  const next = getCommittedLoadout()
-  next[state.selectedSlot] = item.id
+  const committed = getCommittedLoadout()
+  if (committed[state.selectedSlot] === item.id) return
+  committed[state.selectedSlot] = item.id
+  setCommittedLoadout(state.characterId, committed)
+  setCommittedCopy(state.characterId, state.selectedSlot, undefined)
   state.selectedItemId = item.id
   state.selectedUid = FREE_COPY + item.id
-  replaceCandidate(next, true)
-}
-
-export function revertInventoryPreview() {
-  if (!state.open) return
-  pendingUnequip = undefined
-  generation++
-  removePreview(candidatePreview)
-  candidatePreview = undefined
-  previewLoadout = getCommittedLoadout()
-  state.selectedItemId = previewLoadout[state.selectedSlot]
-  state.selectedUid = activeUidOf(state.selectedItemId)
-  if (committedPreview === undefined || getEquipmentLoading(committedPreview) === 'error') {
-    removePreview(committedPreview)
-    committedPreview = createPreview(previewLoadout)
-  } else {
-    setEquipmentPreviewWeapon(committedPreview, previewLoadout.weapon)
-    previewAura(committedPreview, previewLoadout)
-  }
-  state.loading = getEquipmentLoading(committedPreview)
-  showPreview(committedPreview, state.loading === 'ready')
-}
-
-export function retryInventoryPreview() {
-  if (!state.open) return
-  if (!getInventoryIsDirty()) {
-    removePreview(committedPreview)
-    committedPreview = createPreview(getCommittedLoadout())
-    state.loading = 'loading'
-    return
-  }
-  const autoCommit = pendingUnequip?.generation === generation
-  replaceCandidate(getPreviewLoadout(), autoCommit)
-}
-
-export function rotateInventoryPreview(delta: number) {
-  if (!state.open || !Number.isFinite(delta)) return
-  facing = (facing + delta + 360) % 360
-  for (const root of [committedPreview, candidatePreview]) {
-    if (root !== undefined) Transform.getMutable(root).rotation = Quaternion.fromEulerDegrees(0, facing, 0)
-  }
-}
-
-function replaceCandidate(loadout: EquipmentLoadout, autoCommit = false) {
-  generation++
-  pendingUnequip = undefined
-  removePreview(candidatePreview)
-  candidatePreview = undefined
-  previewLoadout = { ...loadout }
-  if (!getInventoryIsDirty()) {
-    revertInventoryPreview()
-    return
-  }
-
-  const committed = getCommittedLoadout()
-  const weaponOnly = EQUIPMENT_SLOTS.every((slot) =>
-    slot.id === 'weapon' || previewLoadout![slot.id] === committed[slot.id]
-  )
-  if (weaponOnly) {
-    // Keep the character and its body animation alive while changing only the cached sword.
-    if (
-      committedPreview === undefined ||
-      getEquipmentLoading(committedPreview) === 'error' ||
-      !setEquipmentPreviewWeapon(committedPreview, previewLoadout.weapon)
-    ) {
-      removePreview(committedPreview)
-      committedPreview = createPreview(previewLoadout)
-    } else {
-      previewAura(committedPreview, previewLoadout)
-    }
-    state.loading = getEquipmentLoading(committedPreview)
-    showPreview(committedPreview, state.loading === 'ready')
-  } else {
-    if (committedPreview !== undefined) {
-      setEquipmentPreviewWeapon(committedPreview, committed.weapon)
-      previewAura(committedPreview, committed)
-    }
-    candidatePreview = createPreview(previewLoadout)
-    state.loading = 'loading'
-    showPreview(committedPreview, committedPreview !== undefined && getEquipmentLoading(committedPreview) === 'ready')
-  }
-  if (autoCommit) {
-    pendingUnequip = { generation, slot: state.selectedSlot, itemId: state.selectedItemId }
-  }
-}
-
-function createPreview(loadout: EquipmentLoadout): Entity {
-  const root = engine.addEntity()
-  Transform.create(root, {
-    parent: stage!.anchor,
-    rotation: Quaternion.fromEulerDegrees(0, facing, 0)
-  })
-  setEquipmentAvatar(root, state.characterId, loadout, false, { preloadWeapons: ownedWeaponIds(state.characterId), presentation: 'menu' })
-  previewAura(root, loadout)
-  // Show the outfit in a relaxed standing pose, including the matching sword clip.
-  setEquipmentMotion(root, 'idle')
-  showPreview(root, false)
-  return root
-}
-
-/** The legendary aura on a preview, as this hero's copies of the outfit shown are. */
-function previewAura(root: Entity, loadout: EquipmentLoadout) {
-  const { weapon, pieces } = legendaryPieces(loadout)
-  setLegendaryAura(root, weapon, pieces)
-}
-
-function showPreview(root: Entity | undefined, visible: boolean) {
-  if (root === undefined || previewVisibility.get(root) === visible) return
-  setEquipmentVisible(root, visible)
-  previewVisibility.set(root, visible)
-}
-
-function removePreview(root: Entity | undefined) {
-  if (root === undefined) return
-  destroyEquipmentAvatar(root)
-  engine.removeEntity(root)
-  previewVisibility.delete(root)
-}
-
-function inventorySystem() {
-  if (!state.open || committedPreview === undefined) return
-  if (stage) updateMenuPreviewStage(stage)
-  const committedReady = getEquipmentLoading(committedPreview) === 'ready'
-  if (candidatePreview === undefined) {
-    state.loading = getEquipmentLoading(committedPreview)
-    showPreview(committedPreview, committedReady)
-  } else {
-    state.loading = getEquipmentLoading(candidatePreview)
-    showPreview(candidatePreview, state.loading === 'ready')
-    showPreview(committedPreview, state.loading !== 'ready' && committedReady)
-  }
-  if (
-    state.loading === 'ready' &&
-    pendingUnequip?.generation === generation &&
-    pendingUnequip.slot === state.selectedSlot &&
-    pendingUnequip.itemId === state.selectedItemId
-  ) equipSelectedItem()
+  onApply(getInventoryCharacter())
 }
