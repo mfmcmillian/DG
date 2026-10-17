@@ -114,8 +114,9 @@ export function BagRoom({ kind, coins, scale: s, compact }: { key?: string; kind
   const cost = bagExpandCost(kind)
   const label = kind === 'weapon' ? t('{n}/{cap} weapons', { n: bagCount('weapon'), cap: bagCap('weapon') }) : t('{n}/{cap} armor', { n: bagCount('armor'), cap: bagCap('armor') })
   return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-    <Label value={label} color={muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ width: (compact ? 92 : 120) * s, height: 28 * s, margin: { right: (compact ? 4 : 8) * s }, pointerFilter: 'none' }} />
+    {/* The count only makes sense on the Sell screen, which lists bag copies alone; the inventory grid also shows free starters. */}
+    {!compact && <Label value={label} color={muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: 120 * s, height: 28 * s, margin: { right: 8 * s }, pointerFilter: 'none' }} />}
     <Action id={`bag-expand-${kind}`} text={cost ? t('+{n} slots', { n: BAG_STEP }) : t('Bag is full size')} coins={cost || undefined}
       onClick={() => buyBagRoom(kind)} width={compact ? 100 : 150} height={28} scale={s} fontSize={11} accent="gold" disabled={!cost || coins < cost} />
   </UiEntity>

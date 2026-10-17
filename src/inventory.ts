@@ -189,13 +189,6 @@ export function inventoryEntry(uid: string): InventoryEntry | undefined {
   return row && item ? { uid, item, rank: row.rank, level: row.level, affix: row.affix, virtual: false } : undefined
 }
 
-function isEquippedEntry(entry: InventoryEntry): boolean {
-  const committed = readCommittedLoadout(state.characterId)
-  if (committed[entry.item.slot] !== entry.item.id) return false
-  const activeUid = getCommittedCopy(state.characterId, entry.item.slot) ?? FREE_COPY + entry.item.id
-  return activeUid === entry.uid
-}
-
 /** Numeric power score of a copy for the current hero class (used for sorting & Auto Equip). */
 export function entryPowerScore(entry: InventoryEntry, characterId = state.characterId): number {
   const item = entry.item
@@ -212,19 +205,14 @@ export function entryPowerScore(entry: InventoryEntry, characterId = state.chara
   return s.toughness * 2.5 + s.might * 2.5 + s.health * 1.2 + s.stamina * 1.2 + RARITIES[rarityOf(item.id, entry.rank)].rank * 3 + entry.level
 }
 
-/** The backpack: every copy the hero owns that its class can use, under the current filter, equipped & best gear first. */
+/**
+ * The backpack: every copy the hero owns that its class can use, under the current filter, best gear first.
+ * Power is the only sort key so tiles stay put when the player equips one: only the ✓ moves.
+ */
 export function getInventoryItems(): InventoryEntry[] {
   const entries = filtered(wardrobe()).flatMap(entriesFor)
   const byRarity = state.rarity === 'all' ? entries : entries.filter((entry) => rarityOf(entry.item.id, entry.rank) === state.rarity)
-  return byRarity.sort((a, b) => {
-    const ea = isEquippedEntry(a) ? 1 : 0
-    const eb = isEquippedEntry(b) ? 1 : 0
-    if (eb !== ea) return eb - ea
-    const pa = entryPowerScore(a)
-    const pb = entryPowerScore(b)
-    if (pb !== pa) return pb - pa
-    return 0
-  })
+  return byRarity.sort((a, b) => entryPowerScore(b) - entryPowerScore(a))
 }
 
 /** Owned gear not yet looked at, whatever the filter (the backpack's NEW tags and tab dots). */

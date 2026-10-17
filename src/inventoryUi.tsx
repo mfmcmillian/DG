@@ -160,6 +160,8 @@ function EquippedTile({ slot, size = 66, scale: s }: { key?: string; slot: Equip
       onMouseLeave={() => { if (hovered === id) { hovered = ''; hoveredEntry = undefined } }}
       onMouseDown={() => setInventoryFilter(active ? (slot === 'weapon' ? 'weapon' : 'other') : slot)}>
       <ItemIcon item={item} size={size - 14} scale={s} />
+      {active && rarity && rarity.rank > 0 && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 2 * s, top: 2 * s },
+        width: (size - 2 * 2.5 - 2 * 2) * s, height: (size - 2 * 2.5 - 2 * 2) * s, borderRadius: 6 * s, borderWidth: 1.5 * s, borderColor: rarity.color, pointerFilter: 'none' }} />}
       {!empty && worn.level > 1 && <Label value={`Lv ${worn.level}`} color={rarity?.color ?? white} fontSize={9.5 * s}
         textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { left: 4 * s, bottom: 2 * s }, width: 42 * s, height: 14 * s, pointerFilter: 'none' }} />}
@@ -199,6 +201,10 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
     onMouseLeave={entry ? () => { if (hovered === id) { hovered = ''; hoveredEntry = undefined } } : undefined}
     onMouseDown={onClick}>
     {item && <ItemIcon item={item} size={68} scale={s} />}
+
+    {/* Thin inner rarity ring so the gold ✓ frame does not hide what tier the worn item is */}
+    {equipped && rarity && rarity.rank > 0 && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 2 * s, top: 2 * s },
+      width: (92 - 2 * 2.5 - 2 * 2) * s, height: (92 - 2 * 2.5 - 2 * 2) * s, borderRadius: 6 * s, borderWidth: 1.5 * s, borderColor: rarity.color, pointerFilter: 'none' }} />}
 
     {/* Bottom-left: Lv N */}
     {entry && entry.level > 1 && <Label value={`Lv ${entry.level}`} color={rarity?.color ?? white} fontSize={10 * s}
@@ -385,8 +391,7 @@ export function InventoryUi() {
                 fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
                 uiTransform={{ width: 60 * s, height: 24 * s, pointerFilter: 'none' }} />
             </UiEntity>
-              : <Label value={t('Click any item to equip it')} color={muted} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
-                  uiTransform={{ width: '100%', height: 24 * s, pointerFilter: 'none' }} />}
+              : null}
           </UiEntity>
 
           {/* Footer: Bag room · Sell · Pager */}
