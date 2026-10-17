@@ -3,7 +3,7 @@ import { Color4 } from '@dcl/sdk/math'
 import {
   getInventoryState, getInventoryItems, getInventoryNewItems,
   getCommittedLoadout, inventoryEntry, InventoryEntry, FREE_COPY, INVENTORY_PAGE_SIZE,
-  setInventoryFilter, setInventoryPage,
+  setInventoryFilter, setInventoryPage, entryPowerScore,
   equipInventoryEntry, unequipInventorySlot, switchInventoryClass, autoEquipBest, closeInventory
 } from './inventory'
 import { CHARACTERS, isCharacterUnlocked } from './characterPicker'
@@ -79,31 +79,34 @@ function weaponHits(characterId: string, copy: Copy) {
   }
 }
 
+function compareScore(characterId: string, entry: InventoryEntry, worn: InventoryEntry): number {
+  if (isEmptyItem(worn.item)) return 1
+  return Math.round((entryPowerScore(entry, characterId) - entryPowerScore(worn, characterId)) * 10) / 10
+}
+
 function hoverStatLine(characterId: string, entry: InventoryEntry): { text: string; deltaText: string; better?: boolean } {
   const worn = wornCopy(entry.item.slot)
   const sameWorn = worn.uid === entry.uid && worn.item.id === entry.item.id
+  const diff = sameWorn ? 0 : compareScore(characterId, entry, worn)
   if (entry.item.weapon) {
     const a = weaponHits(characterId, entry)
-    const b = weaponHits(characterId, worn)
-    const dLight = a.light - b.light
     const text = `${t('Light hit')} ${a.light}  ·  ${t('Heavy hit')} ${a.shots > 1 ? `${a.shots}×${a.heavy}` : a.heavy}`
-    if (sameWorn || !dLight) return { text, deltaText: sameWorn ? t('Equipped') : '' }
-    return { text, deltaText: `${signed(dLight)} ${t('Light hit').toLowerCase()}`, better: dLight > 0 }
+    return {
+      text,
+      deltaText: sameWorn ? t('Equipped') : diff > 0 ? '▲ Better' : diff < 0 ? '▼ Worse' : t('Same'),
+      better: diff > 0 ? true : diff < 0 ? false : undefined
+    }
   }
   const a = armorPieceStats(entry.item, () => entry.rank, () => entry.level, () => entry.affix)
-  const b = isEmptyItem(worn.item)
-    ? { toughness: 0, might: 0, health: 0, stamina: 0 }
-    : armorPieceStats(worn.item, () => worn.rank, () => worn.level, () => worn.affix)
   const parts: string[] = []
   if (a.toughness) parts.push(`${signed(-a.toughness, '%')} ${t('Damage taken').toLowerCase()}`)
   if (a.might) parts.push(`${signed(a.might, '%')} ${t('Damage dealt').toLowerCase()}`)
   if (a.health) parts.push(`${signed(a.health)} ${t('Health').toLowerCase()}`)
   if (a.stamina) parts.push(`${signed(a.stamina)} ${t('Stamina').toLowerCase()}`)
-  const dScore = Math.round(((a.toughness - b.toughness) + (a.might - b.might) + (a.health - b.health) + (a.stamina - b.stamina)) * 10) / 10
   return {
     text: parts.join(' · '),
-    deltaText: sameWorn ? t('Equipped') : dScore ? (dScore > 0 ? '▲ Better' : '▼ Worse') : '',
-    better: dScore > 0
+    deltaText: sameWorn ? t('Equipped') : diff > 0 ? '▲ Better' : diff < 0 ? '▼ Worse' : t('Same'),
+    better: diff > 0 ? true : diff < 0 ? false : undefined
   }
 }
 
@@ -178,6 +181,15 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
     {entry && entry.level > 1 && <Label value={`Lv ${entry.level}`} color={rarity?.color ?? white} fontSize={10 * s}
       textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ positionType: 'absolute', position: { left: 6 * s, bottom: 3 * s }, width: 48 * s, height: 15 * s, pointerFilter: 'none' }} />}
+
+    {/* Bottom-right: ▲ / ▼ comparison arrow on unequipped items */}
+    {entry && !equipped && (() => {
+      const diff = compareScore(state.characterId, entry, wornCopy(entry.item.slot))
+      if (!diff) return null
+      return <Label value={diff > 0 ? '▲' : '▼'} color={diff > 0 ? green : coral} fontSize={11 * s}
+        textAlign="middle-right" textWrap="nowrap"
+        uiTransform={{ positionType: 'absolute', position: { right: 5 * s, bottom: 3 * s }, width: 20 * s, height: 15 * s, pointerFilter: 'none' }} />
+    })()}
 
     {/* Top-right: ✓ badge when equipped */}
     {equipped && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 4 * s, top: 4 * s },
