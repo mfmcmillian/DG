@@ -1,5 +1,6 @@
 import weaponCatalog from './weaponCatalog.json'
 import retiredWeapons from './retiredWeapons.json'
+import retiredArmor from './retiredArmor.json'
 import outfitCatalog from './outfitCatalog.json'
 import { classAllowsArmor, classAllowsWeapon } from './heroClasses'
 import { armorDropLevels, RealmId, REALMS } from './shared/levels'
@@ -530,12 +531,15 @@ export const EQUIPMENT_ITEMS: EquipmentItem[] = [
 /**
  * Ids that no longer exist, and what they became: the single "extra" pieces
  * were folded into the full sets they came from when every preset became a set,
- * and the loot weapons cut in 2.9 (src/retiredWeapons.json, written with the
- * cut from scripts/weapons-manifest.json `retired`) each became a kept weapon of
- * the same class, so a saved copy keeps its rarity, level and affix.
+ * and the gear cut in 2.9 for the Worlds size cap: each retired loot weapon
+ * (src/retiredWeapons.json; scripts/weapons-manifest.json `retired`) became a
+ * kept weapon of the same class, each retired armor piece (src/retiredArmor.json;
+ * scripts/outfits/outfits.json `retired`) the same slot of a kept set of the
+ * same realm and lean, so a saved copy keeps its rarity, level and affix.
  */
 const RENAMED: Record<string, string> = {
   ...(retiredWeapons as Record<string, string>),
+  ...(retiredArmor as Record<string, string>),
   'paladin-head-crown': 'sovereign-head', 'paladin-head-plume': 'chevalier-head', 'paladin-head-hood': 'ironclad-head',
   'viking-head-crested': 'ulfhednar-head', 'elf-head-bramble': 'thorn-head', 'elf-head-stag': 'stag-head',
   'sorc-shoulders-toad': 'witch-shoulders', 'sorc-shoulders-spectral': 'spectral-shoulders', 'sorc-shoulders-familiars': 'sage-shoulders'

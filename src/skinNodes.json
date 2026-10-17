@@ -11,15 +11,6 @@
   "models/roaming/customization/armor/admiral-legs.glb": [
     "SidekickSharedRig/admiral-legs/Skin"
   ],
-  "models/roaming/customization/armor/bonegnaw-boots.glb": [
-    "SidekickSharedRig/bonegnaw-boots/Skin"
-  ],
-  "models/roaming/customization/armor/bonegnaw-chest.glb": [
-    "SidekickSharedRig/bonegnaw-chest/Skin"
-  ],
-  "models/roaming/customization/armor/bonegnaw-hands.glb": [
-    "SidekickSharedRig/bonegnaw-hands/Skin"
-  ],
   "models/roaming/customization/armor/buccaneer-chest.glb": [
     "SidekickSharedRig/buccaneer-chest/Skin"
   ],
@@ -29,38 +20,11 @@
   "models/roaming/customization/armor/corsair-chest.glb": [
     "SidekickSharedRig/corsair-chest/Skin"
   ],
-  "models/roaming/customization/armor/druid-chest.glb": [
-    "SidekickSharedRig/druid-chest/Skin"
-  ],
-  "models/roaming/customization/armor/druid-hands.glb": [
-    "SidekickSharedRig/druid-hands/Skin"
-  ],
-  "models/roaming/customization/armor/dusk-chest.glb": [
-    "SidekickSharedRig/dusk-chest/Skin"
-  ],
-  "models/roaming/customization/armor/dusk-hands.glb": [
-    "SidekickSharedRig/dusk-hands/Skin"
-  ],
-  "models/roaming/customization/armor/elf-chest.glb": [
-    "SidekickSharedRig/elf-chest/Skin"
-  ],
-  "models/roaming/customization/armor/elf-hands.glb": [
-    "SidekickSharedRig/elf-hands/Skin"
-  ],
   "models/roaming/customization/armor/freebooter-chest.glb": [
     "SidekickSharedRig/freebooter-chest/Skin"
   ],
   "models/roaming/customization/armor/freebooter-hands.glb": [
     "SidekickSharedRig/freebooter-hands/Skin"
-  ],
-  "models/roaming/customization/armor/hearth-chest.glb": [
-    "SidekickSharedRig/hearth-chest/Skin"
-  ],
-  "models/roaming/customization/armor/hearth-hands.glb": [
-    "SidekickSharedRig/hearth-hands/Skin"
-  ],
-  "models/roaming/customization/armor/hearth-legs.glb": [
-    "SidekickSharedRig/hearth-legs/Skin"
   ],
   "models/roaming/customization/armor/herbalist-chest.glb": [
     "SidekickSharedRig/herbalist-chest/Skin"
@@ -76,12 +40,6 @@
   ],
   "models/roaming/customization/armor/herder-hands.glb": [
     "SidekickSharedRig/herder-hands/Skin"
-  ],
-  "models/roaming/customization/armor/hexer-chest.glb": [
-    "SidekickSharedRig/hexer-chest/Skin"
-  ],
-  "models/roaming/customization/armor/hexer-hands.glb": [
-    "SidekickSharedRig/hexer-hands/Skin"
   ],
   "models/roaming/customization/armor/hexroot-boots.glb": [
     "SidekickSharedRig/hexroot-boots/Skin"
@@ -137,23 +95,11 @@
   "models/roaming/customization/armor/ronin-hands.glb": [
     "SidekickSharedRig/ronin-hands/Skin"
   ],
-  "models/roaming/customization/armor/sage-chest.glb": [
-    "SidekickSharedRig/sage-chest/Skin"
-  ],
-  "models/roaming/customization/armor/sage-hands.glb": [
-    "SidekickSharedRig/sage-hands/Skin"
-  ],
   "models/roaming/customization/armor/scout-chest.glb": [
     "SidekickSharedRig/scout-chest/Skin"
   ],
   "models/roaming/customization/armor/scout-hands.glb": [
     "SidekickSharedRig/scout-hands/Skin"
-  ],
-  "models/roaming/customization/armor/seadog-chest.glb": [
-    "SidekickSharedRig/seadog-chest/Skin"
-  ],
-  "models/roaming/customization/armor/seadog-hands.glb": [
-    "SidekickSharedRig/seadog-hands/Skin"
   ],
   "models/roaming/customization/armor/sentinel-chest.glb": [
     "SidekickSharedRig/sentinel-chest/Skin"
@@ -169,12 +115,6 @@
   ],
   "models/roaming/customization/armor/smith-hands.glb": [
     "SidekickSharedRig/smith-hands/Skin"
-  ],
-  "models/roaming/customization/armor/sorc-chest.glb": [
-    "SidekickSharedRig/sorc-chest/Skin"
-  ],
-  "models/roaming/customization/armor/sorc-hands.glb": [
-    "SidekickSharedRig/sorc-hands/Skin"
   ],
   "models/roaming/customization/armor/spectral-hands.glb": [
     "SidekickSharedRig/spectral-hands/Skin"
@@ -221,9 +161,6 @@
   "models/roaming/customization/armor/ulfhednar-hands.glb": [
     "SidekickSharedRig/ulfhednar-hands/Skin"
   ],
-  "models/roaming/customization/armor/viking-hands.glb": [
-    "SidekickSharedRig/viking-hands/Skin"
-  ],
   "models/roaming/customization/armor/warboss-chest.glb": [
     "SidekickSharedRig/warboss-chest/Skin"
   ],
@@ -232,12 +169,6 @@
   ],
   "models/roaming/customization/armor/warboss-legs.glb": [
     "SidekickSharedRig/warboss-legs/Skin"
-  ],
-  "models/roaming/customization/armor/witch-chest.glb": [
-    "SidekickSharedRig/witch-chest/Skin"
-  ],
-  "models/roaming/customization/armor/witch-hands.glb": [
-    "SidekickSharedRig/witch-hands/Skin"
   ],
   "models/roaming/customization/male/boots.glb": [
     "SidekickCustomizationSharedRig/male-boots"

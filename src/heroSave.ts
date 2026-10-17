@@ -105,7 +105,7 @@ export function initializeHeroSave() {
       const legacy = LEGACY_STARTERS[msg.cid] ?? ''
       if (legacy && loadout && EQUIPMENT_SLOTS.some((slot) => loadout[slot.id]?.startsWith(`${legacy}-`))) {
         for (const slot of EQUIPMENT_SLOTS) {
-          const id = `${legacy}-${slot.id}`
+          const id = currentItemId(`${legacy}-${slot.id}`)
           if (slot.id !== 'weapon' && getEquipmentItemOrNull(id)) addGear(id, 0, 1, `m-${id}`, true)
         }
       }

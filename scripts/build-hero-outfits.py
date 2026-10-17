@@ -552,6 +552,11 @@ def main():
         only = set(argv[argv.index('--only') + 1].split(','))
     sets = set(argv[argv.index('--sets') + 1].split(',')) if '--sets' in argv else None
     config = json.loads(CONFIG.read_text(encoding='utf-8'))
+    # Sets retired from the shipped catalog (the Worlds size cap) are neither built nor written unless named with --sets.
+    retired = set(config.get('retired', []))
+    if retired and sets is None:
+        sets = {h['set'] for h in config['heroes'].values()} | {c['set'] for h in config['heroes'].values() for c in h.get('collectibles', [])}
+        sets -= retired
     if '--previews' in argv:
         packs = argv[argv.index('--packs') + 1].split(',') if '--packs' in argv else []
         render_previews(config, only, packs)

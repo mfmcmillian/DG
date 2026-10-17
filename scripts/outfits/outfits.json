@@ -1,5 +1,5 @@
 {
-  "note": "Input for scripts/build-hero-outfits.py. One Sidekick preset per hero becomes a six-slot armor set; `set` prefixes the item ids and file names. Change `preset` to any of the pack's six (see .tmp-outfits/previews after --previews) and rebuild. `extras` add more items from the same pack (explicit part names, usually from other presets, rendered with that preset's palette); an extra whose id is `<set>-<slot>` fills an empty slot and becomes the default. Each collectible names the `realm` whose dungeons drop its pieces (any RealmId, e.g. 'fortress', 'pass', 'bog', 'castle', 'coast'; ARMOR_DROP_REALMS in src/shared/levels.ts says which map drops which). A collectible may name its own `pack`; the hero's own preset is the starter set and is always owned. Items carry `hero`, `set` and `realm` into the catalog. Each pack dresses one realm (`realm` on the hero and on every collectible); `starter` is the outfit every new hero wears, whatever the class.",
+  "note": "Input for scripts/build-hero-outfits.py. One Sidekick preset per hero becomes a six-slot armor set; `set` prefixes the item ids and file names. Change `preset` to any of the pack's six (see .tmp-outfits/previews after --previews) and rebuild. `extras` add more items from the same pack (explicit part names, usually from other presets, rendered with that preset's palette); an extra whose id is `<set>-<slot>` fills an empty slot and becomes the default. Each collectible names the `realm` whose dungeons drop its pieces (any RealmId, e.g. 'fortress', 'pass', 'bog', 'castle', 'coast'; ARMOR_DROP_REALMS in src/shared/levels.ts says which map drops which). A collectible may name its own `pack`; the hero's own preset is the starter set and is always owned. Items carry `hero`, `set` and `realm` into the catalog. Each pack dresses one realm (`realm` on the hero and on every collectible); `starter` is the outfit every new hero wears, whatever the class. `retired` names sets cut from the shipped catalog in 2.9 (the Worlds 500 MB cap): not built, not shipped; src/retiredArmor.json says what a saved piece became.",
   "reference": "scripts/clips/hero-clips.glb",
   "clips": [
     "A_MOD_BL_Idle_Standing_Masc",
@@ -1208,5 +1208,22 @@
     "hands": "herder-hands",
     "legs": "herder-legs",
     "boots": "herder-boots"
-  }
+  },
+  "retired": [
+    "bonegnaw",
+    "crusader",
+    "druid",
+    "dusk",
+    "elf",
+    "gravebound",
+    "hearth",
+    "hexer",
+    "ironclad",
+    "sage",
+    "seadog",
+    "shogun",
+    "sorc",
+    "viking",
+    "witch"
+  ]
 }
