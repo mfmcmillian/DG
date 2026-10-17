@@ -738,10 +738,10 @@ const RULES: Record<GwTab, { title: string; lines: () => string[] }> = {
     t('Two dice costs {n} embers and moves you further.', { n: GW_BOARD_DOUBLE_COST })
   ] },
   rising: { title: 'How the Rising works', lines: () => [
-    t('Saturdays at 9:15 PM ET the Demon climbs out of the barrow.'),
-    t('Be in the hall and press Join. Everyone fights him together in one yard.'),
+    t('Saturdays at 9:15 PM ET the barrow’s master climbs out. A new one each week.'),
+    t('Be in the hall and press Join. Everyone fights it together in one yard.'),
     t('If you fall, an ally standing over you raises you. If everyone falls, you all walk back to the hall and can try again until 10 PM.'),
-    t('Everyone who fights gets {a} embers. If the Demon dies: {b} more, raid loot, and the week\'s wearable unlocks for everyone.', { a: GW_RISING_FIGHT_EMBERS, b: GW_RISING_WIN_EMBERS })
+    t('Everyone who fights gets {a} embers. If the master dies: {b} more, raid loot, and the week\'s wearable unlocks for everyone.', { a: GW_RISING_FIGHT_EMBERS, b: GW_RISING_WIN_EMBERS })
   ] },
   reliquary: { title: 'How the Reliquary works', lines: () => [
     t('Embers buy the three Gravewatch wearables, minted straight to your wallet.'),
@@ -850,7 +850,7 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
   let sub = ''
   if (clock.phase === 'closed') {
     headline = t('The Risings are done.')
-    sub = t('The Demon will not climb again this season.')
+    sub = t('Nothing will climb from the barrow again this season.')
   } else if (awaitingHost) {
     headline = t('THE RISING IS NEAR')
     sub = t('Stay in the hall. The host opens the Lychgate for everyone at once.')
@@ -897,12 +897,12 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
     {/* What it pays: the two ember purses and the week's wearable. */}
     <UiEntity uiTransform={{ width: '100%', height: 54 * s, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       <RisingChip icon={ICON.ember} big={`+${GW_RISING_FIGHT_EMBERS}`} small={t('embers for fighting')} width={chipW} color={ember} scale={s} />
-      <RisingChip icon={ICON.demon} big={`+${GW_RISING_WIN_EMBERS}`} small={t('more if the Demon dies')} width={chipW} color={ember} scale={s} />
+      <RisingChip icon={ICON.demon} big={`+${GW_RISING_WIN_EMBERS}`} small={t('more if the master dies')} width={chipW} color={ember} scale={s} />
       <RisingChip picture={unlock ? GW_ITEM_INFO[unlock].picture : undefined} icon={ICON.gear} big={unlock ? GW_ITEM_INFO[unlock].name : t('Raid loot')} small={unlock ? t('unlocks for everyone on a win') : t('for everyone on a win')}
         width={chipW} color={unlock ? RARITY_COLORS[unlock] : gold} scale={s} />
     </UiEntity>
     <Gap h={8} scale={s} />
-    <Line text={t('Everyone fights the Demon in one yard. If you fall, an ally standing over you raises you.')} scale={s} size={13} height={22} />
+    <Line text={t('Everyone fights the barrow’s master in one yard. If you fall, an ally standing over you raises you.')} scale={s} size={13} height={22} />
     <Gap h={8} scale={s} />
     <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       {inside && <Action id="gw-rising-leave" text={t('Leave the yard')} onClick={() => gravewatchRising('leave')} width={220} height={46} scale={s} fontSize={15} accent="gold" />}

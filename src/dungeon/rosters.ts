@@ -284,7 +284,18 @@ export const RISING_DEMON: Archetype = {
   profile: { blockChance: 0.05, pace: 0.75, pattern: ['slam', 'attack_heavy', 'slam', 'attack_light', 'slam'], slamRange: 6 },
   role: 'boss', raidBoss: true
 }
-const RISING: Roster = { ...CRYPT, boss: RISING_DEMON }
+/**
+ * Chapter II (Oct 17): the Chapel's Gargoyle, the stone warden of the sealed
+ * throne, grown to the Demon's scale on the same brain and hellfire. A shade
+ * harder to put down and a little heavier-handed than the Demon was.
+ */
+export const RISING_GARGOYLE: Archetype = {
+  name: 'The Gargoyle', characterId: 'dk-gargoyle', weapon: 'dk-hammer-01', health: 4600, scale: 2.8, damageScale: 2.6,
+  aggro: 20, leash: 45, speed: 0.88,
+  profile: { blockChance: 0.12, pace: 0.75, pattern: ['slam', 'attack_heavy', 'attack_light', 'slam', 'attack_heavy', 'slam'], slamRange: 6 },
+  role: 'boss', raidBoss: true
+}
+const RISING: Roster = { ...CRYPT, boss: RISING_GARGOYLE }
 
 const BY_STYLE: Partial<Record<StyleId, Roster>> = {
   castle: CASTLE,
@@ -299,7 +310,7 @@ export function rosterFor(style: StyleId): Roster {
   return BY_STYLE[style] ?? FORTRESS
 }
 
-/** The Rising's cast: the yard's dead under the Demon. */
+/** The Rising's cast: the yard's dead under this chapter's master (RISING_GARGOYLE). */
 export function risingRoster(): Roster {
   return RISING
 }

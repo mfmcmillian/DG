@@ -573,9 +573,9 @@ function enterRun(party: PartyInfo) {
       // Stop on the edit's final black frame, just before the native player reaches its endpoint.
       videoSeconds: 31.8,
       chapter: {
-        eyebrow: 'CHAPTER I',
-        title: 'KNOCK, KNOCK',
-        lines: ['“Who’s there?”', '“The dead.”', '“The dead who?”', '“The dead don’t wait for an invitation.”'],
+        eyebrow: 'CHAPTER II',
+        title: 'WHO’S THERE',
+        lines: ['“Who’s there?”', '“Stone.”', '“Stone who?”', '“Stone that has watched this door for a thousand years. Come in.”'],
         seconds: 5
       }
     }

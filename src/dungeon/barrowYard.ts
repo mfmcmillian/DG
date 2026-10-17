@@ -73,16 +73,19 @@ export const YARD_STAGES: Stage[] = [
 ]
 
 /**
- * The Rising: the crowd is sealed inside the Lychgate for two opening waves.
- * Clearing it drops both wards and opens the stair to the Demon, who raises
- * three more waves as he is worn down. Every wave is sized to the crowd.
+ * The Rising: the crowd is sealed inside the Lychgate for three opening waves,
+ * each half again the size of the master's raises. Clearing it drops both wards
+ * and opens the stair to the master, who raises three more waves as he is worn
+ * down. Every wave is sized to the crowd.
  */
 export function risingStages(addsPerRaise: number): Stage[] {
-  const adds = (specials: WaveUnit[], fill: WaveUnit[]): WaveUnit[] => {
-    const out = specials.slice(0, addsPerRaise)
-    for (let i = 0; out.length < addsPerRaise; i++) out.push(fill[i % fill.length])
+  const sized = (count: number) => (specials: WaveUnit[], fill: WaveUnit[]): WaveUnit[] => {
+    const out = specials.slice(0, count)
+    for (let i = 0; out.length < count; i++) out.push(fill[i % fill.length])
     return out
   }
+  const adds = sized(addsPerRaise)
+  const gateAdds = sized(Math.ceil(addsPerRaise * 1.5))
   return [
     {
       room: 2, rect: L, kind: 'combat', name: 'The Lychgate', entry: 'e',
@@ -91,8 +94,9 @@ export function risingStages(addsPerRaise: number): Stage[] {
         [[8, 12], [8, 11]]
       ],
       waves: [
-        adds(['guard'], ['striker', 'scout', 'archer']),
-        adds(['shaman', 'archer'], ['striker', 'scout', 'archer'])
+        gateAdds(['guard'], ['striker', 'scout', 'archer']),
+        gateAdds(['shaman', 'archer', 'guard'], ['striker', 'scout', 'archer']),
+        gateAdds(['guard', 'shaman', 'archer'], ['striker', 'scout', 'archer'])
       ]
     },
     {
