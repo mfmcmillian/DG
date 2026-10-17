@@ -27,7 +27,6 @@ import { initializeBackdrop } from './backdrop'
 import { initializePitCinematic } from './pitCinematic'
 import { initializeCinematics } from './cinematics'
 import { initializeUpgradePicker } from './upgradeUi'
-import { initializeSellSheet } from './sellUi'
 import { initializeHints } from './hints'
 import { initializeColossusClient } from './raid/colossusClient'
 import { initializeGravewatch } from './gravewatch'
@@ -120,7 +119,6 @@ function initClient() {
   initializePitCinematic()
   initializeCinematics()
   initializeUpgradePicker()
-  initializeSellSheet()
   initializeHints()
   initializeColossusClient()
   initializeGravewatch()

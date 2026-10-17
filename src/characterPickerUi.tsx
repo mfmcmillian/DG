@@ -19,7 +19,6 @@ import { GravewatchUi } from './gravewatchUi'
 import { isBarrowRunOpen } from './barrowRun'
 import { BarrowRunUi } from './barrowRunUi'
 import { isUpgradePickerOpen, UpgradeUi } from './upgradeUi'
-import { isSellOpen, SellUi } from './sellUi'
 import {
   isPickerFromSave, isSavedHeroReady, isTitleLooking, isTitleOpen, isTitleReady, isTitleResuming,
   pickerBackToTitle, titleBegin, titleContinue, titleResumeSaved
@@ -567,7 +566,7 @@ function Picker() {
 export function setupCharacterPickerUi() {
   const root = () => sceneTransitionActive() ? <SceneTransitionUi /> : tutorialActive() ? <TutorialOverlay /> : getCombatState().open ? <CombatUi /> : getInventoryState().open ? <InventoryUi />
     : isTitleOpen() ? <TitleScreen /> : getPickerState().open ? <Picker />
-      : isSettingsOpen() ? <SettingsUi /> : isBarrowRunOpen() ? <BarrowRunUi /> : isGravewatchOpen() ? <GravewatchUi /> : getLobbyState().open ? <LobbyUi /> : isUpgradePickerOpen() ? <UpgradeUi /> : isSellOpen() ? <SellUi /> : <WorldHudUi />
+      : isSettingsOpen() ? <SettingsUi /> : isBarrowRunOpen() ? <BarrowRunUi /> : isGravewatchOpen() ? <GravewatchUi /> : getLobbyState().open ? <LobbyUi /> : isUpgradePickerOpen() ? <UpgradeUi /> : <WorldHudUi />
   // Every layout is drawn in virtual pixels of one screen (uiScale.ts); the SDK
   // scales it to the whole canvas.
   ReactEcsRenderer.setUiRenderer(root, uiRendererOptions())

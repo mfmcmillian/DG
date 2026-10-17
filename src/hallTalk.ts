@@ -11,7 +11,7 @@ import { getPlayerCharacterState } from './playerCharacter'
 import { attendHallFolk, FolkView, hallFolkNear } from './hallFolk'
 import { showGuide } from './hallGuide'
 import { openInventory, setInventoryFilter } from './inventory'
-import { openSell } from './sellUi'
+import { openInventorySelling } from './inventoryUi'
 import { heroClassOf } from './heroClasses'
 import { localXp } from './heroXp'
 import { getLobbyState, myParty, myPhase, openLobby } from './party'
@@ -115,7 +115,7 @@ function actionFor(title: string): TalkAction | undefined {
 function offerFor(title: string): TalkAction | undefined {
   switch (title) {
     case 'Quartermaster':
-      return { label: t('Sell my extras'), run: () => { closeTalk(); openSell() } }
+      return { label: t('Sell my extras'), run: () => { closeTalk(); openInventorySelling() } }
     default:
       return undefined
   }

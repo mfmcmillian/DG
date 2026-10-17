@@ -2,8 +2,8 @@
 // that is not on a hero can go (src/shared/gearBag.ts), whatever class it was
 // cut for. A copy is worth its rarity's salvage price (what a duplicate used
 // to fetch on the floor) plus a share of the coin the pit's fire was fed, so
-// a forged piece is never sold for scrap. The sheet (src/sellUi.tsx) lists
-// the bag by rarity and lets a whole tier go at once.
+// a forged piece is never sold for scrap. The Inventory's Sell mode
+// (src/inventoryUi.tsx) asks the price of a copy and sells it on a click.
 
 import { EquipmentItem, getEquipmentItemOrNull } from './equipmentCatalog'
 import { getEquippedCharacter } from './characterPicker'

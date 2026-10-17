@@ -367,7 +367,7 @@ function LootToasts({ right, bottom, scale: s }: { right: number; bottom: number
       const rarityColor = rarity.color
       const subtitle = toast.salvaged > 0
         ? `${toast.wrongClass ? t('Cut for another class') : t('Already carried')}  ·  ${t('salvaged for {n} coins', { n: toast.salvaged })}`
-        : toast.full ? `${t(rarity.label)}  ·  ${t('Bag full · the Quartermaster buys extras')}`
+        : toast.full ? `${t(rarity.label)}  ·  ${t('Bag full · sell extras in your Inventory')}`
         : toast.item.weapon ? `${t(rarity.label)}  ·  ${t(WEAPON_CLASSES[toast.item.weapon.class].label)}  ·  ${t('now in your inventory')}`
         : `${t(rarity.label)}  ·  ${t('{set} set', { set: toast.item.setLabel ?? '' })}  ·  ${armorStatLine(toast.item, RARITIES[toast.rarity].rank, 1, toast.affix ?? 0) || t('now in your wardrobe')}`
       return <UiEntity key={`${toast.item.id}-${i}`} uiTransform={{ width: cardWidth, height: cardHeight, margin: { top: 6 * s },

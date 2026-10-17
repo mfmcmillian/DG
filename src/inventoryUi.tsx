@@ -4,7 +4,7 @@ import {
   getInventoryState, getInventoryItems, getInventoryNewItems,
   getCommittedLoadout, inventoryEntry, InventoryEntry, FREE_COPY, INVENTORY_PAGE_SIZE,
   setInventoryFilter, setInventoryPage, entryPowerScore,
-  equipInventoryEntry, unequipInventorySlot, switchInventoryClass, autoEquipBest, closeInventory
+  equipInventoryEntry, unequipInventorySlot, switchInventoryClass, autoEquipBest, closeInventory, openInventory
 } from './inventory'
 import { CHARACTERS, CharacterId, isCharacterUnlocked } from './characterPicker'
 import { EquipmentItem, EquipmentSlot, EQUIPMENT_SLOTS, getEquipmentItem, getUnequippedItem } from './equipmentCatalog'
@@ -17,8 +17,9 @@ import { upgradeAffixOf, upgradeLevelOf, upgradeRankOf } from './shared/upgradeR
 import { t } from './i18n'
 import { isGearNew } from './newGear'
 import { copyCommittedBy, getCommittedCopy } from './equipmentState'
-import { getLootState } from './loot'
-import { BagRoom, openSell } from './sellUi'
+import { getLootState, spendCoins } from './loot'
+import { sellGear, sellPrice } from './sell'
+import { BAG_STEP, bagExpandCost, BagKind, expandBag } from './shared/gearBag'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 
 const { white, muted, gold, green, line, panel, card, selectedGold, goldLine, coral } = menuColors
@@ -29,6 +30,44 @@ const FRAME = { width: 820, height: 612 }
 
 let hovered = ''
 let hoveredEntry: InventoryEntry | undefined
+/** Sell mode: the footer's Sell button is lit and a click on a loose copy asks its price instead of equipping it. */
+let selling = false
+/** The copy whose sale is being confirmed. */
+let confirmSale: InventoryEntry | undefined
+
+/** A copy the hero can part with: one in the bag that no champion has on. Starters and worn gear are not for sale. */
+function sellable(entry: InventoryEntry): boolean {
+  return !entry.virtual && !copyCommittedBy(entry.uid)
+}
+
+/** Open the Inventory with sell mode already on (the Quartermaster's offer). */
+export function openInventorySelling() {
+  if (!openInventory()) return
+  selling = true
+  confirmSale = undefined
+}
+
+function confirmSell() {
+  if (!confirmSale) return
+  const uid = confirmSale.uid
+  confirmSale = undefined
+  if (hoveredEntry?.uid === uid) { hovered = ''; hoveredEntry = undefined }
+  sellGear(uid)
+}
+
+/** Pay to sew BAG_STEP more slots of `kind` onto the bag. */
+function buyBagRoom(kind: BagKind) {
+  const cost = bagExpandCost(kind)
+  if (!cost || !spendCoins(cost)) return
+  expandBag(kind)
+}
+
+/** The button that buys more room of `kind` in the bag, for the footer. */
+function BagRoom({ kind, coins, scale: s }: { kind: BagKind; coins: number; scale: number }) {
+  const cost = bagExpandCost(kind)
+  return <Action id={`bag-expand-${kind}`} text={cost ? t('+{n} slots', { n: BAG_STEP }) : t('Bag is full size')} coins={cost || undefined}
+    onClick={() => buyBagRoom(kind)} width={100} height={28} scale={s} fontSize={11} accent="gold" disabled={!cost || coins < cost} />
+}
 
 function layout() {
   const { width: screenWidth, reserved, mobile } = uiViewport()
@@ -182,9 +221,14 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
   const fresh = !!entry && isGearNew(entry.uid)
   const rarity = entry && !isEmptyItem(item) ? RARITIES[rarityOf(entry.item.id, entry.rank)] : undefined
   const diff = entry && !equipped ? compareScore(state.characterId, entry, wornCopy(entry.item.slot)) : 0
+  // In sell mode only loose copies answer a click; the rest dim so the eye goes to what can go.
+  const forSale = selling && !!entry && sellable(entry)
+  const clickable = !!entry && (!selling || forSale)
 
   const onClick = entry ? () => {
-    if (equipped && entry.item.slot !== 'weapon') {
+    if (selling) {
+      if (forSale) confirmSale = entry
+    } else if (equipped && entry.item.slot !== 'weapon') {
       unequipInventorySlot(entry.item.slot)
     } else {
       equipInventoryEntry(entry.uid)
@@ -194,8 +238,8 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
   return <UiEntity uiTransform={{ width: 92 * s, height: 92 * s, margin: { right: index % 5 === 4 ? 0 : 10 * s, bottom: 10 * s },
     borderRadius: 8 * s, borderWidth: (equipped || hover ? 2.5 : 1) * s,
     borderColor: equipped ? gold : hover ? white : rarity && rarity.rank > 0 ? rarity.color : line,
-    alignItems: 'center', justifyContent: 'center', opacity: entry ? 1 : 0.22, flexShrink: 0,
-    pointerFilter: entry ? 'block' : 'none' }}
+    alignItems: 'center', justifyContent: 'center', opacity: !entry ? 0.22 : selling && !forSale ? 0.35 : 1, flexShrink: 0,
+    pointerFilter: clickable ? 'block' : 'none' }}
     uiBackground={{ color: equipped ? selectedGold : hover ? card : panel }}
     onMouseEnter={entry ? () => { hovered = id; hoveredEntry = entry } : undefined}
     onMouseLeave={entry ? () => { if (hovered === id) { hovered = ''; hoveredEntry = undefined } } : undefined}
@@ -211,8 +255,11 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
       textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ positionType: 'absolute', position: { left: 6 * s, bottom: 3 * s }, width: 48 * s, height: 15 * s, pointerFilter: 'none' }} />}
 
-    {/* Bottom-right: ▲ / ▼ comparison arrow on unequipped items */}
-    {diff !== 0 && <Label value={diff > 0 ? '▲' : '▼'} color={diff > 0 ? green : coral} fontSize={11 * s}
+    {/* Bottom-right: the price in sell mode, else the ▲ / ▼ comparison arrow on unequipped items */}
+    {forSale && entry && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 4 * s, bottom: 3 * s }, pointerFilter: 'none' }}>
+      <CoinAmount value={sellPrice(entry.item.id, entry.rank, entry.level)} scale={s} fontSize={10.5} height={15} />
+    </UiEntity>}
+    {!selling && diff !== 0 && <Label value={diff > 0 ? '▲' : '▼'} color={diff > 0 ? green : coral} fontSize={11 * s}
       textAlign="middle-right" textWrap="nowrap"
       uiTransform={{ positionType: 'absolute', position: { right: 5 * s, bottom: 3 * s }, width: 20 * s, height: 15 * s, pointerFilter: 'none' }} />}
 
@@ -233,7 +280,13 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
 
 export function InventoryUi() {
   const state = getInventoryState()
-  if (!state.open) return null
+  if (!state.open) {
+    selling = false
+    confirmSale = undefined
+    return null
+  }
+  // The copy sold (or equipped by another hand) while its card was up: drop the card.
+  if (confirmSale && !sellable(confirmSale)) confirmSale = undefined
   const { scale: s, x, y, width, height } = layout()
   const items = getInventoryItems()
   const pages = Math.max(1, Math.ceil(items.length / INVENTORY_PAGE_SIZE))
@@ -396,9 +449,9 @@ export function InventoryUi() {
 
           {/* Footer: Bag room · Sell · Pager */}
           <UiEntity uiTransform={{ width: '100%', height: 36 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
-            <BagRoom kind={bagKind} coins={coins} scale={s} compact />
-            <Action id="inventory-sell" text={t('Sell')} onClick={() => { closeInventory(); openSell() }}
-              width={86} height={32} scale={s} fontSize={13} accent="gold" />
+            <BagRoom kind={bagKind} coins={coins} scale={s} />
+            <Action id="inventory-sell" text={selling ? t('Done') : t('Sell')} onClick={() => { selling = !selling; confirmSale = undefined }}
+              width={86} height={32} scale={s} fontSize={13} accent="gold" active={selling} />
             <UiEntity uiTransform={{ width: 136 * s, height: 32 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
               <Action id="inventory-previous" text="‹" onClick={() => setInventoryPage(page - 1)} width={32} height={32}
                 scale={s} disabled={page === 0} fontSize={20} accent="gold" />
@@ -411,6 +464,39 @@ export function InventoryUi() {
         </UiEntity>
 
       </UiEntity>
+
+      {/* Sale card over the sheet: the copy, its price, Sell or Cancel. The dim behind it is a sibling so a click on the card stays on the card. */}
+      {confirmSale && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%',
+        alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', pointerFilter: 'block' }}
+          uiBackground={{ color: veil }} onMouseDown={() => { confirmSale = undefined }} />
+        <SaleCard entry={confirmSale} scale={s} />
+      </UiEntity>}
+    </UiEntity>
+  </UiEntity>
+}
+
+function SaleCard({ entry, scale: s }: { entry: InventoryEntry; scale: number }) {
+  const rarity = RARITIES[rarityOf(entry.item.id, entry.rank)]
+  const price = sellPrice(entry.item.id, entry.rank, entry.level)
+  return <UiEntity uiTransform={{ width: 320 * s, padding: 18 * s, borderRadius: 10 * s, borderWidth: s, borderColor: rarity.rank > 0 ? rarity.color : goldLine,
+    flexDirection: 'column', alignItems: 'center', pointerFilter: 'block' }}
+    uiBackground={{ color: sheet }}>
+    <ItemIcon item={entry.item} size={64} scale={s} />
+    <Label value={`${gearDisplayName(entry.item, entry.affix)}  ·  Lv ${entry.level}`} color={rarity.color} fontSize={14 * s}
+      textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 24 * s, margin: { top: 8 * s }, pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', height: 30 * s, margin: { bottom: 14 * s }, pointerFilter: 'none' }}>
+      <Label value={t('Sell for')} color={white} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
+        uiTransform={{ width: 120 * s, height: '100%', margin: { right: 8 * s }, pointerFilter: 'none' }} />
+      <CoinAmount value={price} scale={s} fontSize={17} height={30} align="left" />
+      <Label value="?" color={white} fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
+        uiTransform={{ width: 120 * s, height: '100%', pointerFilter: 'none' }} />
+    </UiEntity>
+    <UiEntity uiTransform={{ flexDirection: 'row', justifyContent: 'center', pointerFilter: 'none' }}>
+      <Action id="sale-cancel" text={t('Cancel')} onClick={() => { confirmSale = undefined }} width={120} height={38} scale={s} fontSize={14} accent="gold" />
+      <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />
+      <Action id="sale-confirm" text={t('Sell')} onClick={confirmSell} width={120} height={38} scale={s} fontSize={14} accent="gold" primary />
     </UiEntity>
   </UiEntity>
 }

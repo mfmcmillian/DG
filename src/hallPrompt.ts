@@ -26,7 +26,6 @@ import { getLobbyState, myPhase } from './party'
 import { HUB } from './partyLookup'
 import { pitCinematicPlaying, pitHoverItem, pitResultHovering, takePitResult } from './pitCinematic'
 import { isUpgradePickerOpen, openUpgradePicker } from './upgradeUi'
-import { isSellOpen } from './sellUi'
 import { getEquipmentItemOrNull } from './equipmentCatalog'
 import { cinematicPlaying } from './cinematics'
 
@@ -79,7 +78,7 @@ function targetNow(): Target | undefined {
   const talk = getTalkState()
   if (talk.open) return undefined
   // The pit's shot (or any other) and its sheet own the screen.
-  if (pitCinematicPlaying() || cinematicPlaying() || isUpgradePickerOpen() || isSellOpen()) return undefined
+  if (pitCinematicPlaying() || cinematicPlaying() || isUpgradePickerOpen()) return undefined
   const player = Transform.getOrNull(engine.PlayerEntity)?.position
   const choices: Target[] = []
   const pit = pitTarget()
