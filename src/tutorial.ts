@@ -1,5 +1,6 @@
 import { ColliderLayer, engine, Entity, executeTask, InputModifier, MeshCollider, Transform } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { isMobile } from '@dcl/sdk/platform'
 import { closePicker, openPicker } from './characterPicker'
 import { cinematicPlaying, playTutorialTargetPan } from './cinematics'
 import { COURTYARD } from './courtyard'
@@ -207,7 +208,8 @@ function noteHit(hit: TrainingHit) {
     if (lightHits >= 2) enter('heavy')
   } else if (phase === 'heavy' && melee && hit.heavy) {
     succeed('Heavy attack complete')
-    enter('guard')
+    // Guard and Dodge are PC only: mobile has no buttons for them, so the lesson goes straight to the bow.
+    enter(isMobile() ? 'bow' : 'guard')
   } else if (phase === 'ranged' && (hit.tag === 'dummy-3' || hit.tag === 'dummy-4')) {
     // A wall-target collision is the facing/aim proof: the bow projectile only
     // reaches one when the player's camera-directed shot is on it.

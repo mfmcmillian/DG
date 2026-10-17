@@ -8,6 +8,7 @@
 // the full list. Drawn by HintStrip in src/worldHudUi.tsx.
 
 import { engine, Transform } from '@dcl/sdk/ecs'
+import { isMobile } from '@dcl/sdk/platform'
 import { getPickerState } from './characterPicker'
 import { heroClassOf } from './heroClasses'
 import { localXp } from './heroXp'
@@ -95,12 +96,13 @@ export function newGearWaiting(): boolean {
 // --- what the keys are -----------------------------------------------------------------
 
 function combatChips(): HintChip[] {
-  return [
+  const chips: HintChip[] = [
     { key: 'E', label: t('Light') },
-    { key: 'F', label: t('Heavy') },
-    { key: t('Space'), label: t('Guard') },
-    { key: 'Ctrl', label: t('Roll') }
+    { key: 'F', label: t('Heavy') }
   ]
+  // Guard and Roll are PC only.
+  if (!isMobile()) chips.push({ key: t('Space'), label: t('Guard') }, { key: 'Ctrl', label: t('Roll') })
+  return chips
 }
 
 /** A skill is open at this level: the number keys are worth a cap. */
@@ -182,7 +184,7 @@ function update(dt: number) {
     show('dungeon', chips, '')
     return
   }
-  if (!seen.has('hit') && running && tookHit) {
+  if (!seen.has('hit') && running && tookHit && !isMobile()) {
     show('hit', [{ key: t('Space'), label: t('Guard') }, { key: 'Ctrl', label: t('Roll') }], t('Hold Space to guard a blow, or roll clear of it.'))
     return
   }

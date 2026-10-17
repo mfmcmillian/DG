@@ -1,6 +1,6 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { holdTouchCombatAction, holdTouchGuard, tapTouchDodge } from './combatControls'
+import { holdTouchCombatAction } from './combatControls'
 import { uiViewport } from './uiScale'
 
 type ButtonProps = {
@@ -42,20 +42,16 @@ function CombatButton({ id, actionText, size, right, bottom, primary, onDown, on
   </UiEntity>
 }
 
-/** Mobile-only right-thumb controls. Native mobile action buttons stay hidden. */
+/** Mobile-only right-thumb controls: Light and Heavy. Guard and Dodge are PC only. Native mobile action buttons stay hidden. */
 export function MobileCombatUi() {
   if (!uiViewport().mobile) return null
   return <UiEntity uiTransform={{
     positionType: 'absolute', position: { right: 18, bottom: 58 },
-    width: 350, height: 300, pointerFilter: 'none'
+    width: 280, height: 160, pointerFilter: 'none'
   }}>
     <CombatButton id="touch-light" actionText="LIGHT" size={150} right={0} bottom={0} primary
       onDown={() => holdTouchCombatAction('light')} onUp={() => holdTouchCombatAction(undefined)} />
-    <CombatButton id="touch-dodge" actionText="DODGE" size={96} right={170} bottom={0}
-      onDown={tapTouchDodge} />
-    <CombatButton id="touch-heavy" actionText="HEAVY" size={96} right={160} bottom={108}
+    <CombatButton id="touch-heavy" actionText="HEAVY" size={96} right={170} bottom={54}
       onDown={() => holdTouchCombatAction('heavy')} onUp={() => holdTouchCombatAction(undefined)} />
-    <CombatButton id="touch-guard" actionText="GUARD" size={96} right={12} bottom={172}
-      onDown={() => holdTouchGuard(true)} onUp={() => holdTouchGuard(false)} />
   </UiEntity>
 }

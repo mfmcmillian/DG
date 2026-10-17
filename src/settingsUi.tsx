@@ -223,6 +223,7 @@ export function SettingsUi() {
   if (devPage && developer) return <DeveloperUi />
   const tools = developer || superAdmin
   const { scale: s } = layout()
+  const mobile = uiViewport().mobile
   // Three key caps to a line, with a little slack so rounding never pushes the third one down.
   const capWidth = Math.floor((FRAME.width - 48 - CAPTION) / 3) - 6
 
@@ -241,7 +242,8 @@ export function SettingsUi() {
     </Row>
     <Row caption={t('CONTROLS')} scale={s} height={80} last={!chestHost && !tools}>
       <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', pointerFilter: 'none' }}>
-        {CONTROLS.map(([key, what], i) => <KeyCap key={`ctl-${i}`} keyName={key} what={what} scale={s} width={capWidth} />)}
+        {CONTROLS.filter(([, what]) => !mobile || (what !== 'Guard' && what !== 'Roll'))
+          .map(([key, what], i) => <KeyCap key={`ctl-${i}`} keyName={key} what={what} scale={s} width={capWidth} />)}
       </UiEntity>
     </Row>
     {chestHost && <Row caption="ADMIN" scale={s} last={!tools}>

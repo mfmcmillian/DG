@@ -7,6 +7,7 @@
 // conversation is between the player and their own client.
 
 import { engine, Transform } from '@dcl/sdk/ecs'
+import { isMobile } from '@dcl/sdk/platform'
 import { getPlayerCharacterState } from './playerCharacter'
 import { attendHallFolk, FolkView, hallFolkNear } from './hallFolk'
 import { showGuide } from './hallGuide'
@@ -185,7 +186,8 @@ function linesFor(title: string, visit: number): string[] {
       return [
         visit === 0 ? t('Careful where you stand, dear. Braziers bite.') : t('Oh, it is you. Come to be told again?'),
         t('Stamina is the thing nobody watches until it is gone. Every swing, every roll, every skill drinks from it. Stand still a moment and it comes back.'),
-        t('Guard with Space and a blow costs you little. Roll with Ctrl and, timed right, it costs you nothing. Run out of breath and you will manage neither.'),
+        // Guard and Roll are PC only; on mobile she skips that lesson.
+        ...(isMobile() ? [] : [t('Guard with Space and a blow costs you little. Roll with Ctrl and, timed right, it costs you nothing. Run out of breath and you will manage neither.')]),
         t("Fall in a fortress and you are down a while before you are back on your feet. Hearts the enemies drop mend thirty; a Striker's Mend does the same for the whole party.")
       ]
     case 'Sellsword':
