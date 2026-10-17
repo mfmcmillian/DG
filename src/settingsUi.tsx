@@ -23,10 +23,12 @@ import { addGiftDropHost, getGiftDropAdmin, removeGiftDropHost, startGiftDrop } 
 const { white, muted, gold, panel, card, line, goldLine } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
-const FRAME = { width: 540, height: 0 }
-const ROW = 40
-const GAP = 12
-const CAPTION = 96
+/** The Inventory's frame, so the two sheets sit in the same place at the same size. */
+const FRAME = { width: 820, height: 612 }
+const ROW = 60
+const GAP = 26
+const CAPTION = 150
+const BUTTON = { width: 190, height: 52, font: 16 }
 
 /** The keys, for anyone who missed them in the yard. */
 const CONTROLS: Array<[string, string]> = [
@@ -38,27 +40,34 @@ let hostDraft = ''
 let hostInput = 0
 let streamerPage = 0
 
-/** In virtual pixels of the UI root (uiScale.ts): the sheet fits the room the screen has, and never grows past its drawn size. */
-function layout(height: number) {
-  return sheetLayout({ width: FRAME.width, height }, { left: 24, right: 24, top: 48, bottom: 24 }, { maxScale: 1, sidePadding: 24 })
+/** In virtual pixels of the UI root (uiScale.ts): the Inventory's placement, so the sheet lands where that one does. */
+function layout() {
+  const { width: screenWidth, reserved, mobile } = uiViewport()
+  const left = mobile ? 24 : Math.max(screenWidth * 0.25, reserved.left) + 24
+  return sheetLayout(FRAME, { left, right: 24, top: 48, bottom: 24 }, { sidePadding: 24 })
 }
 
-/** The sheet's frame: veil behind as a sibling (a click on it closes), the sheet itself, its title row. */
-function Sheet({ height, title, onClose, closeText = '×', children }: {
-  height: number; title: string; onClose: () => void; closeText?: string; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]
+/**
+ * The sheet's frame: veil behind as a sibling (a click on it closes), the sheet itself,
+ * its title row, then the rows centred in what is left so a short page does not sit at the top.
+ */
+function Sheet({ title, onClose, closeText = '×', children }: {
+  title: string; onClose: () => void; closeText?: string; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]
 }) {
-  const { scale: s, width, height: h, x, y } = layout(height)
+  const { scale: s, width, height, x, y } = layout()
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }} onMouseDown={onClose} />
-    <UiEntity uiTransform={{ width, height: h, positionType: 'absolute', position: { left: x, top: y },
+    <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
       padding: 24 * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
-      <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 16 * s }, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-        <Label value={title} font="serif" color={white} fontSize={24 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: 300 * s, height: '100%', pointerFilter: 'none' }} />
-        <Action id={`sheet-close-${title}`} text={closeText} onClick={onClose} width={closeText === '×' ? 36 : 80} height={36} scale={s} fontSize={closeText === '×' ? 22 : 13} accent="gold" />
+      <UiEntity uiTransform={{ width: '100%', height: 48 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value={title} font="serif" color={white} fontSize={30 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: 400 * s, height: '100%', pointerFilter: 'none' }} />
+        <Action id={`sheet-close-${title}`} text={closeText} onClick={onClose} width={closeText === '×' ? 36 : 90} height={36} scale={s} fontSize={closeText === '×' ? 22 : 14} accent="gold" />
       </UiEntity>
-      {children}
+      <UiEntity uiTransform={{ width: '100%', flexGrow: 1, flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
+        {children}
+      </UiEntity>
     </UiEntity>
   </UiEntity>
 }
@@ -68,7 +77,7 @@ function Row({ caption, scale: s, height = ROW, last, children }: {
   caption: string; scale: number; height?: number; last?: boolean; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]
 }) {
   return <UiEntity uiTransform={{ width: '100%', height: height * s, margin: { bottom: last ? 0 : GAP * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-    <Label value={caption} color={gold} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
+    <Label value={caption} color={gold} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ width: CAPTION * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ flexGrow: 1, height: '100%', flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
       {children}
@@ -77,25 +86,25 @@ function Row({ caption, scale: s, height = ROW, last, children }: {
 }
 
 /** Two or three buttons, one lit: the choice is whichever is gold. */
-function Segmented({ id, options, value, onPick, scale: s, width = 120 }: {
-  id: string; options: Array<{ id: string; label: string }>; value: string; onPick: (id: string) => void; scale: number; width?: number
+function Segmented({ id, options, value, onPick, scale: s }: {
+  id: string; options: Array<{ id: string; label: string }>; value: string; onPick: (id: string) => void; scale: number
 }) {
   return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-    {options.map((o, i) => <UiEntity key={`${id}-${o.id}`} uiTransform={{ margin: { right: i < options.length - 1 ? 8 * s : 0 }, pointerFilter: 'none' }}>
-      <Action id={`${id}-${o.id}`} text={o.label} onClick={() => onPick(o.id)} width={width} height={36} scale={s} fontSize={13} accent="gold" active={value === o.id} />
+    {options.map((o, i) => <UiEntity key={`${id}-${o.id}`} uiTransform={{ margin: { right: i < options.length - 1 ? 12 * s : 0 }, pointerFilter: 'none' }}>
+      <Action id={`${id}-${o.id}`} text={o.label} onClick={() => onPick(o.id)} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" active={value === o.id} />
     </UiEntity>)}
   </UiEntity>
 }
 
 function KeyCap({ keyName, what, scale: s, width }: { key?: string; keyName: string; what: string; scale: number; width: number }) {
-  return <UiEntity uiTransform={{ width: width * s, height: 26 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-    <UiEntity uiTransform={{ width: Math.max(28, 10 + keyName.length * 8) * s, height: 22 * s, borderRadius: 4 * s, borderWidth: s, borderColor: line, justifyContent: 'center', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
+  return <UiEntity uiTransform={{ width: width * s, height: 40 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ width: Math.max(40, 16 + keyName.length * 10) * s, height: 32 * s, borderRadius: 6 * s, borderWidth: s, borderColor: line, justifyContent: 'center', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
       uiBackground={{ color: card }}>
-      <Label value={keyName === 'Space' ? t('Space') : keyName} color={white} fontSize={10.5 * s} textAlign="middle-center" textWrap="nowrap"
+      <Label value={keyName === 'Space' ? t('Space') : keyName} color={white} fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
         uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
     </UiEntity>
-    <Label value={t(what)} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-      uiTransform={{ height: '100%', margin: { left: 6 * s }, flexGrow: 1, pointerFilter: 'none' }} />
+    <Label value={t(what)} color={muted} fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ height: '100%', margin: { left: 10 * s }, flexGrow: 1, pointerFilter: 'none' }} />
   </UiEntity>
 }
 
@@ -103,8 +112,8 @@ function KeyCap({ keyName, what, scale: s, width }: { key?: string; keyName: str
 
 /** A developer row: what it is on the left, its buttons on the right. English only: ours alone. */
 function DevRow({ text, scale: s, children }: { text: string; scale: number; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[] }) {
-  return <UiEntity uiTransform={{ width: '100%', height: 38 * s, margin: { bottom: 8 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-    <Label value={text} color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
+  return <UiEntity uiTransform={{ width: '100%', height: 42 * s, margin: { bottom: 12 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={text} color={muted} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>{children}</UiEntity>
   </UiEntity>
@@ -115,9 +124,8 @@ const Gap = ({ scale: s }: { scale: number }) => <UiEntity uiTransform={{ width:
 function DeveloperUi() {
   const settings = getSettings()
   const mobile = uiViewport().mobile
-  const rows = 7 + (mobile ? 1 : 0)
-  const { scale: s } = layout(48 + 56 + rows * 46)
-  return <Sheet height={48 + 56 + rows * 46} title="Developer" closeText="Back" onClose={() => { devPage = false }}>
+  const { scale: s } = layout()
+  return <Sheet title="Developer" closeText="Back" onClose={() => { devPage = false }}>
     <DevRow text="Dungeon panel: seed, room counts, spawn markers, native camera." scale={s}>
       <Action id="settings-dev" text={settings.devTools ? 'Shown' : 'Hidden'} onClick={() => { setDevTools(!getSettings().devTools); flushHeroSave() }}
         width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={settings.devTools} />
@@ -167,9 +175,8 @@ function StreamerAdminUi() {
     hostDraft = ''
     hostInput++
   }
-  const height = 48 + 56 + 32 + 56 + 24 + rowsPerPage * 55 + 34 + 30
-  const { scale: s } = layout(height)
-  return <Sheet height={height} title="Streamer access" closeText="Back" onClose={() => { adminPage = false }}>
+  const { scale: s } = layout()
+  return <Sheet title="Streamer access" closeText="Back" onClose={() => { adminPage = false }}>
     <Label value="Wallets listed here get one Chest Party launch every rolling 24 hours." color={muted} fontSize={12 * s}
       textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 16 * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
@@ -215,16 +222,13 @@ export function SettingsUi() {
   if (adminPage && superAdmin) return <StreamerAdminUi />
   if (devPage && developer) return <DeveloperUi />
   const tools = developer || superAdmin
-  const rows = 4 + (chestHost ? 1 : 0) + (tools ? 1 : 0)
-  // Padding, title row, the rows (the keys row is two lines tall) and the gaps between them.
-  const height = 48 + 56 + rows * ROW + 24 + (rows - 1) * GAP
-  const { scale: s } = layout(height)
-  const inner = FRAME.width - 48 - CAPTION
-  const capWidth = Math.floor(inner / 3)
+  const { scale: s } = layout()
+  // Three key caps to a line, with a little slack so rounding never pushes the third one down.
+  const capWidth = Math.floor((FRAME.width - 48 - CAPTION) / 3) - 6
 
-  return <Sheet height={height} title={t('Settings')} onClose={() => { closeSettings() }}>
+  return <Sheet title={t('Settings')} onClose={() => { closeSettings() }}>
     <Row caption={t('LANGUAGE')} scale={s}>
-      <LanguageRow scale={s} caption="none" />
+      <LanguageRow scale={s * 1.4} caption="none" />
     </Row>
     <Row caption={t('CAMERA')} scale={s}>
       <Segmented id="camera" scale={s} value={settings.camera} onPick={(id) => setCameraPreference(id as typeof settings.camera)}
@@ -235,18 +239,18 @@ export function SettingsUi() {
         onPick={(id) => { setNativeAvatar(id === 'avatar'); flushHeroSave() }}
         options={[{ id: 'hero', label: t('Hero body') }, { id: 'avatar', label: t('My avatar') }]} />
     </Row>
-    <Row caption={t('CONTROLS')} scale={s} height={ROW + 24} last={!chestHost && !tools}>
+    <Row caption={t('CONTROLS')} scale={s} height={80} last={!chestHost && !tools}>
       <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', pointerFilter: 'none' }}>
         {CONTROLS.map(([key, what], i) => <KeyCap key={`ctl-${i}`} keyName={key} what={what} scale={s} width={capWidth} />)}
       </UiEntity>
     </Row>
     {chestHost && <Row caption="ADMIN" scale={s} last={!tools}>
-      <Action id="settings-host-gift-drop" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={120} height={36} scale={s} fontSize={13} accent="gold" />
+      <Action id="settings-host-gift-drop" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />
     </Row>}
     {tools && <Row caption="TOOLS" scale={s} last>
-      {developer && <Action id="settings-developer" text="Developer ›" onClick={() => { devPage = true }} width={120} height={36} scale={s} fontSize={13} accent="gold" />}
-      {developer && superAdmin && <Gap scale={s} />}
-      {superAdmin && <Action id="settings-streamer-admin" text="Streamers ›" onClick={() => { adminPage = true }} width={120} height={36} scale={s} fontSize={13} accent="gold" />}
+      {developer && <Action id="settings-developer" text="Developer ›" onClick={() => { devPage = true }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />}
+      {developer && superAdmin && <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />}
+      {superAdmin && <Action id="settings-streamer-admin" text="Streamers ›" onClick={() => { adminPage = true }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />}
     </Row>}
   </Sheet>
 }
