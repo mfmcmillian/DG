@@ -9,6 +9,7 @@ import { parsePrefs, prefsOpenAll } from './shared/prefs'
 import { getLanguage, isLanguage, Language, setLanguage } from './i18n'
 import { loadSeenHints, seenHints } from './hints'
 import { loadNewGear, newGearIds } from './newGear'
+import { bagExpansions, setBagExpansions } from './shared/gearBag'
 import { isMobile } from '@dcl/sdk/platform'
 
 /** The two cameras a player picks between. */
@@ -138,7 +139,8 @@ export function serializeSettings(): string {
   return JSON.stringify({
     camera: settings.camera, camV: CAMERA_GENERATION, dev: settings.devTools ? 1 : 0, nat: settings.nativeAvatar ? 1 : 0, open: settings.openAll ? 1 : 0,
     gwIntro: settings.gravewatchIntroSeen ? 1 : 0, gcReveal: settings.gravecallerRevealSeen ? 1 : 0, mobileTap: settings.mobileTapWorld ? 1 : 0,
-    lang: settings.language, hints: seenHints(), fresh: newGearIds(), lv: 1, ps: 1, bg: 1
+    lang: settings.language, hints: seenHints(), fresh: newGearIds(), lv: 1, ps: 1, bg: 1,
+    bagx: [bagExpansions().weapon, bagExpansions().armor]
   })
 }
 
@@ -162,6 +164,8 @@ export function loadSettings(json: string) {
     else settings.language = getLanguage()
     loadSeenHints(value.hints)
     loadNewGear(value.fresh)
+    const bagx = Array.isArray(value.bagx) ? value.bagx : []
+    setBagExpansions(Number(bagx[0]) || 0, Number(bagx[1]) || 0)
   }
   applyCameraSetting()
 }

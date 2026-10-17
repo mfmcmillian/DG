@@ -1,12 +1,17 @@
 import { engine, Transform } from '@dcl/sdk/ecs'
-import { EnvVar } from '@dcl/sdk/server'
+import { EnvVar, Storage } from '@dcl/sdk/server'
 import { isDev, isGuest } from './gravewatchServer'
 import { allFighters, playerEntityByAddress } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { HUB, partyOf } from './partyLookup'
+import { CHEST_PARTY_HOSTS } from './shared/chestPartyHosts'
+import { SUPER_ADMIN } from './shared/developers'
 
 const CHEST_COUNT = 5
 const DROP_MS = 5 * 60 * 1000
+const HOST_COOLDOWN_MS = 24 * 60 * 60 * 1000
+const HOST_COOLDOWN_KEY = 'chest-party:last'
+const HOSTS_KEY = 'chest-party:hosts'
 const REWARDS_URL = 'https://rewards.decentraland.org/api/rewards'
 const SAFE_SPOTS: ReadonlyArray<readonly [number, number]> = [
   [40, 43], [45.5, 43], [51, 43],
@@ -23,6 +28,57 @@ let drop = 0
 let state: DropState = { drop: 0, ends: 0, eligible: [], winners: [], chests: [] }
 let broadcastIn = 0
 const busy = new Set<number>()
+let launchPending = false
+let hosts = new Set(CHEST_PARTY_HOSTS)
+let hostsLoaded = false
+let hostsLoading: Promise<void> | undefined
+
+function loadHosts(): Promise<void> {
+  if (hostsLoaded) return Promise.resolve()
+  if (hostsLoading) return hostsLoading
+  hostsLoading = (async () => {
+    try {
+      const saved = await Storage.player.get<string[]>(SUPER_ADMIN, HOSTS_KEY)
+      if (saved) hosts = new Set(saved.map((id: string) => id.toLowerCase()).filter((id: string) => /^0x[a-f0-9]{40}$/.test(id)))
+    } catch (error) {
+      console.log('[GiftDrop] could not load Chest Party hosts', error)
+    } finally {
+      hostsLoaded = true
+    }
+  })()
+  return hostsLoading
+}
+
+function adminState(id: string, note = '') {
+  sendNet('giftDropAdmin', {
+    allowed: isDev(id) || hosts.has(id),
+    superAdmin: id === SUPER_ADMIN,
+    hosts: id === SUPER_ADMIN ? [...hosts].sort() : [],
+    note
+  }, { to: [id] })
+}
+
+async function updateHost(id: string, action: string) {
+  if (id !== SUPER_ADMIN) return
+  await loadHosts()
+  const [verb, raw = ''] = action.split(':', 2)
+  const wallet = raw.trim().toLowerCase()
+  if (!/^0x[a-f0-9]{40}$/.test(wallet)) return adminState(id, 'Enter a valid 0x wallet address.')
+  const next = new Set(hosts)
+  if (verb === 'addHost') next.add(wallet)
+  else if (verb === 'removeHost') next.delete(wallet)
+  else return
+  try {
+    const saved = await Storage.player.set(SUPER_ADMIN, HOSTS_KEY, [...next].sort())
+    if (!saved) return adminState(id, 'The streamer list could not be saved.')
+    hosts = next
+    adminState(id, verb === 'addHost' ? 'Streamer added.' : 'Streamer removed.')
+    adminState(wallet)
+  } catch (error) {
+    console.log('[GiftDrop] could not save Chest Party hosts', error)
+    adminState(id, 'The streamer list could not be saved.')
+  }
+}
 
 function shuffledSpots(): Array<readonly [number, number]> {
   const spots = [...SAFE_SPOTS]
@@ -41,8 +97,7 @@ function note(id: string, text: string) {
   sendNet('gwNote', { text }, { to: [id] })
 }
 
-function startDrop(id: string) {
-  if (!isDev(id)) return
+function launchDrop(id: string) {
   // Wearables need a wallet: guests see the chests but cannot win one.
   const eligible = [...new Set(allFighters().map((fighter) => fighter.address.toLowerCase()).filter((address) => address && partyOf(address) === HUB && !isGuest(address)))]
   if (partyOf(id) === HUB && !eligible.includes(id)) eligible.push(id)
@@ -61,6 +116,50 @@ function startDrop(id: string) {
   console.log(`[GiftDrop] ${id} started drop ${drop} for ${eligible.length} hall player(s)`)
 }
 
+function waitText(ms: number): string {
+  const hours = Math.floor(ms / (60 * 60 * 1000))
+  const minutes = Math.ceil((ms % (60 * 60 * 1000)) / (60 * 1000))
+  return hours > 0 ? `${hours}h ${minutes}m` : `${Math.max(1, minutes)}m`
+}
+
+async function startDrop(id: string) {
+  await loadHosts()
+  const developer = isDev(id)
+  if (!developer && !hosts.has(id)) return
+  if (partyOf(id) !== HUB) return note(id, 'Return to the Great Hall to launch a Chest Party.')
+  if (state.ends > Date.now() || launchPending) return note(id, 'A Chest Party is already active.')
+  if (developer) {
+    launchDrop(id)
+    return
+  }
+
+  launchPending = true
+  try {
+    const now = Date.now()
+    const last = Number((await Storage.player.get<number>(id, HOST_COOLDOWN_KEY)) ?? 0)
+    const next = last + HOST_COOLDOWN_MS
+    if (next > now) {
+      note(id, `Your next Chest Party is available in ${waitText(next - now)}.`)
+      return
+    }
+    if (state.ends > Date.now()) {
+      note(id, 'A Chest Party is already active.')
+      return
+    }
+    const saved = await Storage.player.set(id, HOST_COOLDOWN_KEY, now)
+    if (!saved) {
+      note(id, 'The Chest Party cooldown could not be saved. Try again shortly.')
+      return
+    }
+    launchDrop(id)
+  } catch (error) {
+    console.log(`[GiftDrop] could not verify Chest Party cooldown for ${id}`, error)
+    note(id, 'The Chest Party cooldown could not be verified. Try again shortly.')
+  } finally {
+    launchPending = false
+  }
+}
+
 /** A server env var, trimmed of whitespace and any quotes a shell wrapped around it; '' when unset. */
 async function env(name: string): Promise<string> {
   try {
@@ -70,20 +169,41 @@ async function env(name: string): Promise<string> {
   }
 }
 
+/** The Rewards keys a chest may hand out: the first, and any numbered after it (REWARDS_KEY_GIFT_2, _3…). */
+const GIFT_KEYS = ['REWARDS_KEY_GIFT', 'REWARDS_KEY_GIFT_2', 'REWARDS_KEY_GIFT_3']
+
+/** A chest picks one of the set keys at random; if that dispenser refuses, the others are tried. */
 async function grantReward(id: string): Promise<boolean> {
-  const key = await env('REWARDS_KEY_GIFT')
-  if (!key) {
+  const keys: Array<{ name: string; key: string }> = []
+  for (const name of GIFT_KEYS) {
+    const key = await env(name)
+    if (key) keys.push({ name, key })
+  }
+  if (keys.length === 0) {
     console.log('[GiftDrop] REWARDS_KEY_GIFT is unset')
     return false
   }
-  // A dispenser key carries its item; a campaign master key needs the item named:
-  // the collection contract (REWARDS_GIFT_TARGET) and the item id within it (REWARDS_GIFT_VALUE).
-  const target = await env('REWARDS_GIFT_TARGET')
-  const value = await env('REWARDS_GIFT_VALUE')
+  for (let i = keys.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[keys[i], keys[j]] = [keys[j], keys[i]]
+  }
+  for (const { name, key } of keys) {
+    if (await requestReward(id, name, key)) return true
+  }
+  return false
+}
+
+async function requestReward(id: string, name: string, key: string): Promise<boolean> {
   const request: Record<string, string> = { campaign_key: key, beneficiary: id }
-  if (target) {
-    request.assign_target = target
-    request.assign_value = value || '0'
+  // A dispenser key carries its item; the first key may be a campaign master key, which needs the item
+  // named: the collection contract (REWARDS_GIFT_TARGET) and the item id within it (REWARDS_GIFT_VALUE).
+  if (name === 'REWARDS_KEY_GIFT') {
+    const target = await env('REWARDS_GIFT_TARGET')
+    const value = await env('REWARDS_GIFT_VALUE')
+    if (target) {
+      request.assign_target = target
+      request.assign_value = value || '0'
+    }
   }
   try {
     const response = await fetch(REWARDS_URL, {
@@ -98,9 +218,9 @@ async function grantReward(id: string): Promise<boolean> {
       body = {}
     }
     if (response.ok && body.ok !== false) return true
-    console.log(`[GiftDrop] reward refused for ${id}: ${String(body.error ?? response.status)}`)
+    console.log(`[GiftDrop] ${name} refused for ${id}: ${String(body.error ?? response.status)}`)
   } catch (error) {
-    console.log(`[GiftDrop] reward request failed for ${id}: ${String(error)}`)
+    console.log(`[GiftDrop] ${name} request failed for ${id}: ${String(error)}`)
   }
   return false
 }
@@ -144,7 +264,9 @@ export function initializeGiftDropServer() {
   onNet('giftDropAct', (msg, context) => {
     const id = context?.from?.toLowerCase()
     if (!id) return
-    if (msg.action === 'start') startDrop(id)
+    if (msg.action === 'start') void startDrop(id)
+    else if (msg.action === 'adminState') void loadHosts().then(() => adminState(id))
+    else if (msg.action.startsWith('addHost:') || msg.action.startsWith('removeHost:')) void updateHost(id, msg.action)
     else if (msg.action === 'claim') void claimChest(id, msg.drop, msg.chest)
   })
   engine.addSystem((dt) => {

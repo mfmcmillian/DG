@@ -177,6 +177,13 @@ export const RAID_LEVEL: LevelDefinition = {
 export const RAID_PARTY = 'raid'
 export const MAX_RAID = 8
 
+/** The Pit layout without its raid boss: a sealed, readable floor for the opt-in 2v2 arena. */
+export const PVP_LEVEL: LevelDefinition = {
+  id: -4, realm: 'forge', name: 'The Antrom Arena', seed: 2, style: 'pit',
+  blurb: 'Two teams enter. First to two rounds wins.',
+  health: 1, damage: 1, coins: 1, seconds: 0
+}
+
 /**
  * The Barrow Yard: Gravewatch's graveyard (src/dungeon/barrowYard.ts), drawn
  * with the Crypt's kit on its own `yard` style. Outside the ladder and open to
@@ -237,6 +244,7 @@ export const MAX_PARTY = 4
 /** A level by id, the hub and the raid included (they carry their own ids below zero). */
 export function levelById(id: number): LevelDefinition {
   if (id === RAID_LEVEL.id) return RAID_LEVEL
+  if (id === PVP_LEVEL.id) return PVP_LEVEL
   if (id === HUB_LEVEL.id) return HUB_LEVEL
   if (id === BARROW_YARD.id) return BARROW_YARD
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.floor(id)))]

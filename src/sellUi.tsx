@@ -10,17 +10,17 @@ import { Color4 } from '@dcl/sdk/math'
 import { onDungeonLoaded } from './dungeon'
 import { EQUIPMENT_SLOTS } from './equipmentCatalog'
 import { t } from './i18n'
-import { getLootState } from './loot'
+import { getLootState, spendCoins } from './loot'
 import { menuColors, MenuAction as Action } from './menuUi'
 import { sellGear, sellMany, SellOffer, sellOffers } from './sell'
-import { BAG_CAPS, bagCount } from './shared/gearBag'
-import { uiViewport, wholeCanvas } from './uiScale'
+import { BAG_STEP, bagCap, bagCount, bagExpandCost, BagKind, expandBag } from './shared/gearBag'
+import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 import { RARITIES, Rarity, RARITY_ORDER, WEAPON_CLASSES } from './weapons'
 
 const { white, muted, gold, panel, card, line, goldLine } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
-const FRAME = { width: 760, height: 600 }
+const FRAME = { width: 760, height: 636 }
 const ROW = { height: 46, gap: 6 }
 const PER_PAGE = 7
 
@@ -76,16 +76,10 @@ function sellShown(offers: SellOffer[]) {
 
 /** In virtual pixels of the UI root (uiScale.ts): the sheet fits the room the screen has, and never grows past its drawn size. */
 function layout() {
-  const { width: screenWidth, height: screenHeight, reserved } = uiViewport()
-  // Match the Upgrade Pit's larger readable scale while staying clear of the native chat column.
-  const left = Math.max(screenWidth * 0.25, reserved.left) + 24
-  const right = 24
-  const top = 48
-  const bottom = 24
-  const scale = Math.min((screenWidth - left - right) / FRAME.width, (screenHeight - top - bottom) / FRAME.height, 1.45)
-  const width = FRAME.width * scale
-  const height = FRAME.height * scale
-  return { scale, width, height, x: left + (screenWidth - left - right - width) / 2, y: top + (screenHeight - top - bottom - height) / 2 }
+  const { width: screenWidth, reserved, mobile } = uiViewport()
+  // Match the Upgrade Pit's larger readable scale while staying clear of the native chat column. A phone has no chat column.
+  const left = mobile ? 24 : Math.max(screenWidth * 0.25, reserved.left) + 24
+  return sheetLayout(FRAME, { left, right: 24, top: 48, bottom: 24 })
 }
 
 function slotLabel(slot: string): string {
@@ -102,6 +96,24 @@ function subtitle(offer: SellOffer): string {
   }
   if (offer.level > 1) parts.push(t('Lv {n}', { n: offer.level }))
   return parts.join(' · ')
+}
+
+/** Pay the Quartermaster to sew BAG_STEP more slots of `kind` onto the bag. */
+function buyBagRoom(kind: BagKind) {
+  const cost = bagExpandCost(kind)
+  if (!cost || !spendCoins(cost)) return
+  expandBag(kind)
+}
+
+/** One kind's room in the bag, and the button that buys more of it. */
+function BagRoom({ kind, label, coins, scale: s }: { key?: string; kind: BagKind; label: string; coins: number; scale: number }) {
+  const cost = bagExpandCost(kind)
+  return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+    <Label value={label} color={muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: 120 * s, height: 28 * s, margin: { right: 8 * s }, pointerFilter: 'none' }} />
+    <Action id={`bag-expand-${kind}`} text={cost ? t('+{n} slots (◆ {coins})', { n: BAG_STEP, coins: cost }) : t('Bag is full size')}
+      onClick={() => buyBagRoom(kind)} width={150} height={28} scale={s} fontSize={11} accent="gold" disabled={!cost || coins < cost} />
+  </UiEntity>
 }
 
 function OfferRow({ offer, scale: s }: { key?: string; offer: SellOffer; scale: number }) {
@@ -139,7 +151,6 @@ export function SellUi() {
   const total = offers.reduce((sum, o) => sum + o.coins, 0)
   // A whole tier goes at once, but never the whole bag and never the legendaries: those are sold one by one.
   const canSellShown = tab !== 'all' && tab !== 'legendary' && offers.length > 0
-  const bagLine = `${t('{n}/{cap} weapons', { n: bagCount('weapon'), cap: BAG_CAPS.weapon })} · ${t('{n}/{cap} armor', { n: bagCount('armor'), cap: BAG_CAPS.armor })}`
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
     <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />
     <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
@@ -161,9 +172,15 @@ export function SellUi() {
       </UiEntity>
       <UiEntity uiTransform={{ width: 200 * s, height: 2 * s, margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}
         uiBackground={{ color: gold }} />
-      <Label value={`${t('He buys what you do not need: any copy not on a hero, for its rarity and a share of what the fire was fed.')}  ·  ${bagLine}`}
+      <Label value={t('He buys what you do not need: any copy not on a hero, for its rarity and a share of what the fire was fed.')}
         color={muted} fontSize={11.5 * s} textAlign="middle-left" textWrap="nowrap"
-        uiTransform={{ width: '100%', height: 18 * s, margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+        uiTransform={{ width: '100%', height: 18 * s, margin: { bottom: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+      {/* The bag's room, and a bigger bag for coin. */}
+      <UiEntity uiTransform={{ width: '100%', height: 30 * s, flexDirection: 'row', alignItems: 'center', margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }}>
+        <BagRoom kind="weapon" label={t('{n}/{cap} weapons', { n: bagCount('weapon'), cap: bagCap('weapon') })} coins={coins} scale={s} />
+        <UiEntity uiTransform={{ width: 24 * s, pointerFilter: 'none' }} />
+        <BagRoom kind="armor" label={t('{n}/{cap} armor', { n: bagCount('armor'), cap: bagCap('armor') })} coins={coins} scale={s} />
+      </UiEntity>
 
       <UiEntity uiTransform={{ width: '100%', height: 32 * s, flexDirection: 'row', margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
         {(['all', ...RARITY_ORDER] as Tab[]).map((which) => {

@@ -15,7 +15,7 @@ import { setClientRun } from './dungeonEnemies'
 import { getLootState, getRunLoot, resetRunLoot } from './loot'
 import { isClientSynced, localAddress } from './multiplayer'
 import { onNet, sendNet } from './net'
-import { HUB, setPartyLookup } from './partyLookup'
+import { HUB, partyOf, setPartyLookup } from './partyLookup'
 import { movePlayerToSpawn, movePlayerToSpawnAndWait, preparePlayerForCameraReturn } from './playerPlacement'
 import { applyCameraSetting, getSettings, setGravecallerRevealSeen } from './settings'
 import { isRealmPreloaded } from './preloadPlan'
@@ -122,8 +122,8 @@ export type RunResult = {
   salvaged: number
 }
 
-/** The lobby's pages before a party exists: the one question, the parties to step into, or a party of your own to set up. */
-export type LobbyPage = 'choose' | 'join' | 'create'
+/** The Play menu: choose a dungeon path, browse parties, or enter the Arena queue. */
+export type LobbyPage = 'choose' | 'join' | 'create' | 'arena'
 
 type LobbyState = {
   parties: PartyInfo[]
@@ -197,7 +197,7 @@ export function initializeParty() {
     const from = msg.from.toLowerCase()
     const at = invites.findIndex((i) => i.from === from)
     if (at >= 0) invites.splice(at, 1)
-    invites.unshift({ from, party: msg.party, level: msg.level, diff: msg.diff, left: INVITE_SECONDS })
+    invites.unshift({ from, party: msg.party, level: msg.level, diff: msg.diff, activity: msg.activity, left: INVITE_SECONDS })
     fxSound('notify', 0.6)
   })
   onNet('gwRisingEnd', (msg) => {
@@ -214,7 +214,7 @@ export function initializeParty() {
 // --- invites ------------------------------------------------------------------------------
 
 /** Somebody in the hall asking us into their party. */
-export type Invite = { from: string; party: string; level: number; diff: number; left: number }
+export type Invite = { from: string; party: string; level: number; diff: number; activity: string; left: number }
 
 /** How long an invite stands, on both sides. */
 const INVITE_SECONDS = 45
@@ -235,6 +235,13 @@ export function invitePlayer(address: string) {
   if (act('invite', target, pick.level, pick.diff)) sent.set(target, INVITE_SECONDS)
 }
 
+/** Ask a Hall player directly into an Arena team. The underlying open party is only the temporary roster. */
+export function inviteArenaPlayer(address: string) {
+  const target = address.toLowerCase()
+  if (!target || target === localAddress() || myPhase() !== HUB) return
+  if (act('inviteArena', target)) sent.set(target, INVITE_SECONDS)
+}
+
 /** We invited them not long ago; the card shows "Invited" rather than the button. */
 export function invitePending(address: string): boolean {
   return (sent.get(address.toLowerCase()) ?? 0) > 0
@@ -243,6 +250,10 @@ export function invitePending(address: string): boolean {
 export function acceptInvite(invite: Invite) {
   invites.length = 0
   joinParty(invite.party)
+  if (invite.activity === 'arena') {
+    if (state.open) state.page = 'arena'
+    else openLobby('arena')
+  }
 }
 
 export function declineInvite(invite: Invite) {
@@ -304,7 +315,7 @@ export function isLeader(): boolean {
 
 /** The phase we are in: our party while it fights or shows results, else the hub. */
 export function myPhase(): string {
-  return phaseOfAddress(localAddress())
+  return partyOf(localAddress())
 }
 
 export function inRun(): boolean {

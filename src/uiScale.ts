@@ -1,12 +1,13 @@
 // One screen to lay the UI out for. The SDK scales every pixel value the UI
 // gives it (sizes, positions, margins, numeric font sizes) by the contain-fit
-// of this virtual screen in the real canvas, and positions the UI's root inside
-// the device's safe margins (notch, home bar, rounded corners). So the layouts
-// think in virtual pixels of a 1600x900 screen and never compute a scale of
-// their own: on a 1080p monitor that is x1.2, on a phone the SDK swaps the
-// virtual screen for 1600x720 (a phone is wider than 16:9) and the same layout
-// shrinks to fit. What the layouts still need to know is how big the root area
-// is in those pixels, and which of its edges the explorer's own HUD (minimap,
+// of this virtual screen in the real canvas. The UI root is the whole canvas
+// (screenInset 'none'): the mobile explorer already keeps the scene's canvas
+// clear of the notch and home bar, and insetting it again left the UI small and
+// boxed in. So the layouts think in virtual pixels of a 1600x900 screen and
+// never compute a scale of their own: on a 1080p monitor that is x1.2, on a
+// phone a smaller, phone-shaped virtual screen (20:9) makes the same layout
+// draw larger. What the layouts still need to know is how big the root area is
+// in those pixels, and which of its edges the explorer's own HUD (minimap,
 // chat, joystick) sits on: that is what uiViewport() answers.
 
 import { engine, UiCanvasInformation } from '@dcl/sdk/ecs'
@@ -15,16 +16,26 @@ import type { UiTransformProps } from '@dcl/sdk/react-ecs'
 
 /** The screen the layouts are drawn for; passed to the renderer as the virtual screen. */
 export const VIRTUAL_SCREEN = { width: 1600, height: 900 }
-/** What the SDK uses in place of any 16:9 virtual screen on a phone. */
-const MOBILE_VIRTUAL_SCREEN = { width: 1600, height: 720 }
+/**
+ * The phone's virtual screen: 20:9 like a phone, and smaller than the SDK's
+ * 1600x720 default so every button and label draws 25% larger. Not 16:9,
+ * or the SDK would swap it back for its default.
+ */
+export const MOBILE_VIRTUAL_SCREEN = { width: 1280, height: 576 }
+
+/** What the UI renderer is registered with; the whole screen, sized for the platform. */
+export function uiRendererOptions(mobile: boolean = isMobile()) {
+  const screen = mobile ? MOBILE_VIRTUAL_SCREEN : VIRTUAL_SCREEN
+  return { virtualWidth: screen.width, virtualHeight: screen.height, screenInset: 'none' as const }
+}
 
 export type UiEdges = { left: number; right: number; top: number; bottom: number }
 
 export type UiViewport = {
-  /** The UI root's size in virtual pixels: the canvas inside the device's safe margins. */
+  /** The UI root's size in virtual pixels: the whole canvas. */
   width: number
   height: number
-  /** The whole canvas in virtual pixels, and where the root starts on it: for mapping UI onto the 3D view. */
+  /** The whole canvas in virtual pixels, and where the root starts on it (0,0): for mapping UI onto the 3D view. */
   canvas: { width: number; height: number; originX: number; originY: number }
   /** How far the explorer's own HUD reaches into the root from each edge, in virtual pixels. */
   reserved: UiEdges
@@ -48,34 +59,61 @@ export function uiViewport(): UiViewport {
   const canvasHeight = canvas?.height || screen.height
   // The same contain-fit the SDK applies to every pixel value.
   const factor = Math.min(canvasWidth / screen.width, canvasHeight / screen.height) || 1
-  const inset = canvas?.screenInsetArea
-  const device: UiEdges = {
-    left: edge(inset?.left, factor), right: edge(inset?.right, factor), top: edge(inset?.top, factor), bottom: edge(inset?.bottom, factor)
-  }
-  // The explorer reports its HUD's reach from the screen's edge; the root already starts inside the device margin.
+  // The explorer reports its HUD's reach from the screen's edge, which is where the root starts.
   const hud = canvas?.interactableArea
   const reserved: UiEdges = {
-    left: Math.max(0, edge(hud?.left, factor) - device.left),
-    right: Math.max(0, edge(hud?.right, factor) - device.right),
-    top: Math.max(0, edge(hud?.top, factor) - device.top),
-    bottom: Math.max(0, edge(hud?.bottom, factor) - device.bottom)
+    left: edge(hud?.left, factor), right: edge(hud?.right, factor), top: edge(hud?.top, factor), bottom: edge(hud?.bottom, factor)
   }
   const fullWidth = canvasWidth / factor
   const fullHeight = canvasHeight / factor
   return {
-    width: Math.max(1, fullWidth - device.left - device.right),
-    height: Math.max(1, fullHeight - device.top - device.bottom),
-    canvas: { width: fullWidth, height: fullHeight, originX: device.left, originY: device.top },
+    width: Math.max(1, fullWidth),
+    height: Math.max(1, fullHeight),
+    canvas: { width: fullWidth, height: fullHeight, originX: 0, originY: 0 },
     reserved,
     mobile: isMobile()
   }
 }
 
+export type SheetLayout = {
+  scale: number
+  width: number
+  height: number
+  /** Where the sheet's top-left sits on the root. */
+  x: number
+  y: number
+  /** The sheet's content width in the frame's own pixels (`width / scale`, less its side padding): what rows and cards lay out to. */
+  inner: number
+}
+
 /**
- * A transform for a backdrop that covers the whole canvas rather than the root:
- * the root stops at the device's safe margins, and a title or a veil should not
- * leave the scene showing round the notch and the home bar. Put it on a layer
- * of its own, drawn under the content, which stays laid out inside the root.
+ * Where a fixed-proportion sheet (settings, lobby, Gravewatch…) sits. A monitor
+ * fits the whole sheet on screen at its drawn proportions. A phone is short and
+ * wide: there the sheet stretches to three quarters of the screen's width and
+ * hugs the right edge, leaving the left to the explorer's own controls, so its
+ * rows and cards spread across the screen.
+ */
+export function sheetLayout(frame: { width: number; height: number }, margins: UiEdges,
+  { maxScale = 1.45, sidePadding = 40 }: { maxScale?: number; sidePadding?: number } = {}): SheetLayout {
+  const { width: screenWidth, height: screenHeight, mobile, reserved } = uiViewport()
+  const m: UiEdges = mobile ? { left: screenWidth * 0.25, right: 16, top: Math.max(12, reserved.top), bottom: 12 } : margins
+  const availableWidth = Math.max(1, screenWidth - m.left - m.right)
+  const availableHeight = Math.max(1, screenHeight - m.top - m.bottom)
+  const scale = Math.min(availableWidth / frame.width, availableHeight / frame.height, maxScale)
+  const width = mobile ? availableWidth : frame.width * scale
+  const height = frame.height * scale
+  return {
+    scale, width, height,
+    x: m.left + (availableWidth - width) / 2,
+    y: m.top + (availableHeight - height) / 2,
+    inner: width / scale - sidePadding * 2
+  }
+}
+
+/**
+ * A transform for a backdrop that covers the whole canvas. The root is the
+ * whole canvas now, so this is the root's own size; kept so a title or a veil
+ * stays on a layer of its own, drawn under the content.
  */
 export function wholeCanvas(): UiTransformProps {
   const { canvas } = uiViewport()

@@ -13,6 +13,11 @@ type Known = { health: number; max: number }
 
 const known = new Map<string, Known>()
 
+/** Last authoritative vitals for any remote hero (PvP HUD and targeting). */
+export function knownHeroVitals(id: string): Readonly<Known> | undefined {
+  return known.get(id.toLowerCase())
+}
+
 /** A statement of `id`'s health from the host; `max` only when the message carries it. */
 export function noteAllyHealth(id: string, health: number, max?: number) {
   const prior = known.get(id)

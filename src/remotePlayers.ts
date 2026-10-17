@@ -200,7 +200,7 @@ function remoteChest(id: string): Vector3 | undefined {
 }
 
 /** An enemy blow the host resolved against another hero. */
-export function presentRemoteHit(id: string, damage: number, health: number, blocked: boolean, dodged: boolean) {
+export function presentRemoteHit(id: string, damage: number, health: number, stagger: number, blocked: boolean, dodged: boolean) {
   const replica = replicaByAddress(id)
   const at = remoteChest(id)
   if (blocked) {
@@ -219,7 +219,7 @@ export function presentRemoteHit(id: string, damage: number, health: number, blo
     fxNumber(at, `-${damage}`, 'player')
     fxImpact(Vector3.add(at, Vector3.create(0, -0.7, 0)), health <= 0, false)
   }
-  if (replica) presentMotion(replica, health <= 0 ? 'death' : 'hit')
+  if (replica && (health <= 0 || stagger > 0)) presentMotion(replica, health <= 0 ? 'death' : 'hit')
   fxSound(health <= 0 ? 'death' : 'hurt', 0.6)
 }
 

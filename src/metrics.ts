@@ -65,6 +65,18 @@ export type GravewatchStats = {
   rising: { signups: number; joins: number; attempts: number; peak: number; wins: number; wipes: number }
 }
 
+export type PvpStats = {
+  queues: Record<string, number>
+  matches: Record<string, number>
+  rounds: number
+  seconds: number
+  damage: number
+  healing: number
+  disconnects: number
+  classes: Record<string, { plays: number; wins: number }>
+  compositions: Record<string, { plays: number; wins: number }>
+}
+
 /** One day's counters. Wallet maps are kept in the day record and dropped from the summary. */
 export type DayStats = {
   day: string
@@ -101,6 +113,7 @@ export type DayStats = {
   /** What dropped, not what was picked up. */
   loot: { coins: number; items: number; boss: number }
   party: { formed: number; joined: number }
+  pvp: PvpStats
   gravewatch: GravewatchStats
   /** Distinct players over the trailing 7 and 30 days, this one included. */
   window: { wau: number; mau: number }
@@ -202,6 +215,10 @@ function emptyDay(day: string): DayStats {
     raid: { join: 0, wake: 0, clear: 0, wipe: 0, abandon: 0 },
     deaths: 0, xp: 0, levelUps: 0, upgrades: { attempt: 0, success: 0 }, loot: { coins: 0, items: 0, boss: 0 },
     party: { formed: 0, joined: 0 },
+    pvp: {
+      queues: {}, matches: {}, rounds: 0, seconds: 0, damage: 0, healing: 0, disconnects: 0,
+      classes: {}, compositions: {}
+    },
     gravewatch: {
       participants: 0, earned: 0, earnedBy: {}, spent: 0, spentBy: {},
       rounds: 0, spins: 0, rolls: 0, runs: 0, redeems: {},
@@ -570,6 +587,63 @@ export function metricsLoot(coin: number, item: string, boss: boolean) {
 export function metricsParty(event: 'formed' | 'joined') {
   if (!active) return
   withDay((day) => { day.party[event]++ })
+}
+
+function pvpStats(day: DayStats): PvpStats {
+  return day.pvp ?? (day.pvp = {
+    queues: {}, matches: {}, rounds: 0, seconds: 0, damage: 0, healing: 0, disconnects: 0,
+    classes: {}, compositions: {}
+  })
+}
+
+export function metricsPvpQueue(mode: 1 | 2, players: number) {
+  withDay((day) => bump(pvpStats(day).queues, `${mode}v${mode}`, players))
+}
+
+export function metricsPvpMatch(mode: 1 | 2, teamA: string[], teamB: string[]) {
+  withDay((day) => {
+    const stats = pvpStats(day)
+    bump(stats.matches, `${mode}v${mode}`)
+    for (const cls of [...teamA, ...teamB]) {
+      const row = stats.classes[cls] ?? (stats.classes[cls] = { plays: 0, wins: 0 })
+      row.plays++
+    }
+    for (const team of [teamA, teamB]) {
+      const key = [...team].sort().join('+')
+      const row = stats.compositions[key] ?? (stats.compositions[key] = { plays: 0, wins: 0 })
+      row.plays++
+    }
+  })
+}
+
+export function metricsPvpRound(seconds: number) {
+  withDay((day) => {
+    const stats = pvpStats(day)
+    stats.rounds++
+    stats.seconds += Math.max(0, Math.round(seconds))
+  })
+}
+
+export function metricsPvpCombat(kind: 'damage' | 'healing', amount: number) {
+  if (!Number.isFinite(amount) || amount <= 0) return
+  withDay((day) => { pvpStats(day)[kind] += Math.round(amount) })
+}
+
+export function metricsPvpDisconnect() {
+  withDay((day) => { pvpStats(day).disconnects++ })
+}
+
+export function metricsPvpResult(winners: string[], composition: string[]) {
+  withDay((day) => {
+    const stats = pvpStats(day)
+    for (const cls of winners) {
+      const row = stats.classes[cls] ?? (stats.classes[cls] = { plays: 0, wins: 0 })
+      row.wins++
+    }
+    const key = [...composition].sort().join('+')
+    const row = stats.compositions[key] ?? (stats.compositions[key] = { plays: 0, wins: 0 })
+    row.wins++
+  })
 }
 
 function gravewatchPlayer(day: DayStats, address: string) {

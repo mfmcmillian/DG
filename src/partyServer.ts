@@ -20,7 +20,7 @@ import { initializeSaveMigration, seedLegacySave } from './saveMigration'
 import { HeroFacts, metricsHeroCount, metricsMark, metricsParty, metricsRaid, metricsRun, metricsXp, setMetricsHeroProbe, setMetricsLevelProbe } from './metrics'
 import { heroClassOf } from './heroClasses'
 import { onNet, sendNet } from './net'
-import { HUB, setPartyLookup } from './partyLookup'
+import { HUB, partyOf, setPartyLookup } from './partyLookup'
 import {
   BARROW_YARD, DIFFICULTIES, difficultyAllowed, difficultyById, levelById, LevelDefinition, LEVELS, levelUnlocked, MAX_PARTY, MAX_RAID,
   previousLevel, RAID_LEVEL, RAID_OPEN, RAID_PARTY, RISING_PARTY
@@ -149,7 +149,13 @@ function bind() {
   engine.addSystem(update)
   if (RAID_OPEN) ensureRaid()
   // A hero who falls in the Pit (or the Rising's arena) waits for an ally; elsewhere the entrance takes them quickly.
-  setRecoverPolicy((id) => (parties.get(RAID_PARTY)?.members.includes(id) || parties.get(RISING_PARTY)?.members.includes(id) ? RAID_RECOVER_SECONDS : RECOVER_SECONDS))
+  setRecoverPolicy((id) => (
+    parties.get(RAID_PARTY)?.members.includes(id) ||
+    parties.get(RISING_PARTY)?.members.includes(id) ||
+    partyOf(id).startsWith('pvp:')
+      ? RAID_RECOVER_SECONDS
+      : RECOVER_SECONDS
+  ))
   initializeColossusServer({
     members: () => parties.get(RAID_PARTY)?.members ?? [],
     wipe: () => {
@@ -225,6 +231,12 @@ export function risingMembers(): string[] {
 export function inOtherRun(id: string): boolean {
   const party = partyOfMember(id)
   return !!party && party.id !== RISING_PARTY && party.state !== 'open'
+}
+
+/** A separate authoritative activity takes ownership of this hero and removes any dungeon party first. */
+export function leavePartyForActivity(id: string) {
+  leaveParty(id.toLowerCase(), false)
+  broadcast()
 }
 
 /** Everyone out of the arena and the arena closed; the next `ensureRising` makes a fresh Demon. */
@@ -450,6 +462,12 @@ export function sameParty(a: string, b: string): boolean {
   return !!party && party.members.includes(b)
 }
 
+/** An open hall party may enter another activity together; callers receive a copy they can safely consume. */
+export function openActivityGroup(id: string): { leader: string; members: string[] } | undefined {
+  const party = partyOfMember(id.toLowerCase())
+  return party?.state === 'open' ? { leader: party.leader, members: [...party.members] } : undefined
+}
+
 function partyOfMember(id: string): Party | undefined {
   for (const party of parties.values()) if (party.members.includes(id)) return party
   return undefined
@@ -508,7 +526,8 @@ function handleAction(id: string, action: string, partyId: string, level: number
       if (party.doors > 0) party.doors = Math.max(party.doors, elapsed + JOIN_GRACE_SECONDS)
       break
     }
-    case 'invite': {
+    case 'invite':
+    case 'inviteArena': {
       const target = partyId.toLowerCase()
       if (!target || target === id || phaseOf(id) !== HUB || phaseOf(target) !== HUB) return
       let party = partyOfMember(id)
@@ -520,7 +539,14 @@ function handleAction(id: string, action: string, partyId: string, level: number
       }
       if (!party || party.members.length >= MAX_PARTY || party.members.includes(target)) return
       if (party.doors > 0) party.doors = Math.max(party.doors, elapsed + INVITE_HOLD_SECONDS)
-      sendNet('invite', { from: id, to: target, party: party.id, level: party.level, diff: party.diff }, { to: [target] })
+      sendNet('invite', {
+        from: id,
+        to: target,
+        party: party.id,
+        level: party.level,
+        diff: party.diff,
+        activity: action === 'inviteArena' ? 'arena' : 'dungeon'
+      }, { to: [target] })
       console.log(`[Server] ${id} invites ${target} to ${party.id}`)
       break
     }

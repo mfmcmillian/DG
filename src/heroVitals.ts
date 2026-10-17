@@ -19,9 +19,21 @@ export const RAID_RECOVER_SECONDS = 30
 
 /** How long each hero lies when down; the raid sets a longer wait for its members. */
 let recoverSecondsFor: (id: string) => number = () => RECOVER_SECONDS
+let maxHealthFor: (id: string) => number | undefined = () => undefined
+let deathMetricsFor: (id: string) => boolean = () => true
 
 export function setRecoverPolicy(policy: (id: string) => number) {
   recoverSecondsFor = policy
+}
+
+/** Activity-specific health normalization; undefined keeps the hero's PvE progression. */
+export function setMaxHealthPolicy(policy: (id: string) => number | undefined) {
+  maxHealthFor = policy
+}
+
+/** Activities with repeatable knockdowns (such as arena rounds) can keep them out of PvE death progression. */
+export function setDeathMetricsPolicy(policy: (id: string) => boolean) {
+  deathMetricsFor = policy
 }
 /** Health restored by one heart. */
 export const HEART_HEAL = 30
@@ -45,12 +57,11 @@ let initialized = false
 
 // --- buffs (skills' auras, src/shared/skills.ts) -------------------------------------
 //
-// One buff per hero at a time: a new one replaces it. The host keeps the
-// ledger and applies the multipliers to the blows it resolves; every client
-// mirrors it from the `buff` messages for the numbers it shows and the HUD.
+// Buffs from different skills stack; recasting the same skill refreshes it.
+// The host keeps the ledger and applies the combined multipliers.
 
 export type Buff = { skill: string; might: number; toughness: number; left: number; seconds: number }
-const buffs = new Map<string, Buff>()
+const buffs = new Map<string, Map<string, Buff>>()
 let buffSystem = false
 
 function ensureBuffSystem() {
@@ -58,9 +69,12 @@ function ensureBuffSystem() {
   buffSystem = true
   engine.addSystem((deltaTime: number) => {
     const dt = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0
-    for (const [id, b] of buffs) {
-      b.left -= dt
-      if (b.left <= 0) buffs.delete(id)
+    for (const [id, active] of buffs) {
+      for (const [skill, buff] of active) {
+        buff.left -= dt
+        if (buff.left <= 0) active.delete(skill)
+      }
+      if (active.size === 0) buffs.delete(id)
     }
   })
 }
@@ -74,22 +88,39 @@ export function applyBuff(id: string, skill: string, might: number, toughness: n
 /** Client: mirror of the host's `buff`. */
 export function noteBuff(id: string, skill: string, might: number, toughness: number, seconds: number) {
   ensureBuffSystem()
-  if (seconds <= 0) buffs.delete(id)
-  else buffs.set(id, { skill, might, toughness, left: seconds, seconds })
+  id = id.toLowerCase()
+  if (seconds <= 0) {
+    if (!skill) buffs.delete(id)
+    else {
+      const active = buffs.get(id)
+      active?.delete(skill)
+      if (active?.size === 0) buffs.delete(id)
+    }
+    return
+  }
+  const active = buffs.get(id) ?? new Map<string, Buff>()
+  active.delete(skill)
+  active.set(skill, { skill, might, toughness, left: seconds, seconds })
+  buffs.set(id, active)
 }
 
 export function activeBuff(id: string): Readonly<Buff> | undefined {
-  return buffs.get(id)
+  const active = buffs.get(id.toLowerCase())
+  return active ? [...active.values()][active.size - 1] : undefined
 }
 
 /** Multiplier on the damage this hero deals right now (1 without a buff). */
 export function buffMight(id: string): number {
-  return buffs.get(id)?.might ?? 1
+  let total = 1
+  for (const buff of buffs.get(id.toLowerCase())?.values() ?? []) total *= buff.might
+  return total
 }
 
 /** Multiplier on the damage this hero takes right now (1 without a buff). */
 export function buffToughness(id: string): number {
-  return buffs.get(id)?.toughness ?? 1
+  let total = 1
+  for (const buff of buffs.get(id.toLowerCase())?.values() ?? []) total *= buff.toughness
+  return total
 }
 
 export function initializeHeroVitals() {
@@ -134,6 +165,8 @@ function resized(id: string, v: Vitals): Vitals {
  * src/roamingCombat.ts maxHealth, so the two never disagree on gear it can see).
  */
 export function heroMaxHealth(id: string): number {
+  const normalized = maxHealthFor(id.toLowerCase())
+  if (normalized !== undefined) return Math.max(1, Math.round(normalized))
   const cid = heroCharacters((owner) => owner === id)[0] ?? ''
   return MAX_COMBAT_HEALTH + heroBonusesFor(id, cid).health + armorBonuses(heroLoadout(id), heroArmorRankOf(id), heroArmorLevelOf(id), heroArmorAffixOf(id)).health
 }
@@ -160,22 +193,25 @@ export function dropHero(id: string) {
  * still broadcast so the hero (and everyone watching them) gets the feedback.
  */
 export function strikeHero(
-  id: string, damage: number, stagger: number, yaw: number, opts: { blocked?: boolean; dodged?: boolean } = {}
-) {
+  id: string, damage: number, stagger: number, yaw: number, opts: { blocked?: boolean; dodged?: boolean; normalized?: boolean } = {}
+): number {
   const v = record(id)
-  if (v.health <= 0) return
+  if (v.health <= 0) return 0
   const blocked = !!opts.blocked
   const dodged = !blocked && !!opts.dodged
   // The hero's level takes some of the sting out of the blow, more so for a vanguard; so does the armor their body wears.
   const cid = heroCharacters((owner) => owner === id)[0] ?? ''
-  const toughness = heroBonusesFor(id, cid).toughness * buffToughness(id) * armorBonuses(heroLoadout(id), heroArmorRankOf(id), heroArmorLevelOf(id), heroArmorAffixOf(id)).toughness
+  const toughness = opts.normalized
+    ? buffToughness(id)
+    : heroBonusesFor(id, cid).toughness * buffToughness(id) * armorBonuses(heroLoadout(id), heroArmorRankOf(id), heroArmorLevelOf(id), heroArmorAffixOf(id)).toughness
   const dealt = blocked || dodged ? 0 : Math.max(0, Math.round(damage * toughness))
   v.health = Math.max(0, v.health - dealt)
   if (v.health === 0) {
     v.deadFor = 0
-    metricsDeath(id)
+    if (deathMetricsFor(id.toLowerCase())) metricsDeath(id)
   }
   sendNet('hitPlayer', { id, damage: dealt, stagger, yaw, health: v.health, blocked, dodged })
+  return dealt
 }
 
 /** Returns the amount actually restored (0 when dead or already full). */

@@ -183,7 +183,44 @@ export const Messages = {
   /** Server -> all: every party in the room. Sent on each change and every few seconds. */
   parties: Schemas.Map({ list: Schemas.Array(PartySnap) }),
   /** Server -> one client: `from` asks `to` into party `party` (its level and difficulty for the card). */
-  invite: Schemas.Map({ from: Schemas.String, to: Schemas.String, party: Schemas.String, level: Schemas.Int, diff: Schemas.Int }),
+  invite: Schemas.Map({ from: Schemas.String, to: Schemas.String, party: Schemas.String, level: Schemas.Int, diff: Schemas.Int, activity: Schemas.String }),
+
+  // --- 2v2 arena -------------------------------------------------------------------
+  /** Client -> server: enter or leave the 2v2 matchmaking queue / current match. */
+  pvpAct: Schemas.Map({ action: Schemas.String }),
+  /** Client -> server: a contact-frame claim; the host validates teams, pose, reach and cadence. */
+  pvpHit: Schemas.Map({ target: Schemas.String, motion: Schemas.String, finisher: Schemas.Boolean }),
+  /** Client -> server: a class-skill contact claim; the host derives every affected hero from authoritative poses. */
+  pvpSkill: Schemas.Map({
+    skill: Schemas.String,
+    target: Schemas.String,
+    x: Schemas.Number,
+    z: Schemas.Number,
+    yaw: Schemas.Number
+  }),
+  /** Server -> one client: queue status and, when matched, the authoritative round state. */
+  pvpState: Schemas.Map({
+    queue1: Schemas.Int,
+    queue2: Schemas.Int,
+    queuedMode: Schemas.Int,
+    queueWait: Schemas.Number,
+    mode: Schemas.Int,
+    id: Schemas.String,
+    phase: Schemas.String,
+    round: Schemas.Int,
+    scoreA: Schemas.Int,
+    scoreB: Schemas.Int,
+    left: Schemas.Number,
+    boundary: Schemas.Number,
+    winner: Schemas.Int,
+    rematch: Schemas.Int,
+    members: Schemas.Array(Schemas.String),
+    teamA: Schemas.Array(Schemas.String),
+    teamB: Schemas.Array(Schemas.String),
+    /** Every active arena membership, so hall clients hide fighters in other phases too. */
+    activeIds: Schemas.Array(Schemas.String),
+    activeMatches: Schemas.Array(Schemas.String)
+  }),
 
   // --- saved heroes -------------------------------------------------------------
   /** Client -> server: persist this hero (appearance, gear, coins, unlocks) under the sender's wallet. */
@@ -297,6 +334,13 @@ export const Messages = {
   gwRisingEnd: Schemas.Map({ won: Schemas.Boolean }),
   /** Client -> server: a developer starts a drop, or an eligible hero attempts one chest. */
   giftDropAct: Schemas.Map({ action: Schemas.String, drop: Schemas.Int, chest: Schemas.Int }),
+  /** Server -> one client: Chest Party permission and, for the super admin, the editable host list. */
+  giftDropAdmin: Schemas.Map({
+    allowed: Schemas.Boolean,
+    superAdmin: Schemas.Boolean,
+    hosts: Schemas.Array(Schemas.String),
+    note: Schemas.String
+  }),
   /** Server -> all: the current five-chest hall drop. */
   giftDropState: Schemas.Map({
     drop: Schemas.Int,

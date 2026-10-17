@@ -6,7 +6,7 @@
 
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { uiViewport, wholeCanvas } from './uiScale'
+import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 import { menuColors, MenuAction as Action } from './menuUi'
 import {
   available, boardRolling, boardState, boardTiming, closeGravewatch, DICE_STRIP, dismissGearCard, emberGains, GAIN_SECONDS, gearCard, getGravewatch, gravewatchBusy, gravewatchButtonLine, gravewatchConfirm,
@@ -22,7 +22,7 @@ import { t } from './i18n'
 import {
   etOffset, GW_BACKSTOPS, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_EVENT_END,
   GW_HAT_STEPS, GW_ITEM_INFO, GW_ITEMS, GW_MULT, GW_PRICES, GW_RISING_FIGHT_EMBERS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_RISINGS, GW_SPIN_COST,
-  GW_TILE_MAX_LEVEL, GW_WHEEL, GW_WHEEL_PITY, GwItem, GwSegment, GwTileKind, tilePay
+  GW_TILE_MAX_LEVEL, GW_WHEEL, GW_WHEEL_PITY, GwItem, GwSegment, GwTileKind, previousItem, tilePay
 } from './shared/gravewatch'
 import { RUN_END_STEP, RUN_EXTRA_COST, RUN_MILE, RUN_SPD_STEP, RUN_STATS, RUN_TIERS, RUN_TOKENS, RUN_TRAIN_MAX, runTrainCost, RunStat } from './shared/barrowRun'
 import { getEquipmentItemOrNull } from './equipmentCatalog'
@@ -78,15 +78,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 let hovered = ''
 
 function layout() {
-  const { width: screenWidth, height: screenHeight } = uiViewport()
-  const left = 24
-  const right = 24
-  const top = 48
-  const bottom = 24
-  const scale = Math.min((screenWidth - left - right) / FRAME.width, (screenHeight - top - bottom) / FRAME.height, 1.45)
-  const width = FRAME.width * scale
-  const height = FRAME.height * scale
-  return { scale, width, height, x: left + (screenWidth - left - right - width) / 2, y: top + (screenHeight - top - bottom - height) / 2 }
+  return sheetLayout(FRAME, { left: 24, right: 24, top: 48, bottom: 24 })
 }
 
 /** "Sat Oct 17, 9:15 PM ET" from a UTC instant. */
@@ -147,8 +139,8 @@ function chooseGravewatchTab(id: GwTab) {
 
 export function GravewatchUi() {
   const gw = getGravewatch()
-  const { scale: s, width, height, x, y } = layout()
-  const inner = FRAME.width - 80
+  const { scale: s, width, height, x, y, inner } = layout()
+  const mobile = uiViewport().mobile
   const tab = gravewatchTab()
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
     <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />
@@ -156,12 +148,13 @@ export function GravewatchUi() {
       padding: { left: 40 * s, right: 40 * s, top: 28 * s, bottom: 28 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine,
       flexDirection: 'column', pointerFilter: 'none' }}
       uiBackground={{ color: sheetColor }}>
-      <UiEntity uiTransform={{ width: '100%', height: 62 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
+      {/* A phone's sheet is short: the big title goes, leaving the event line beside the tools. */}
+      <UiEntity uiTransform={{ width: '100%', height: (mobile ? 38 : 62) * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: mobile ? 'center' : 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
         <UiEntity uiTransform={{ flexDirection: 'column', flexGrow: 1, flexShrink: 1, minWidth: 0, margin: { right: 12 * s }, pointerFilter: 'none' }}>
           <Label value={`${t('UNTIL')} ${etLabel(GW_EVENT_END, false).toUpperCase()}  ·  ${t('DAILY RESET IN')} ${countdown(untilReset())}`} color={gold} fontSize={10.5 * s} textAlign="middle-left" textWrap="nowrap"
             uiTransform={{ width: '100%', height: 18 * s, flexShrink: 0, pointerFilter: 'none' }} />
-          <Label value={t('Gravewatch')} font="serif" color={white} fontSize={32 * s} textAlign="middle-left" textWrap="nowrap"
-            uiTransform={{ width: '100%', height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />
+          {!mobile && <Label value={t('Gravewatch')} font="serif" color={white} fontSize={32 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: '100%', height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />}
         </UiEntity>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
           {emberTickLeft() > 0 && <Label value={`+${emberTickLeft()}`} color={gold} font="serif" fontSize={20 * s} textAlign="middle-right" textWrap="nowrap"
@@ -196,7 +189,10 @@ export function GravewatchUi() {
       {gw.over && <Line text={t('Gravewatch has ended. Thank you for keeping the watch.')} scale={s} color={coral} />}
       {gw.guest && !gw.over && <Line text={t('Sign in with a wallet to earn embers and claim the wearables; guests may look.')} scale={s} color={coral} />}
 
-      <UiEntity uiTransform={{ width: '100%', flexGrow: 1, flexDirection: 'column', pointerFilter: 'none' }}>
+      {/* A phone's sheet is short: a tab taller than the room it has scrolls inside the sheet. */}
+      <UiEntity uiTransform={{ width: '100%', flexGrow: 1, flexDirection: 'column',
+        overflow: mobile ? 'scroll' : 'visible', pointerFilter: mobile ? 'block' : 'none' }}>
+      <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
         {tab === 'rounds' && <RunTab scale={s} inner={inner} />}
         {tab === 'rounds' && runBoard().open && !rulesOpen && <Ladder scale={s} inner={inner} />}
         {tab === 'wheel' && <WheelTab scale={s} inner={inner} />}
@@ -206,6 +202,7 @@ export function GravewatchUi() {
         {rulesOpen && <Rules scale={s} inner={inner} tab={tab} />}
         {!rulesOpen && gearCard() && <GearCard scale={s} prize={gearCard()!} />}
         {!getSettings().gravewatchIntroSeen && <GravewatchIntro scale={s} inner={inner} />}
+      </UiEntity>
       </UiEntity>
 
       <Label value={gw.note} color={gw.note ? coral : muted} fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
@@ -960,6 +957,9 @@ function Relic({ item, scale: s, width }: { key?: string; item: GwItem; scale: n
   const state = gw.redeemed[item]
   const confirm = gravewatchConfirm() === item
   const busy = gravewatchBusy() === 'redeem'
+  // The ladder: this tier is sold only to a hero who holds the one before it.
+  const previous = previousItem(item)
+  const needsPrevious = previous !== undefined && gw.redeemed[previous] !== 'granted'
   let text = ''
   let can = false
   let why = ''
@@ -969,8 +969,15 @@ function Relic({ item, scale: s, width }: { key?: string; item: GwItem; scale: n
   else if (!keyed) text = t('Not yet available')
   else if (!live) {
     text = t('Locked')
+    // A clock to the backstop, and the Rising that opens it sooner.
     const rising = Object.keys(GW_RISING_UNLOCKS).map(Number).find((start) => GW_RISING_UNLOCKS[start] === item)
-    why = rising ? t('Beat the {d} Rising, or wait for {b}', { d: etLabel(rising, false), b: etLabel(GW_BACKSTOPS[item]) }) : ''
+    const left = countdown((GW_BACKSTOPS[item] - serverNow()) / 1000)
+    why = rising && rising < GW_BACKSTOPS[item]
+      ? t('On sale in {t}, or sooner if the {d} Rising is won', { t: left, d: etLabel(rising, false) })
+      : t('On sale in {t}', { t: left })
+  } else if (needsPrevious && !gw.guest) {
+    text = t('Locked')
+    why = t('Claim {name} first', { name: t(GW_ITEM_INFO[previous].name) })
   } else if (gw.guest || gw.over) text = t('Claim')
   else {
     text = confirm ? t('Tap again to claim') : t('Claim')
@@ -991,15 +998,15 @@ function Relic({ item, scale: s, width }: { key?: string; item: GwItem; scale: n
         <Label value={t(info.rarity).toUpperCase()} color={tint} fontSize={8.5 * s} textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
       </UiEntity>
     </UiEntity>
-    <Label value={info.name} font="serif" color={white} fontSize={16 * s} textAlign="middle-center" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 24 * s, margin: { top: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <Label value={info.name} font="serif" color={white} fontSize={14 * s} textAlign="middle-center" textWrap="wrap"
+      uiTransform={{ width: '100%', height: 36 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ height: 20 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <GwIcon tile={ICON.ember} height={18} scale={s} right={4} />
       <Label value={`${price} ${t('embers')}`} color={ember} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
     </UiEntity>
     <Gap h={6} scale={s} />
     <Action id={`gw-claim-${item}`} text={text} onClick={() => gravewatchRedeem(item)} width={width - 20} height={38} scale={s} fontSize={13}
-      primary={can && confirm} accent={state === 'granted' ? 'green' : 'gold'} active={state === 'granted'} disabled={!can} />
+      primary={can} accent={state === 'granted' ? 'green' : 'gold'} active={state === 'granted'} disabled={!can} />
     <Label value={why} color={muted} fontSize={11.5 * s} textAlign="middle-center" textWrap="wrap"
       uiTransform={{ width: '100%', height: 30 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
   </UiEntity>

@@ -80,6 +80,7 @@ import { newGearUid } from './shared/gearBag'
 import { AttackContext, maxHealth } from './roamingCombat'
 import { tapWorldControlsEnabled } from './settings'
 import { noteAllyHealth } from './allyVitals'
+import { pvpActive, pvpAttackContact, pvpAttackStart, pvpEnemyWithin } from './pvp'
 import {
   allFighters, EnemyFxNet, EnemySnap, heroArmorAffixOf, heroArmorLevelOf, heroArmorRankOf, heroCharacters, HeroHit, heroMembers, heroLoadout, heroPosition, heroWeapon, heroWeaponAffix, heroWeaponLevel, heroWeaponRank, ImpactNet, isHeadless, isHost, localAddress, NetFighter, publishEnemies,
   publishEnemyFx, publishHitEnemy, publishHitSkill, publishImpact, publishLoot, publishRespawn, publishShot, publishSkillCast, setMultiplayerHandlers
@@ -376,7 +377,9 @@ export function initializeDungeonEnemies() {
       if (!def) return
       if (isHost()) hostSkillCast(id, def, x, z, yaw)
       // Our own cast was played as it happened; another hero's plays now, if they fight beside us.
-      if (!isHeadless() && id !== localAddress() && samePhase(id)) presentSkillCast(id, def, Vector3.create(x, COURTYARD.characterFloorY, z), yaw)
+      if (!isHeadless() && (id !== localAddress() || pvpActive()) && samePhase(id)) {
+        presentSkillCast(id, def, Vector3.create(x, COURTYARD.characterFloorY, z), yaw)
+      }
     },
     buff: (id, skill, might, toughness, seconds) => {
       noteBuff(id, skill, might, toughness, seconds)
@@ -404,7 +407,8 @@ export function getWorldRivalState(): Readonly<WorldRivalState> {
 
 /** Client: another hero is in our party (or with us in the hub), so their fight is ours to show. */
 function samePhase(id: string): boolean {
-  const mine = clientSim?.party ?? HUB
+  const phase = partyOf(localAddress())
+  const mine = phase.startsWith('pvp:') ? phase : clientSim?.party ?? HUB
   // The host's own blows (a zone's ticks) are stamped with the party they fell in.
   if (id.startsWith('zone:')) return id.slice(5) === mine
   return partyOf(id) === mine
@@ -2136,7 +2140,7 @@ function selectedInRange(attacker: CombatPose, range: number): { e: Enemy; index
 }
 
 function selectEnemy(e: Enemy) {
-  if (!selectable(e)) return
+  if (!selectable(e) || hudConsumedWorldPointer()) return
   lastEnemyPointerAt = elapsed
   cancelGroundMove()
   selectedEnemy = e
@@ -2442,6 +2446,7 @@ function clearSelectedEnemy() {
  * steps: the archer stands and looses.
  */
 function lockOn(motion: HeroAttackMotion, context: AttackContext) {
+  if (pvpAttackStart(motion, context)) return
   const attacker = getPlayerCombatPose()
   if (!attacker || attacker.health <= 0 || !clientSim || clientSim.paused || defeated) return
   sim = clientSim
@@ -2468,6 +2473,8 @@ function lockOn(motion: HeroAttackMotion, context: AttackContext) {
 
 /** roamingCombat asks before a ranged light: is someone at arm's length in front? */
 function enemyWithin(range: number): boolean {
+  const pvp = pvpEnemyWithin(range)
+  if (pvp !== undefined) return pvp
   const attacker = getPlayerCombatPose()
   if (!attacker || !clientSim || clientSim.paused || defeated) return false
   sim = clientSim
@@ -2508,6 +2515,7 @@ function projectileTargets(): ProjectileTarget[] {
 }
 
 function hitEnemies(motion: HeroAttackMotion, context: AttackContext) {
+  if (pvpAttackContact(motion, context)) return
   const attacker = getPlayerCombatPose()
   if (!attacker || attacker.health <= 0 || !clientSim || clientSim.paused || defeated) return
   sim = clientSim
@@ -3474,11 +3482,12 @@ function tickSummonFx(dt: number) {
 function presentTransformation(def: SkillDef, id: string, at: Vector3) {
   if (def.effect.kind !== 'transform') return
   const e = def.effect
+  const seconds = pvpActive() ? Math.min(12, e.seconds) : e.seconds
   fxMagicBurst(Vector3.create(at.x, at.y + 1, at.z), skillColor(def), 1.8)
   fxSlam(Vector3.create(at.x, COURTYARD.characterFloorY, at.z), 2.2)
   fxSound('roar', 0.9)
-  if (id === localAddress()) beginPlayerDemonForm(e.seconds, e.scale)
-  else presentRemoteDemonForm(id, e.seconds, e.scale)
+  if (id === localAddress()) beginPlayerDemonForm(seconds, e.scale)
+  else presentRemoteDemonForm(id, seconds, e.scale)
 }
 
 function clearTransformationFx() {
@@ -3973,7 +3982,7 @@ function blockFighter(target: NetFighter, yaw: number) {
 /** Client: the host's verdict on an enemy blow against a hero, ours or another's. */
 function applyHeroHit(hit: HeroHit) {
   if (hit.id !== localAddress()) {
-    if (samePhase(hit.id)) presentRemoteHit(hit.id, hit.damage, hit.health, hit.blocked, hit.dodged)
+    if (samePhase(hit.id)) presentRemoteHit(hit.id, hit.damage, hit.health, hit.stagger, hit.blocked, hit.dodged)
     return
   }
   if (hit.blocked) {

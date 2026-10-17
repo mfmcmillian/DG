@@ -47,6 +47,7 @@ import { clearTutorialPlayNudge, tutorialPlayNudge } from './tutorial'
 import { MobileCombatUi } from './mobileCombatUi'
 import { dungeonMinimapHeight, DungeonMinimap } from './minimapUi'
 import { sceneTransitionActive } from './sceneTransitionUi'
+import { PvpHud } from './pvpUi'
 
 /** Still shaking hands with the party server (solo play never waits). */
 function joining() {
@@ -72,7 +73,7 @@ const stamina = Color4.create(0.35, 0.72, 0.95, 1)
 const staminaLow = Color4.create(0.95, 0.62, 0.2, 1)
 const gold = Color4.create(1, 0.84, 0.32, 1)
 const bossRed = Color4.create(0.75, 0.12, 0.2, 1)
-/** The hall's bottom-right stack: Character and Inventory (40 each), Play (48), two 8 px gaps. */
+/** The hall's bottom-right stack: Settings, Character, Inventory and Play. */
 const STACK_WIDTH = 190
 const STACK_HEIGHT = 50 + 10 + 50 + 10 + 50 + 10 + 66
 /** The featured Gravewatch event card, while the event runs (gravewatchUi.tsx GravewatchButton). */
@@ -196,7 +197,8 @@ function PartyVitals({ inner, scale: s }: { inner: number; scale: number }) {
 }
 
 /** The card folded down to its header (and the health bar in a run); the chevron on the header toggles it. */
-let vitalsCollapsed = false
+/** The card starts folded to its name line; unfolded, in the hall, it has the right edge to itself. */
+let vitalsCollapsed = true
 
 /**
  * The card is drawn large in the hall, where it is the thing to read; in the
@@ -783,7 +785,8 @@ export function WorldHudUi() {
   const canLeave = ready && inRun() && !inRaid()
   const vitalsScale = cardScale(width, s, myPhase() === HUB)
   const minimapTop = Math.max(8 * s, reserved.top + 8 * s)
-  const runVitalsTop = inRun() ? Math.max(vitalsTop, minimapTop + dungeonMinimapHeight(s) + 12 * s) : vitalsTop
+  // The card sits in the top right corner; in a run, under the dungeon minimap.
+  const runVitalsTop = inRun() ? Math.max(vitalsTop, minimapTop + dungeonMinimapHeight(s) + 12 * s) : minimapTop
   // The skill bar sits at the foot of the screen; the prompts that used to stand there move up over it.
   const showBar = ready && !getLobbyState().open
   const lift = showBar ? SKILL_BAR_HEIGHT * s + 6 * s : 0
@@ -809,6 +812,7 @@ export function WorldHudUi() {
     {ready && <RaidPrompt width={width} bottom={bottom + lift} scale={s} />}
     {ready && <LootToasts right={right} bottom={inHub ? bottom + (STACK_HEIGHT + (gravewatchAvailable() ? GW_STACK_EXTRA : 0)) * s : bottom} scale={s} />}
     {ready && <GravewatchNotice width={width} top={vitalsTop + 110 * s} scale={s} />}
+    {ready && <PvpHud width={width} scale={s} />}
     {ready && <EmberToasts right={right} top={runVitalsTop + 170 * s} scale={s} />}
     {ready && devToolsOn() && <DungeonDevPanel />}
     {created && <StatusNotice width={width} bottom={bottom + lift} scale={s} />}
@@ -819,8 +823,8 @@ export function WorldHudUi() {
       {recentLogs().map((line, i) => <Label key={i} value={line} color={white} font="sans-serif" fontSize={9 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: '100%', height: 12 * s, pointerFilter: 'none' }} />)}
     </UiEntity>}
-    {/* The hall: Settings, Character, Inventory and Play stacked bottom-right. Class and look are chosen here; a champion in the fortress is committed to it. */}
-    {created && inHub && <UiEntity uiTransform={{ positionType: 'absolute', position: { right, bottom },
+    {/* The hall: Settings, Character, Inventory and Play stacked bottom-right, while the unfolded card does not need the edge. Class and look are chosen here; a champion in the fortress is committed to it. */}
+    {created && inHub && (vitalsCollapsed || !ready) && <UiEntity uiTransform={{ positionType: 'absolute', position: { right, bottom },
       width: STACK_WIDTH * s, flexDirection: 'column', alignItems: 'flex-end', pointerFilter: 'none' }}>
       <StackButton id="settings" label={t('Settings')} icon="images/hud/settings.png" scale={s} onClick={openSettings} />
       <UiEntity uiTransform={{ height: 10 * s, pointerFilter: 'none' }} />

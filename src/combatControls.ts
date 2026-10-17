@@ -28,19 +28,27 @@ export function tapCombatAction(action: 'light' | 'heavy') {
   tappedAction = action
 }
 
+/** A touch on a combat button is also a pointer press to the explorer; it must not double as a tap on the world. */
+function touchConsumesPointer() {
+  hudPointerBlockedUntil = Date.now() + 250
+}
+
 /** Mobile HUD: hold an attack button to keep chaining it, as holding E/F does. */
 export function holdTouchCombatAction(action: 'light' | 'heavy' | undefined) {
   heldTouchAction = action
+  touchConsumesPointer()
 }
 
 /** Mobile HUD: Guard is held rather than toggled. */
 export function holdTouchGuard(held: boolean) {
   touchGuardHeld = held
+  touchConsumesPointer()
 }
 
 /** Mobile HUD: one tap requests one dodge. */
 export function tapTouchDodge() {
   touchDodgeTapped = true
+  touchConsumesPointer()
 }
 
 /** Menus and mode changes must never leave a held touch action stuck down. */
@@ -127,18 +135,21 @@ export function readCombatControls(controls: CombatControls, dt: number): {
     return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action }
   }
   if (heldTouchAction) return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: heldTouchAction }
+  // The pointer button attacks only when it is not a finger on the touch pad:
+  // a held GUARD or a fresh touch on any pad button is not a swing.
+  const pointerAttacks = locked && controls.pointerArmed && !touchGuardHeld && !hudConsumedWorldPointer()
   // Holding an attack key keeps requesting the attack; the fighter only accepts
   // it once the current swing and its recovery are over, so a held key chains
   // strikes back to back. A fresh press still wins over a key that was held.
   if (inputSystem.isTriggered(InputAction.IA_SECONDARY, PointerEventType.PET_DOWN)) return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'heavy' }
   if (
     inputSystem.isTriggered(InputAction.IA_PRIMARY, PointerEventType.PET_DOWN) ||
-    (locked && controls.pointerArmed && inputSystem.isTriggered(InputAction.IA_POINTER, PointerEventType.PET_DOWN))
+    (pointerAttacks && inputSystem.isTriggered(InputAction.IA_POINTER, PointerEventType.PET_DOWN))
   ) return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'light' }
   if (inputSystem.isPressed(InputAction.IA_SECONDARY)) return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'heavy' }
   if (
     inputSystem.isPressed(InputAction.IA_PRIMARY) ||
-    (locked && controls.pointerArmed && inputSystem.isPressed(InputAction.IA_POINTER))
+    (pointerAttacks && inputSystem.isPressed(InputAction.IA_POINTER))
   ) return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'light' }
   return { acceptsKeys, jumpPressed, blockHeld, dodgePressed }
 }

@@ -6,12 +6,19 @@
 export const HUB = 'hub'
 
 let resolver: (address: string) => string = () => HUB
+let override: (address: string) => string | undefined = () => undefined
 
 export function setPartyLookup(fn: (address: string) => string) {
   resolver = fn
 }
 
+/** Temporary activities (PvP today) can isolate players without becoming dungeon parties. */
+export function setPartyOverride(fn: (address: string) => string | undefined) {
+  override = fn
+}
+
 /** The party id of a running or finished run this address is in, else `HUB`. */
 export function partyOf(address: string): string {
-  return resolver(address.toLowerCase())
+  const id = address.toLowerCase()
+  return override(id) ?? resolver(id)
 }

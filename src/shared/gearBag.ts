@@ -31,8 +31,47 @@ export type GearInstance = {
 
 export type BagKind = 'weapon' | 'armor'
 
-/** How many copies of each kind the bag holds, worn ones aside. */
+/** How many copies of each kind the bag holds to begin with, worn ones aside. */
 export const BAG_CAPS: Record<BagKind, number> = { weapon: 60, armor: 120 }
+/** The Quartermaster sews on this many slots at a time, this many times per kind, for coin that rises each time. */
+export const BAG_STEP = 10
+export const BAG_MAX_EXPANSIONS = 10
+export const BAG_EXPAND_COST = 300
+
+/** Expansions bought per kind; saved in the hero's prefs (settings.ts). */
+const expansions: Record<BagKind, number> = { weapon: 0, armor: 0 }
+
+export function bagExpansions(): Record<BagKind, number> {
+  return { ...expansions }
+}
+
+export function setBagExpansions(weapon: number, armor: number) {
+  expansions.weapon = clampExpansions(weapon)
+  expansions.armor = clampExpansions(armor)
+  revision++
+}
+
+function clampExpansions(n: number): number {
+  return Math.max(0, Math.min(BAG_MAX_EXPANSIONS, Math.floor(Number.isFinite(n) ? n : 0)))
+}
+
+/** The bag's ceiling for `kind` today: the base and every expansion bought. */
+export function bagCap(kind: BagKind): number {
+  return BAG_CAPS[kind] + expansions[kind] * BAG_STEP
+}
+
+/** What the next expansion of `kind` costs, or 0 when there are none left to buy. */
+export function bagExpandCost(kind: BagKind): number {
+  return expansions[kind] >= BAG_MAX_EXPANSIONS ? 0 : BAG_EXPAND_COST * (expansions[kind] + 1)
+}
+
+/** One more expansion of `kind`; false when the bag is as big as it goes. The coin is the caller's to take. */
+export function expandBag(kind: BagKind): boolean {
+  if (expansions[kind] >= BAG_MAX_EXPANSIONS) return false
+  expansions[kind]++
+  revision++
+  return true
+}
 
 /** The pit forges an item this far. */
 export const MAX_LEVEL = 10
@@ -154,7 +193,7 @@ export function bagCount(kind: BagKind): number {
 }
 
 export function bagFull(kind: BagKind): boolean {
-  return bagCount(kind) >= BAG_CAPS[kind]
+  return bagCount(kind) >= bagCap(kind)
 }
 
 export function gearKindOf(item: string): BagKind {

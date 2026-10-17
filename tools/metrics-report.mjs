@@ -157,6 +157,39 @@ for (const d of days) for (const key of Object.keys(raid)) raid[key] += d.raid?.
 line('Went down to it', String(raid.join))
 line('Woke it / broke it / wiped / walked away', `${raid.wake} / ${raid.clear} / ${raid.wipe} / ${raid.abandon}`)
 
+heading('Arena PvP')
+const pvp = {
+  queues: sumTable(days, (d) => d.pvp?.queues),
+  matches: sumTable(days, (d) => d.pvp?.matches),
+  rounds: sum(days, (d) => d.pvp?.rounds),
+  seconds: sum(days, (d) => d.pvp?.seconds),
+  damage: sum(days, (d) => d.pvp?.damage),
+  healing: sum(days, (d) => d.pvp?.healing),
+  disconnects: sum(days, (d) => d.pvp?.disconnects),
+  classes: {},
+  compositions: {}
+}
+for (const d of days) {
+  for (const [key, value] of Object.entries(d.pvp?.classes ?? {})) {
+    const row = pvp.classes[key] ?? (pvp.classes[key] = { plays: 0, wins: 0 })
+    row.plays += value.plays || 0
+    row.wins += value.wins || 0
+  }
+  for (const [key, value] of Object.entries(d.pvp?.compositions ?? {})) {
+    const row = pvp.compositions[key] ?? (pvp.compositions[key] = { plays: 0, wins: 0 })
+    row.plays += value.plays || 0
+    row.wins += value.wins || 0
+  }
+}
+line('Queue entries, 1v1 / 2v2', `${pvp.queues['1v1'] || 0} / ${pvp.queues['2v2'] || 0}`)
+line('Matches, 1v1 / 2v2', `${pvp.matches['1v1'] || 0} / ${pvp.matches['2v2'] || 0}`)
+line('Rounds / average round', `${pvp.rounds} / ${pvp.rounds ? `${(pvp.seconds / pvp.rounds).toFixed(1)} s` : '–'}`)
+line('Damage / healing / disconnects', `${pvp.damage} / ${pvp.healing} / ${pvp.disconnects}`)
+line('Classes (wins / plays)', Object.entries(pvp.classes).sort((a, b) => b[1].plays - a[1].plays)
+  .map(([key, value]) => `${key}: ${value.wins}/${value.plays}`).join(' · ') || '–')
+line('Compositions (wins / plays)', Object.entries(pvp.compositions).sort((a, b) => b[1].plays - a[1].plays).slice(0, 8)
+  .map(([key, value]) => `${key}: ${value.wins}/${value.plays}`).join(' · ') || '–')
+
 heading('Gravewatch')
 const gw = {
   participants: sum(days, (d) => d.gravewatch?.participants),
@@ -221,17 +254,19 @@ if (heroes.length) {
 
 heading('Per day')
 for (const d of days) {
-  console.log(`  ${d.day}  players ${String(d.uniques || 0).padStart(3)}  new ${String(d.new || 0).padStart(3)}  sessions ${String(d.sessions || 0).padStart(3)}  avg ${d.sessions ? minutes(d.seconds / d.sessions).padStart(9) : '        –'}  peak ${String(d.peak || 0).padStart(2)}  runs ${String(Object.values(d.runs ?? {}).reduce((a, r) => a + (r.enter || 0), 0)).padStart(3)}  gravewatch ${String(d.gravewatch?.participants || 0).padStart(3)}  deaths ${String(d.deaths || 0).padStart(3)}`)
+  const pvpMatches = Object.values(d.pvp?.matches ?? {}).reduce((a, n) => a + (Number(n) || 0), 0)
+  console.log(`  ${d.day}  players ${String(d.uniques || 0).padStart(3)}  new ${String(d.new || 0).padStart(3)}  sessions ${String(d.sessions || 0).padStart(3)}  avg ${d.sessions ? minutes(d.seconds / d.sessions).padStart(9) : '        –'}  peak ${String(d.peak || 0).padStart(2)}  runs ${String(Object.values(d.runs ?? {}).reduce((a, r) => a + (r.enter || 0), 0)).padStart(3)}  pvp ${String(pvpMatches).padStart(3)}  gravewatch ${String(d.gravewatch?.participants || 0).padStart(3)}  deaths ${String(d.deaths || 0).padStart(3)}`)
 }
 
 if (csvPath) {
-  const columns = ['day', 'uniques', 'new', 'wau', 'mau', 'sessions', 'seconds', 'peak', 'bounces', 'mobile', 'desktop', 'runs', 'clears', 'wipes', 'deaths', 'xp', 'levelUps', 'upgrades', 'raidJoins', 'raidClears']
+  const columns = ['day', 'uniques', 'new', 'wau', 'mau', 'sessions', 'seconds', 'peak', 'bounces', 'mobile', 'desktop', 'runs', 'clears', 'wipes', 'pvp1v1', 'pvp2v2', 'pvpRounds', 'pvpDisconnects', 'deaths', 'xp', 'levelUps', 'upgrades', 'raidJoins', 'raidClears']
   const rows = all.map((d) => [
     d.day, d.uniques || 0, d.new || 0, d.window?.wau ?? '', d.window?.mau ?? '', d.sessions || 0, d.seconds || 0, d.peak || 0, d.bounces || 0,
     d.platform?.mobile || 0, d.platform?.desktop || 0,
     Object.values(d.runs ?? {}).reduce((a, r) => a + (r.enter || 0), 0),
     Object.values(d.runs ?? {}).reduce((a, r) => a + (r.clear || 0), 0),
     Object.values(d.runs ?? {}).reduce((a, r) => a + (r.wipe || 0), 0),
+    d.pvp?.matches?.['1v1'] || 0, d.pvp?.matches?.['2v2'] || 0, d.pvp?.rounds || 0, d.pvp?.disconnects || 0,
     d.deaths || 0, d.xp || 0, d.levelUps || 0, d.upgrades?.attempt || 0, d.raid?.join || 0, d.raid?.clear || 0
   ])
   writeFileSync(csvPath, [columns.join(','), ...rows.map((r) => r.join(','))].join('\n') + '\n')

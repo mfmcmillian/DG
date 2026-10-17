@@ -432,11 +432,11 @@ export function receivePlayerCombatHit(damage: number, stagger: number, health: 
   if (roamingCombat.health <= 0 || characterRoot === undefined) return false
   const pose = getPlayerCombatPose()
   const killed = hitRoamingCharacter(roamingCombat, health, stagger)
-  setPlayerFacingOverride(undefined)
-  motionEvent = true
   if (pose && damage > 0) fxNumber(Vector3.add(pose.position, Vector3.create(0, 1.9, 0)), `-${damage}`, 'player')
   const yaw = fromYaw ?? (pose ? pose.facing + Math.PI : 0)
   if (killed) {
+    setPlayerFacingOverride(undefined)
+    motionEvent = true
     // The fall plays once and rests on its last frame until the host revives the hero.
     setEquipmentMotion(characterRoot, 'death', true)
     fxSound('death', 0.9)
@@ -444,6 +444,12 @@ export function receivePlayerCombatHit(damage: number, stagger: number, health: 
     hitStopPlayer(0.1)
     return true
   }
+  if (stagger <= 0) {
+    fxSound('hurt', 0.45)
+    return false
+  }
+  setPlayerFacingOverride(undefined)
+  motionEvent = true
   setEquipmentMotion(characterRoot, 'hit', true)
   fxSound('hurt', 0.9)
   kickCrawlerCamera(Vector3.create(Math.sin(yaw) * 0.25, -0.1, Math.cos(yaw) * 0.25))

@@ -22,7 +22,7 @@ import { newGearUid } from './shared/gearBag'
 import {
   etDayKey, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_CLEAR_EMBERS, GW_CRYPT_CLEAR_MULT, GW_CURSE_MS,
   GW_EVENT_END, GW_HAT_STEPS, GW_ITEMS, GW_MULT, GW_MULT_MS, GW_PRICES, GW_ROUNDS_EMBERS, GW_SPIN_COST, GW_TILE_MAX_LEVEL, GW_TILE_POINTS, GW_TILE_POINTS_BIG,
-  GW_GEAR_LEGENDARY, GW_WHEEL, GW_WHEEL_PITY, GwItem, itemLive, tilePay
+  GW_GEAR_LEGENDARY, GW_WHEEL, GW_WHEEL_PITY, GwItem, itemLive, previousItem, tilePay
 } from './shared/gravewatch'
 import { BARROW_YARD, LEVELS, RISING_PARTY } from './shared/levels'
 import {
@@ -396,7 +396,8 @@ async function tell(id: string, note: string) {
     heads: l.held ? Math.max(1, l.heads ?? 1) : 0,
     pity: l.pity ?? 0,
     gear: lastGear.get(id) ?? '',
-    live: GW_ITEMS.filter((item) => itemLive(item, live.won, t) || isDev(id)),
+    // Developers see the Reliquary as players do: the unlock clocks included.
+    live: GW_ITEMS.filter((item) => itemLive(item, live.won, t)),
     won: [...live.won],
     sold: [...live.sold],
     keyed,
@@ -832,10 +833,13 @@ async function redeem(id: string, raw: string) {
   const dev = isDev(id)
   const key = dev && keys.test ? keys.test : keys[item]
   if (!key) return tell(id, 'nokey')
-  if (!itemLive(item, live.won, t) && !dev) return tell(id, 'locked')
+  if (!itemLive(item, live.won, t)) return tell(id, 'locked')
   if (live.sold.includes(item)) return tell(id, 'sold')
   const state = l.redeemed[item]
   if (state === 'granted') return tell(id, 'yours')
+  // The tiers are a ladder: the legendary needs the epic in hand, the mythic the legendary.
+  const previous = previousItem(item)
+  if (previous && l.redeemed[previous] !== 'granted') return tell(id, 'ladder')
   if (state === 'pending') {
     // Still minting, unless it has been long enough for one retry by hand.
     if (!(l.pendingItem === item && l.pendingAt && t - l.pendingAt >= RETRY_AFTER_MS)) return tell(id, 'minting')

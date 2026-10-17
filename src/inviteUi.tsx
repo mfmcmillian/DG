@@ -32,14 +32,15 @@ function who(address: string): string {
 export function InviteToast({ width, top, scale: s }: { width: number; top: number; scale: number }) {
   const invite = incomingInvites()[0]
   if (!invite || myPhase() !== HUB) return null
-  const where = `${t(levelById(invite.level).name)}  ·  ${t(DIFFICULTIES[invite.diff]?.name ?? '')}`
+  const arena = invite.activity === 'arena'
+  const where = arena ? t('Arena team') : `${t(levelById(invite.level).name)}  ·  ${t(DIFFICULTIES[invite.diff]?.name ?? '')}`
   const alpha = Math.min(1, invite.left / 0.5)
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - WIDTH * s) / 2, top },
     width: WIDTH * s, height: HEIGHT * s, padding: { left: 16 * s, right: 12 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', opacity: alpha, pointerFilter: 'none' }}
     uiBackground={{ color: panel }}>
     <UiEntity uiTransform={{ width: (WIDTH - 200) * s, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-      <Label value={t('{name} asks you along', { name: who(invite.from) })} color={white} font="sans-serif" fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
+      <Label value={arena ? t('{name} invites you to the Arena', { name: who(invite.from) }) : t('{name} asks you along', { name: who(invite.from) })} color={white} font="sans-serif" fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: '100%', height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
       <Label value={where} color={gold} font="sans-serif" fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: '100%', height: 18 * s, flexShrink: 0, pointerFilter: 'none' }} />

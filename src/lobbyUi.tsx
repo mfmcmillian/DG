@@ -10,7 +10,7 @@
 
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { uiViewport, wholeCanvas } from './uiScale'
+import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 import { playerDisplayName } from './heroNameTag'
 import { isClientSynced, localAddress } from './multiplayer'
 import { menuColors, MenuAction as Action } from './menuUi'
@@ -51,9 +51,10 @@ const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 /** The create sheet and the party card, at their drawn size. */
 const FRAME = { width: 1040, height: 880 }
-/** The one question, and the list of parties to step into. */
-const FRAME_CHOOSE = { width: 760, height: 440 }
+/** The Play choices, and the list of parties to step into. */
+const FRAME_CHOOSE = { width: 1040, height: 440 }
 const FRAME_JOIN = { width: 760, height: 560 }
+const FRAME_ARENA = { width: 1040, height: 760 }
 const LEFT = 500
 const RIGHT = 420
 let hovered = ''
@@ -61,14 +62,7 @@ let hovered = ''
 /** In virtual pixels of the UI root (uiScale.ts): the sheet fits the room the screen has, and never grows past its drawn size. */
 function layout(frame = FRAME) {
   const { width: screenWidth, height: screenHeight } = uiViewport()
-  const left = 24
-  const right = 24
-  const top = 48
-  const bottom = 24
-  const scale = Math.min((screenWidth - left - right) / frame.width, (screenHeight - top - bottom) / frame.height, 1)
-  const width = frame.width * scale
-  const height = frame.height * scale
-  return { scale, width, height, screenWidth, screenHeight, x: left + (screenWidth - left - right - width) / 2, y: top + (screenHeight - top - bottom - height) / 2 }
+  return { ...sheetLayout(frame, { left: 24, right: 24, top: 48, bottom: 24 }, { maxScale: 1 }), screenWidth, screenHeight }
 }
 
 export function heroLabel(address: string): string {
@@ -275,11 +269,10 @@ function JoinPage({ scale: s, width }: { scale: number; width: number }) {
   </UiEntity>
 }
 
-/** The one question Play asks: lead a party, or follow one. */
-function ChoosePage({ scale: s, width }: { scale: number; width: number }) {
+/** The three things Play offers: a dungeon party, an open party, or the Arena. */
+function ChoosePage({ scale: s, width, party }: { scale: number; width: number; party?: PartyInfo }) {
   const open = openParties().length
-  const cardWidth = (width - 22) / 2
-  // Two big choices, a title and one line each: the words are for reading across a room.
+  const cardWidth = (width - 44) / 3
   const card = (id: string, title: string, line: string, action: ReactEcs.JSX.Element) =>
     <UiEntity key={id} uiTransform={{ width: cardWidth * s, height: 230 * s, padding: { left: 24 * s, right: 24 * s, top: 24 * s, bottom: 24 * s },
       borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}
@@ -291,11 +284,23 @@ function ChoosePage({ scale: s, width }: { scale: number; width: number }) {
       {action}
     </UiEntity>
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-    {card('choose-create', t('Create a party'), t('Pick a fortress and go.'),
-      <Action id="choose-create-go" text={t('Create')} onClick={() => setLobbyPage('create')} width={cardWidth - 48} height={60} scale={s} fontSize={24} primary />)}
+    {card('choose-create', party ? t('Your party') : t('Create a party'), party ? tn(party.members.length, 'One player.', '{n} players.') : t('Pick a fortress and go.'),
+      <Action id="choose-create-go" text={party ? t('Open') : t('Create')} onClick={() => setLobbyPage('create')} width={cardWidth - 48} height={60} scale={s} fontSize={24} primary />)}
     {card('choose-join', t('Join a party'),
-      open > 0 ? tn(open, 'One party has its doors open.', '{n} parties have their doors open.') : t('No parties open right now.'),
-      <Action id="choose-join-go" text={open > 0 ? `${t('Join')}  ·  ${open}` : t('Join')} onClick={() => setLobbyPage('join')} width={cardWidth - 48} height={60} scale={s} fontSize={24} accent="gold" active={open > 0} />)}
+      party ? t('Leave your party first.') : open > 0 ? tn(open, 'One party has its doors open.', '{n} parties have their doors open.') : t('No parties open right now.'),
+      <Action id="choose-join-go" text={open > 0 ? `${t('Join')}  ·  ${open}` : t('Join')} onClick={() => setLobbyPage('join')} width={cardWidth - 48} height={60} scale={s} fontSize={24} accent="gold" active={open > 0} disabled={!!party} />)}
+    {card('choose-arena', t('Arena'), t('Player battles are being prepared.'),
+      <Action id="choose-arena-go" text={t('Coming soon')} onClick={() => undefined} width={cardWidth - 48} height={60} scale={s} fontSize={24} accent="gold" disabled />)}
+  </UiEntity>
+}
+
+/** Keep stale Arena links and invites closed while PvP is offline. */
+function ArenaPage({ scale: s }: { scale: number }) {
+  return <UiEntity uiTransform={{ width: '100%', height: 260 * s, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={t('Coming soon')} font="serif" color={gold} fontSize={42 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 58 * s, pointerFilter: 'none' }} />
+    <Label value={t('Player battles are being prepared.')} color={muted} fontSize={18 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 32 * s, pointerFilter: 'none' }} />
   </UiEntity>
 }
 
@@ -481,17 +486,22 @@ function CreateOrParty({ party }: { party?: PartyInfo }) {
 
 export function LobbyUi() {
   const party = myParty()
-  if (party) return <CreateOrParty party={party} />
   const page = getLobbyState().page
-  if (page === 'create') return <CreateOrParty />
-  if (page === 'join') {
-    const { scale: s } = layout(FRAME_JOIN)
-    return <Sheet frame={FRAME_JOIN} title={t('Join a party')} back={() => setLobbyPage('choose')}>
-      <JoinPage scale={s} width={FRAME_JOIN.width - 80} />
+  if (page === 'arena') {
+    const { scale: s } = layout(FRAME_ARENA)
+    return <Sheet frame={FRAME_ARENA} title={t('Arena')} back={() => setLobbyPage('choose')}>
+      <ArenaPage scale={s} />
     </Sheet>
   }
-  const { scale: s } = layout(FRAME_CHOOSE)
+  if (page === 'create') return <CreateOrParty party={party} />
+  if (page === 'join') {
+    const { scale: s, inner } = layout(FRAME_JOIN)
+    return <Sheet frame={FRAME_JOIN} title={t('Join a party')} back={() => setLobbyPage('choose')}>
+      <JoinPage scale={s} width={inner} />
+    </Sheet>
+  }
+  const { scale: s, inner } = layout(FRAME_CHOOSE)
   return <Sheet frame={FRAME_CHOOSE} title={t('Play')}>
-    <ChoosePage scale={s} width={FRAME_CHOOSE.width - 80} />
+    <ChoosePage scale={s} width={inner} party={party} />
   </Sheet>
 }

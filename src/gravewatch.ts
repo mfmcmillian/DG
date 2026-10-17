@@ -226,7 +226,7 @@ function takeNote(note: string, msg: { spin: number; roll: number[] }, embersBef
     return
   }
   if (note === 'poor' || note === 'guest' || note === 'over') barrowRunRefused()
-  if (note === 'poor' || note === 'miles' || note === 'capped' || note === 'nokey' || note === 'locked') fxSound('error', 0.6)
+  if (note === 'poor' || note === 'miles' || note === 'capped' || note === 'nokey' || note === 'locked' || note === 'ladder') fxSound('error', 0.6)
   const text = noteText(note, embersBefore)
   if (text) {
     sheet.note = text
@@ -245,6 +245,7 @@ function noteText(note: string, embersBefore: number): string {
     case 'capped': return t('No rolls left today. Come back tomorrow.')
     case 'nokey': return t('Not yet available.')
     case 'locked': return t('Not unlocked yet.')
+    case 'ladder': return t('Claim the tier before it first.')
     case 'sold': return t('Sold out.')
     case 'yours': return t('Already yours.')
     case 'owned': return t('This wallet already holds one.')

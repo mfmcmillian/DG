@@ -11,8 +11,9 @@ import { activeBuff, Buff } from './heroVitals'
 import { localXp } from './heroXp'
 import { localAddress } from './multiplayer'
 import { getPlayerCharacterState, getPlayerVitals, isPlayerDemonForm, setPlayerSkillHandlers } from './playerCharacter'
-import { SkillDef, skillInSlot, skillsFor } from './shared/skills'
+import { SkillDef, SKILL_LEVELS, skillInSlot, skillsFor } from './shared/skills'
 import { t } from './i18n'
+import { getPvpState, pvpActive } from './pvp'
 
 export type SkillSlotView = {
   slot: number
@@ -39,7 +40,7 @@ export function initializeHeroSkills() {
   if (initialized) return
   initialized = true
   setPlayerSkillHandlers(
-    (slot) => isPlayerDemonForm() ? undefined : skillInSlot(heroClassId(), slot, localXp().level),
+    (slot) => isPlayerDemonForm() ? undefined : skillInSlot(heroClassId(), slot, pvpActive() ? SKILL_LEVELS[3] : localXp().level),
     (slot, why) => {
       refusal = { slot, why, age: 0 }
       if (why !== 'cooldown') fxSound('block', 0.25)
@@ -54,7 +55,7 @@ export function initializeHeroSkills() {
 
 /** The four slots of the current champion's kit, for the bar. */
 export function skillBar(): SkillSlotView[] {
-  const level = localXp().level
+  const level = pvpActive() ? SKILL_LEVELS[3] : localXp().level
   const vitals = getPlayerVitals()
   return skillsFor(heroClassId()).map((def) => ({
     slot: def.slot, def, unlocked: level >= def.level,
@@ -75,6 +76,26 @@ export function myBuff(): Readonly<Buff> | undefined {
 /** How the bar and the tooltips describe what a skill does, in the player's language. */
 export function skillSummaryText(def: SkillDef): string {
   const e = def.effect
+  if (pvpActive()) {
+    switch (e.kind) {
+      case 'strike': return `PvP · ${e.all ? 'all targets' : 'one target'} · ${Math.round(e.mult * 72)}% heavy damage`
+      case 'zone': return `PvP · ${e.radius} m area · ${e.ticks} × ${Math.round(e.mult * 72)}% heavy damage`
+      case 'shot': return `PvP · ${e.variant} shot · ${Math.round(e.mult * 72)}% heavy damage${e.variant === 'chain' ? ' · jumps deal 60%' : ''}`
+      case 'aura': {
+        const parts: string[] = ['PvP']
+        const healingScale = def.id === 'mend' && getPvpState().mode === 2 ? 0.4 : 0.6
+        if (e.heal) parts.push(`+${Math.round(e.heal * healingScale)} health`)
+        if (e.might !== 1) parts.push(`+${Math.round((e.might - 1) * 65)}% damage`)
+        if (e.toughness !== 1) parts.push(`${def.id === 'arcane_shield' ? -15 : Math.round((e.toughness - 1) * 65)}% damage taken`)
+        if (e.seconds) parts.push(`${e.seconds} s`)
+        return parts.join(' · ')
+      }
+      case 'line': return `PvP · ${e.range} m line · ${Math.round(e.mult * 72)}% heavy damage`
+      case 'summon': return 'PvP · Spectral Guard · +15% damage · 5% damage reduction · 12 s'
+      case 'drain': return `PvP · ${e.ticks} draining pulses · up to ${Math.round(e.healCap * 0.6)} health`
+      case 'transform': return 'PvP · Demon form · +30% damage · 10% damage reduction · 12 s'
+    }
+  }
   switch (e.kind) {
     case 'strike': return `${e.all ? t('Everyone') : t('One enemy')} ${t('within {n} m', { n: e.range })} · ${t('{pct}% heavy damage', { pct: Math.round(e.mult * 100) })}`
     case 'zone': return `${t('{n} m circle', { n: e.radius })}${e.at === 'aim' ? ` ${t('where you aim')}` : ` ${t('around you')}`} · ${e.ticks > 1 ? t('{hits} hits over {seconds} s', { hits: e.ticks, seconds: e.seconds }) : t('one hit')}`

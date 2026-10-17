@@ -8,7 +8,7 @@ import { executeTask } from '@dcl/sdk/ecs'
 import { getRealm } from '~system/Runtime'
 import { localAddress } from './multiplayer'
 import { getSettings } from './settings'
-import { DEVELOPERS } from './shared/developers'
+import { DEVELOPERS, SUPER_ADMIN } from './shared/developers'
 
 let preview = false
 let asked = false
@@ -30,6 +30,10 @@ function askRealm() {
 export function isDeveloper(): boolean {
   askRealm()
   return preview || DEVELOPERS.has(localAddress())
+}
+
+export function isSuperAdmin(): boolean {
+  return localAddress() === SUPER_ADMIN
 }
 
 /** The developer switch is on and this player is allowed to have it. */

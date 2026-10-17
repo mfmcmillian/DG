@@ -12,14 +12,24 @@
 export type GwItem = 'w1' | 'w2' | 'w3'
 export const GW_ITEMS: readonly GwItem[] = ['w1', 'w2', 'w3']
 
-/** Ember prices: common/uncommon, legendary, mythic. Retuned after the first week. */
-export const GW_PRICES: Record<GwItem, number> = { w1: 300, w2: 1500, w3: 3000 }
+/** Ember prices: epic, legendary, mythic. Each tier is sold only to a hero who holds the one before it. */
+export const GW_PRICES: Record<GwItem, number> = { w1: 300, w2: 3000, w3: 10000 }
 
-/** What the cards say about each item (thumbnails are placeholders until the URNs arrive). */
+/** The tier a hero must already hold before buying `item`; none for the first. */
+export function previousItem(item: GwItem): GwItem | undefined {
+  const i = GW_ITEMS.indexOf(item)
+  return i > 0 ? GW_ITEMS[i - 1] : undefined
+}
+
+/**
+ * What the cards say about each item: the "DoA Halloween 2026" collection
+ * (0x36a8a03f5c048953b0ceda9e05755df3f1004ae8), the abducted-by-an-alien
+ * costume in three colours: blue (item 1), green (item 2), red (item 0).
+ */
 export const GW_ITEM_INFO: Record<GwItem, { name: string; rarity: string; picture: string }> = {
-  w1: { name: 'Gravewatch Lantern', rarity: 'Uncommon', picture: 'images/gravewatch/w1.png' },
-  w2: { name: 'Lich\'s Mantle', rarity: 'Legendary', picture: 'images/gravewatch/w2.png' },
-  w3: { name: 'Crown of the Rising', rarity: 'Mythic', picture: 'images/gravewatch/w3.png' }
+  w1: { name: 'I waved at the weird lights.', rarity: 'Epic', picture: 'images/gravewatch/w1.png' },
+  w2: { name: 'Apparently, that means yes.', rarity: 'Legendary', picture: 'images/gravewatch/w2.png' },
+  w3: { name: 'Now I\'m Earth\'s ambassador.', rarity: 'Mythic', picture: 'images/gravewatch/w3.png' }
 }
 
 // --- embers: sources and caps, all per ET day -----------------------------------------
@@ -157,8 +167,8 @@ export const GW_RISING_UNLOCKS: Record<number, GwItem> = {
   [Date.UTC(2026, 9, 18, 1, 15)]: 'w2',
   [Date.UTC(2026, 10, 1, 1, 15)]: 'w3'
 }
-/** Backstops, in case nobody wins: W2 Oct 20 9 PM ET, W3 Oct 31 9 PM ET. */
-export const GW_BACKSTOPS: Record<GwItem, number> = { w1: 0, w2: 1792544400000, w3: 1793494800000 }
+/** Backstops, in case nobody wins: W2 Tue Oct 20 9 PM ET, W3 Tue Nov 3 9 PM ET (each after its Rising). */
+export const GW_BACKSTOPS: Record<GwItem, number> = { w1: 0, w2: 1792544400000, w3: 1793757600000 }
 /** Earning and redeeming both stop here: Nov 7, 9 PM EST. */
 export const GW_EVENT_END = 1794103200000
 

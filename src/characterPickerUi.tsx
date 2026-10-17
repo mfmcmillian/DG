@@ -1,6 +1,8 @@
 import ReactEcs, { Label, ReactEcsRenderer, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
-import { uiViewport, VIRTUAL_SCREEN, wholeCanvas } from './uiScale'
+import { executeTask } from '@dcl/sdk/ecs'
+import { getExplorerInformation } from '~system/Runtime'
+import { uiRendererOptions, uiViewport, wholeCanvas } from './uiScale'
 import { getInventoryState } from './inventory'
 import { InventoryUi } from './inventoryUi'
 import { getCombatState } from './combat'
@@ -321,6 +323,7 @@ function MovedScreen() {
 function TitleScreen() {
   if (hasMoved()) return <MovedScreen />
   const { s, screenWidth, screenHeight, left, right, top, bottom } = titleLayout()
+  const mobile = uiViewport().mobile
   const created = getPickerState().hasCreatedCharacter
   const ready = isTitleReady()
   const saved = getHeroSaveState()
@@ -350,10 +353,14 @@ function TitleScreen() {
       </UiEntity>
     </UiEntity>
     <UiEntity uiTransform={{ positionType: 'absolute', position: { left: left + 24 * s, bottom: bottom + 20 * s }, flexDirection: 'column', pointerFilter: 'none' }}>
-      <LanguageRow scale={s} />
+      {!mobile && <LanguageRow scale={s} />}
       <Label value={`v${GAME_VERSION}`} color={gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: 160 * s, height: 20 * s, margin: { top: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     </UiEntity>
+    {/* A phone's flags are thumb-sized, a 3x2 grid in the top right corner. */}
+    {mobile && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: right + 24 * s, top: top + 16 * s }, pointerFilter: 'none' }}>
+      <LanguageRow scale={s * 2.2} columns={3} caption="below" align="center" />
+    </UiEntity>}
     <UiEntity uiTransform={{ positionType: 'absolute', position: { right: right + 28 * s, bottom: bottom + 28 * s }, pointerFilter: 'none' }}>
       <Action id="title-updates" text={t('Updates')} onClick={() => { updatesOpen = !updatesOpen }} primary accent="green" width={170} height={54} scale={s} fontSize={20} />
     </UiEntity>
@@ -558,12 +565,20 @@ function Picker() {
 }
 
 export function setupCharacterPickerUi() {
-  ReactEcsRenderer.setUiRenderer(
-    () => sceneTransitionActive() ? <SceneTransitionUi /> : tutorialActive() ? <TutorialOverlay /> : getCombatState().open ? <CombatUi /> : getInventoryState().open ? <InventoryUi />
-      : isTitleOpen() ? <TitleScreen /> : getPickerState().open ? <Picker />
-        : isSettingsOpen() ? <SettingsUi /> : isBarrowRunOpen() ? <BarrowRunUi /> : isGravewatchOpen() ? <GravewatchUi /> : getLobbyState().open ? <LobbyUi /> : isUpgradePickerOpen() ? <UpgradeUi /> : isSellOpen() ? <SellUi /> : <WorldHudUi />,
-    // Every layout is drawn in virtual pixels of one screen (uiScale.ts); the SDK
-    // scales it to the canvas and keeps the root inside the device's safe margins.
-    { virtualWidth: VIRTUAL_SCREEN.width, virtualHeight: VIRTUAL_SCREEN.height, screenInset: 'device' }
-  )
+  const root = () => sceneTransitionActive() ? <SceneTransitionUi /> : tutorialActive() ? <TutorialOverlay /> : getCombatState().open ? <CombatUi /> : getInventoryState().open ? <InventoryUi />
+    : isTitleOpen() ? <TitleScreen /> : getPickerState().open ? <Picker />
+      : isSettingsOpen() ? <SettingsUi /> : isBarrowRunOpen() ? <BarrowRunUi /> : isGravewatchOpen() ? <GravewatchUi /> : getLobbyState().open ? <LobbyUi /> : isUpgradePickerOpen() ? <UpgradeUi /> : isSellOpen() ? <SellUi /> : <WorldHudUi />
+  // Every layout is drawn in virtual pixels of one screen (uiScale.ts); the SDK
+  // scales it to the whole canvas.
+  ReactEcsRenderer.setUiRenderer(root, uiRendererOptions())
+  // The explorer says what platform this is only after main() has run; a phone
+  // gets its own, larger-drawing virtual screen once the answer is in.
+  executeTask(async () => {
+    try {
+      const info = await getExplorerInformation({})
+      if (info.platform.toLowerCase() === 'mobile') ReactEcsRenderer.setUiRenderer(root, uiRendererOptions(true))
+    } catch {
+      // Desktop sizing stands.
+    }
+  })
 }

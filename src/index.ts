@@ -54,6 +54,7 @@ import { initializeHeroSkills } from './heroSkills'
 import { initializePartyServer } from './partyServer'
 import { initializeTutorial } from './tutorial'
 import { initializeGiftDrop } from './giftDrop'
+import { initializePvp } from './pvp'
 import { HUB_LEVEL } from './shared/levels'
 export async function main() {
   // Ask the runtime directly rather than reading the SDK's isServer() atom: that
@@ -126,6 +127,7 @@ function initClient() {
   // Lobby mirror and saved hero ride on the room; a client that goes solo also
   // hosts the party registry itself (see partyServer's onHostStart binding).
   initializeParty()
+  initializePvp()
   initializeHeroSave()
   initializeTutorial()
   initializeHeroXp()

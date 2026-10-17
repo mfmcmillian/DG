@@ -17,10 +17,13 @@ const PROMPT_AT = Vector3.create(0, 1.55, 0)
 type ChestState = { id: number; x: number; z: number; claimed: boolean }
 type DropState = { drop: number; ends: number; eligible: string[]; winners: string[]; chests: ChestState[] }
 type ChestView = { root: Entity; glow: Entity; label: Entity }
+export type GiftDropAdminState = { allowed: boolean; superAdmin: boolean; hosts: string[]; note: string }
 
 let state: DropState = { drop: 0, ends: 0, eligible: [], winners: [], chests: [] }
 let views: ChestView[] = []
 let clientStarted = false
+const admin: GiftDropAdminState = { allowed: false, superAdmin: false, hosts: [], note: '' }
+let adminAskedAt = 0
 
 function normalized(values: string[]): string[] {
   return values.map((value) => value.toLowerCase())
@@ -111,6 +114,14 @@ export function initializeGiftDrop() {
     }
     updateViews()
   })
+  onNet('giftDropAdmin', (msg) => {
+    Object.assign(admin, {
+      allowed: msg.allowed,
+      superAdmin: msg.superAdmin,
+      hosts: normalized(msg.hosts),
+      note: msg.note
+    })
+  })
   registerHallPromptTarget(nearestChest)
   engine.addSystem(() => {
     if (state.ends && state.ends <= Date.now()) updateViews()
@@ -125,4 +136,21 @@ export function initializeGiftDrop() {
 
 export function startGiftDrop() {
   sendNet('giftDropAct', { action: 'start', drop: 0, chest: -1 })
+}
+
+export function getGiftDropAdmin(): Readonly<GiftDropAdminState> {
+  const now = Date.now()
+  if (now - adminAskedAt >= 3000) {
+    adminAskedAt = now
+    sendNet('giftDropAct', { action: 'adminState', drop: 0, chest: -1 })
+  }
+  return admin
+}
+
+export function addGiftDropHost(wallet: string) {
+  sendNet('giftDropAct', { action: `addHost:${wallet}`, drop: 0, chest: -1 })
+}
+
+export function removeGiftDropHost(wallet: string) {
+  sendNet('giftDropAct', { action: `removeHost:${wallet}`, drop: 0, chest: -1 })
 }
