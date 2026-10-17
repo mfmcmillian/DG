@@ -290,9 +290,9 @@ export function allWeapons(): EquipmentItem[] {
   return EQUIPMENT_ITEMS.filter((item) => !!item.weapon)
 }
 
-/** The weapons ordinary drops draw from: everything but the Pride tier. */
+/** The weapons ordinary drops draw from: everything but the Pride tier and the enemies' own. */
 function lootWeapons(): EquipmentItem[] {
-  return allWeapons().filter((item) => !item.weapon!.pride)
+  return allWeapons().filter((item) => !item.weapon!.pride && !item.weapon!.npc)
 }
 
 /** A Pride weapon somebody in `pool` can wield, or '' when the pack has none for them. */

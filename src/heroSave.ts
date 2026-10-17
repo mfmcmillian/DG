@@ -6,7 +6,7 @@
 import { engine } from '@dcl/sdk/ecs'
 import { getCommittedAppearance, normalizeAppearance, setCommittedAppearance } from './appearance'
 import { adoptSavedCharacter, CHARACTERS, getEquippedCharacter, getPickerState } from './characterPicker'
-import { EQUIPMENT_SLOTS, EquipmentLoadout, getEquipmentItemOrNull } from './equipmentCatalog'
+import { currentItemId, EQUIPMENT_SLOTS, EquipmentLoadout, getEquipmentItemOrNull } from './equipmentCatalog'
 import {
   EquipmentCopies, getCommittedCopies, getCommittedLoadout, reconcileCommittedCopies, setCommittedCopy, setCommittedLoadout
 } from './equipmentState'
@@ -77,7 +77,12 @@ export function initializeHeroSave() {
     const savedCopies = loadSavedLoadouts(msg.loadouts)
     const prefs = parsePrefs(msg.prefs)
     if (prefs.bg) {
-      loadBag(msg.bag)
+      // "uid|item|...": a retired item becomes what replaced it, copy, rarity, level and affix intact.
+      loadBag(msg.bag.map((entry) => {
+        const fields = entry.split('|')
+        if (fields[1]) fields[1] = currentItemId(fields[1])
+        return fields.join('|')
+      }))
     } else {
       // A save from before the bag (2.8.34 and earlier): one copy per unlocked
       // item, at the rarity and level `ups` gave it. Before 2.8.6 the pit raised
@@ -90,7 +95,10 @@ export function initializeHeroSave() {
         const [rank, level] = entry.slice(at + 1).split('/').map(Number)
         return `${id}:0/${Math.max(level || 1, 1 + (rank || 0) * 2)}`
       })
-      convertLegacyBag(msg.unlocks, ups, printedRankOf)
+      convertLegacyBag(msg.unlocks.map(currentItemId), ups.map((entry) => {
+        const at = entry.lastIndexOf(':')
+        return at <= 0 ? entry : currentItemId(entry.slice(0, at)) + entry.slice(at)
+      }), printedRankOf)
       // Before 2.8.0 a hero started in a set of its class (Elven Warden, Sorcerer,
       // Paladin, Northman) that was never gated; now those drop in their realms.
       // A hero still wearing any of it owns the whole set, so nothing is taken away.

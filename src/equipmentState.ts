@@ -1,4 +1,5 @@
 import {
+  currentItemId,
   DEFAULT_LOADOUTS,
   EQUIPMENT_ITEMS,
   EQUIPMENT_SLOTS,
@@ -15,8 +16,10 @@ const committedLoadouts = new Map<string, EquipmentLoadout>()
 const committedCopies = new Map<string, EquipmentCopies>()
 const VIRTUAL_COPY = 's:'
 
+/** The id as this build knows it (a retired weapon in a save is its replacement), or undefined when it is nothing for the slot. */
 function validItemId(id: string | undefined, slot: EquipmentSlot): string | undefined {
-  return EQUIPMENT_ITEMS.find((item) => item.id === id && item.slot === slot)?.id
+  const current = id === undefined ? id : currentItemId(id)
+  return EQUIPMENT_ITEMS.find((item) => item.id === current && item.slot === slot)?.id
 }
 
 function copyItem(uid: string | undefined, slot: EquipmentSlot): string | undefined {

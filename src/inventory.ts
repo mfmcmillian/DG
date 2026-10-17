@@ -143,9 +143,9 @@ const GATED = new Set<string>(GATED_ITEMS)
 /** The uid a starter's free copy goes by in the backpack. */
 export const FREE_COPY = 's:'
 
-/** Gear the hero's class can use: a weapon of its classes, armor cut for it (empty slots always pass). */
+/** Gear the hero's class can use: a weapon of its classes (the enemies' own excluded), armor cut for it (empty slots always pass). */
 function usableByHero(item: EquipmentItem, characterId: string = getEquippedCharacter().id): boolean {
-  if (item.weapon) return classAllowsWeapon(characterId, item.weapon.class)
+  if (item.weapon) return !item.weapon.npc && classAllowsWeapon(characterId, item.weapon.class)
   return classAllowsArmor(characterId, item.hero)
 }
 
@@ -178,7 +178,7 @@ export function isInventoryItemLocked(id: string): boolean {
 /** Developer: hand over one copy of every loot weapon and armor piece so they can be inspected on the hero. Saved with the hero like any find. */
 export function unlockAllWeapons(): number {
   let granted = 0
-  for (const id of GATED_ITEMS) if (!ownsGear(id) && addGear(id, 0, 1, `d-${id}`, true)) granted++
+  for (const id of GATED_ITEMS) if (!getEquipmentItemOrNull(id)?.weapon?.npc && !ownsGear(id) && addGear(id, 0, 1, `d-${id}`, true)) granted++
   return granted
 }
 

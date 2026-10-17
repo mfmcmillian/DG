@@ -35,40 +35,8 @@
     "src": "models/native/weapons/bw-recurve-03.glb",
     "hand": "l"
   },
-  "bw-recurve-04": {
-    "src": "models/native/weapons/bw-recurve-04.glb",
-    "hand": "l"
-  },
-  "bw-recurve-05": {
-    "src": "models/native/weapons/bw-recurve-05.glb",
-    "hand": "l"
-  },
-  "bw-recurve-06": {
-    "src": "models/native/weapons/bw-recurve-06.glb",
-    "hand": "l"
-  },
-  "bw-recurve-07": {
-    "src": "models/native/weapons/bw-recurve-07.glb",
-    "hand": "l"
-  },
-  "bw-recurve-08": {
-    "src": "models/native/weapons/bw-recurve-08.glb",
-    "hand": "l"
-  },
-  "bw-recurve-09": {
-    "src": "models/native/weapons/bw-recurve-09.glb",
-    "hand": "l"
-  },
-  "bw-recurve-10": {
-    "src": "models/native/weapons/bw-recurve-10.glb",
-    "hand": "l"
-  },
   "df-axe-01": {
     "src": "models/native/weapons/df-axe-01.glb",
-    "hand": "r"
-  },
-  "df-axe-01-gold": {
-    "src": "models/native/weapons/df-axe-01-gold.glb",
     "hand": "r"
   },
   "df-club-01": {
@@ -79,20 +47,8 @@
     "src": "models/native/weapons/df-hammer-01.glb",
     "hand": "r"
   },
-  "df-hammer-01-gold": {
-    "src": "models/native/weapons/df-hammer-01-gold.glb",
-    "hand": "r"
-  },
   "df-mace-01": {
     "src": "models/native/weapons/df-mace-01.glb",
-    "hand": "r"
-  },
-  "df-mace-02": {
-    "src": "models/native/weapons/df-mace-02.glb",
-    "hand": "r"
-  },
-  "df-saw-01": {
-    "src": "models/native/weapons/df-saw-01.glb",
     "hand": "r"
   },
   "df-scythe-01": {
@@ -107,60 +63,20 @@
     "src": "models/native/weapons/df-staff-02.glb",
     "hand": "r"
   },
-  "df-staff-03": {
-    "src": "models/native/weapons/df-staff-03.glb",
-    "hand": "r"
-  },
   "df-sword-01": {
     "src": "models/native/weapons/df-sword-01.glb",
-    "hand": "r"
-  },
-  "df-sword-01-ember": {
-    "src": "models/native/weapons/df-sword-01-ember.glb",
-    "hand": "r"
-  },
-  "df-sword-01-gold": {
-    "src": "models/native/weapons/df-sword-01-gold.glb",
     "hand": "r"
   },
   "df-sword-02": {
     "src": "models/native/weapons/df-sword-02.glb",
     "hand": "r"
   },
-  "df-sword-02-frost": {
-    "src": "models/native/weapons/df-sword-02-frost.glb",
-    "hand": "r"
-  },
-  "df-sword-02-gold": {
-    "src": "models/native/weapons/df-sword-02-gold.glb",
-    "hand": "r"
-  },
-  "df-sword-03": {
-    "src": "models/native/weapons/df-sword-03.glb",
-    "hand": "r"
-  },
-  "df-sword-03-gold": {
-    "src": "models/native/weapons/df-sword-03-gold.glb",
-    "hand": "r"
-  },
-  "dk-axe-01": {
-    "src": "models/native/weapons/dk-axe-01.glb",
-    "hand": "r"
-  },
   "dk-axe-02": {
     "src": "models/native/weapons/dk-axe-02.glb",
     "hand": "r"
   },
-  "dk-cleaver-01": {
-    "src": "models/native/weapons/dk-cleaver-01.glb",
-    "hand": "r"
-  },
   "dk-halberd-01": {
     "src": "models/native/weapons/dk-halberd-01.glb",
-    "hand": "r"
-  },
-  "dk-halberd-02": {
-    "src": "models/native/weapons/dk-halberd-02.glb",
     "hand": "r"
   },
   "dk-hammer-01": {
@@ -169,14 +85,6 @@
   },
   "dk-mace-01": {
     "src": "models/native/weapons/dk-mace-01.glb",
-    "hand": "r"
-  },
-  "dk-mace-02": {
-    "src": "models/native/weapons/dk-mace-02.glb",
-    "hand": "r"
-  },
-  "dk-polearm-01": {
-    "src": "models/native/weapons/dk-polearm-01.glb",
     "hand": "r"
   },
   "dk-scythe-01": {
@@ -191,16 +99,8 @@
     "src": "models/native/weapons/dk-staff-01.glb",
     "hand": "r"
   },
-  "dk-staff-02": {
-    "src": "models/native/weapons/dk-staff-02.glb",
-    "hand": "r"
-  },
   "dk-sword-01": {
     "src": "models/native/weapons/dk-sword-01.glb",
-    "hand": "r"
-  },
-  "dk-sword-02": {
-    "src": "models/native/weapons/dk-sword-02.glb",
     "hand": "r"
   },
   "dk-sword-03": {
@@ -211,132 +111,20 @@
     "src": "models/native/weapons/dr-axe-large-01.glb",
     "hand": "r"
   },
-  "dr-axe-large-02": {
-    "src": "models/native/weapons/dr-axe-large-02.glb",
-    "hand": "r"
-  },
-  "dr-axe-large-03": {
-    "src": "models/native/weapons/dr-axe-large-03.glb",
-    "hand": "r"
-  },
-  "dr-axe-large-04": {
-    "src": "models/native/weapons/dr-axe-large-04.glb",
-    "hand": "r"
-  },
   "dr-axe-large-05": {
     "src": "models/native/weapons/dr-axe-large-05.glb",
-    "hand": "r"
-  },
-  "dr-axe-large-06": {
-    "src": "models/native/weapons/dr-axe-large-06.glb",
-    "hand": "r"
-  },
-  "dr-axe-large-07": {
-    "src": "models/native/weapons/dr-axe-large-07.glb",
     "hand": "r"
   },
   "dr-axe-small-01": {
     "src": "models/native/weapons/dr-axe-small-01.glb",
     "hand": "r"
   },
-  "dr-axe-small-02": {
-    "src": "models/native/weapons/dr-axe-small-02.glb",
-    "hand": "r"
-  },
-  "dr-axe-small-03": {
-    "src": "models/native/weapons/dr-axe-small-03.glb",
-    "hand": "r"
-  },
-  "dr-axe-small-04": {
-    "src": "models/native/weapons/dr-axe-small-04.glb",
-    "hand": "r"
-  },
-  "dr-axe-small-05": {
-    "src": "models/native/weapons/dr-axe-small-05.glb",
-    "hand": "r"
-  },
-  "dr-axe-small-06": {
-    "src": "models/native/weapons/dr-axe-small-06.glb",
-    "hand": "r"
-  },
   "dr-knife-large-01": {
     "src": "models/native/weapons/dr-knife-large-01.glb",
     "hand": "r"
   },
-  "dr-knife-large-02": {
-    "src": "models/native/weapons/dr-knife-large-02.glb",
-    "hand": "r"
-  },
-  "dr-knife-medium-01": {
-    "src": "models/native/weapons/dr-knife-medium-01.glb",
-    "hand": "r"
-  },
-  "dr-knife-small-01": {
-    "src": "models/native/weapons/dr-knife-small-01.glb",
-    "hand": "r"
-  },
-  "dr-knife-small-02": {
-    "src": "models/native/weapons/dr-knife-small-02.glb",
-    "hand": "r"
-  },
   "dr-mace-large-01": {
     "src": "models/native/weapons/dr-mace-large-01.glb",
-    "hand": "r"
-  },
-  "dr-mace-large-02": {
-    "src": "models/native/weapons/dr-mace-large-02.glb",
-    "hand": "r"
-  },
-  "dr-mace-large-03": {
-    "src": "models/native/weapons/dr-mace-large-03.glb",
-    "hand": "r"
-  },
-  "dr-mace-large-05": {
-    "src": "models/native/weapons/dr-mace-large-05.glb",
-    "hand": "r"
-  },
-  "dr-mace-medium-01": {
-    "src": "models/native/weapons/dr-mace-medium-01.glb",
-    "hand": "r"
-  },
-  "dr-mace-medium-02": {
-    "src": "models/native/weapons/dr-mace-medium-02.glb",
-    "hand": "r"
-  },
-  "dr-mace-medium-03": {
-    "src": "models/native/weapons/dr-mace-medium-03.glb",
-    "hand": "r"
-  },
-  "dr-spear-01": {
-    "src": "models/native/weapons/dr-spear-01.glb",
-    "hand": "r"
-  },
-  "dr-spear-02": {
-    "src": "models/native/weapons/dr-spear-02.glb",
-    "hand": "r"
-  },
-  "dr-spear-03": {
-    "src": "models/native/weapons/dr-spear-03.glb",
-    "hand": "r"
-  },
-  "dr-spear-04": {
-    "src": "models/native/weapons/dr-spear-04.glb",
-    "hand": "r"
-  },
-  "dr-spear-05": {
-    "src": "models/native/weapons/dr-spear-05.glb",
-    "hand": "r"
-  },
-  "dr-spear-06": {
-    "src": "models/native/weapons/dr-spear-06.glb",
-    "hand": "r"
-  },
-  "dr-spear-07": {
-    "src": "models/native/weapons/dr-spear-07.glb",
-    "hand": "r"
-  },
-  "dr-spear-08": {
-    "src": "models/native/weapons/dr-spear-08.glb",
     "hand": "r"
   },
   "dr-staff-01": {
@@ -347,152 +135,8 @@
     "src": "models/native/weapons/dr-staff-02.glb",
     "hand": "r"
   },
-  "dr-staff-03": {
-    "src": "models/native/weapons/dr-staff-03.glb",
-    "hand": "r"
-  },
-  "dr-staff-04": {
-    "src": "models/native/weapons/dr-staff-04.glb",
-    "hand": "r"
-  },
-  "dr-staff-05": {
-    "src": "models/native/weapons/dr-staff-05.glb",
-    "hand": "r"
-  },
-  "dr-staff-06": {
-    "src": "models/native/weapons/dr-staff-06.glb",
-    "hand": "r"
-  },
-  "dr-staff-07": {
-    "src": "models/native/weapons/dr-staff-07.glb",
-    "hand": "r"
-  },
-  "dr-staff-08": {
-    "src": "models/native/weapons/dr-staff-08.glb",
-    "hand": "r"
-  },
-  "dr-staff-09": {
-    "src": "models/native/weapons/dr-staff-09.glb",
-    "hand": "r"
-  },
-  "dr-staff-10": {
-    "src": "models/native/weapons/dr-staff-10.glb",
-    "hand": "r"
-  },
-  "dr-staff-11": {
-    "src": "models/native/weapons/dr-staff-11.glb",
-    "hand": "r"
-  },
-  "dr-staff-12": {
-    "src": "models/native/weapons/dr-staff-12.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-01": {
-    "src": "models/native/weapons/dr-sword-large-01.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-02": {
-    "src": "models/native/weapons/dr-sword-large-02.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-03": {
-    "src": "models/native/weapons/dr-sword-large-03.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-04": {
-    "src": "models/native/weapons/dr-sword-large-04.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-05": {
-    "src": "models/native/weapons/dr-sword-large-05.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-06": {
-    "src": "models/native/weapons/dr-sword-large-06.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-07": {
-    "src": "models/native/weapons/dr-sword-large-07.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-08": {
-    "src": "models/native/weapons/dr-sword-large-08.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-09": {
-    "src": "models/native/weapons/dr-sword-large-09.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-10": {
-    "src": "models/native/weapons/dr-sword-large-10.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-11": {
-    "src": "models/native/weapons/dr-sword-large-11.glb",
-    "hand": "r"
-  },
-  "dr-sword-large-12": {
-    "src": "models/native/weapons/dr-sword-large-12.glb",
-    "hand": "r"
-  },
   "dr-sword-medium-01": {
     "src": "models/native/weapons/dr-sword-medium-01.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-02": {
-    "src": "models/native/weapons/dr-sword-medium-02.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-03": {
-    "src": "models/native/weapons/dr-sword-medium-03.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-04": {
-    "src": "models/native/weapons/dr-sword-medium-04.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-05": {
-    "src": "models/native/weapons/dr-sword-medium-05.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-06": {
-    "src": "models/native/weapons/dr-sword-medium-06.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-07": {
-    "src": "models/native/weapons/dr-sword-medium-07.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-08": {
-    "src": "models/native/weapons/dr-sword-medium-08.glb",
-    "hand": "r"
-  },
-  "dr-sword-medium-09": {
-    "src": "models/native/weapons/dr-sword-medium-09.glb",
-    "hand": "r"
-  },
-  "dr-sword-small-01": {
-    "src": "models/native/weapons/dr-sword-small-01.glb",
-    "hand": "r"
-  },
-  "dr-sword-small-02": {
-    "src": "models/native/weapons/dr-sword-small-02.glb",
-    "hand": "r"
-  },
-  "dr-sword-small-03": {
-    "src": "models/native/weapons/dr-sword-small-03.glb",
-    "hand": "r"
-  },
-  "dr-sword-small-04": {
-    "src": "models/native/weapons/dr-sword-small-04.glb",
-    "hand": "r"
-  },
-  "dr-sword-small-05": {
-    "src": "models/native/weapons/dr-sword-small-05.glb",
-    "hand": "r"
-  },
-  "dr-sword-small-06": {
-    "src": "models/native/weapons/dr-sword-small-06.glb",
     "hand": "r"
   },
   "dr-warhammer-large-01": {
@@ -503,48 +147,12 @@
     "src": "models/native/weapons/dr-warhammer-large-02.glb",
     "hand": "r"
   },
-  "dr-warhammer-large-03": {
-    "src": "models/native/weapons/dr-warhammer-large-03.glb",
-    "hand": "r"
-  },
   "dr-warhammer-large-04": {
     "src": "models/native/weapons/dr-warhammer-large-04.glb",
     "hand": "r"
   },
-  "dr-warhammer-small-01": {
-    "src": "models/native/weapons/dr-warhammer-small-01.glb",
-    "hand": "r"
-  },
-  "dr-warhammer-small-02": {
-    "src": "models/native/weapons/dr-warhammer-small-02.glb",
-    "hand": "r"
-  },
   "er-axe-01": {
     "src": "models/native/weapons/er-axe-01.glb",
-    "hand": "r"
-  },
-  "er-axe-02": {
-    "src": "models/native/weapons/er-axe-02.glb",
-    "hand": "r"
-  },
-  "er-axe-03": {
-    "src": "models/native/weapons/er-axe-03.glb",
-    "hand": "r"
-  },
-  "er-axe-04": {
-    "src": "models/native/weapons/er-axe-04.glb",
-    "hand": "r"
-  },
-  "er-axe-05": {
-    "src": "models/native/weapons/er-axe-05.glb",
-    "hand": "r"
-  },
-  "er-axe-06": {
-    "src": "models/native/weapons/er-axe-06.glb",
-    "hand": "r"
-  },
-  "er-axe-07": {
-    "src": "models/native/weapons/er-axe-07.glb",
     "hand": "r"
   },
   "er-bow-01": {
@@ -575,54 +183,6 @@
     "src": "models/native/weapons/er-dagger-01.glb",
     "hand": "r"
   },
-  "er-dagger-02": {
-    "src": "models/native/weapons/er-dagger-02.glb",
-    "hand": "r"
-  },
-  "er-dagger-03": {
-    "src": "models/native/weapons/er-dagger-03.glb",
-    "hand": "r"
-  },
-  "er-dagger-04": {
-    "src": "models/native/weapons/er-dagger-04.glb",
-    "hand": "r"
-  },
-  "er-dagger-05": {
-    "src": "models/native/weapons/er-dagger-05.glb",
-    "hand": "r"
-  },
-  "er-dagger-06": {
-    "src": "models/native/weapons/er-dagger-06.glb",
-    "hand": "r"
-  },
-  "er-dagger-07": {
-    "src": "models/native/weapons/er-dagger-07.glb",
-    "hand": "r"
-  },
-  "er-dagger-08": {
-    "src": "models/native/weapons/er-dagger-08.glb",
-    "hand": "r"
-  },
-  "er-dagger-09": {
-    "src": "models/native/weapons/er-dagger-09.glb",
-    "hand": "r"
-  },
-  "er-glaive-01": {
-    "src": "models/native/weapons/er-glaive-01.glb",
-    "hand": "r"
-  },
-  "er-glaive-02": {
-    "src": "models/native/weapons/er-glaive-02.glb",
-    "hand": "r"
-  },
-  "er-hammer-01": {
-    "src": "models/native/weapons/er-hammer-01.glb",
-    "hand": "r"
-  },
-  "er-spear-01": {
-    "src": "models/native/weapons/er-spear-01.glb",
-    "hand": "r"
-  },
   "er-staff-01": {
     "src": "models/native/weapons/er-staff-01.glb",
     "hand": "r"
@@ -631,40 +191,8 @@
     "src": "models/native/weapons/er-staff-02.glb",
     "hand": "r"
   },
-  "er-staff-03": {
-    "src": "models/native/weapons/er-staff-03.glb",
-    "hand": "r"
-  },
-  "er-staff-04": {
-    "src": "models/native/weapons/er-staff-04.glb",
-    "hand": "r"
-  },
   "er-sword-01": {
     "src": "models/native/weapons/er-sword-01.glb",
-    "hand": "r"
-  },
-  "er-sword-02": {
-    "src": "models/native/weapons/er-sword-02.glb",
-    "hand": "r"
-  },
-  "er-sword-03": {
-    "src": "models/native/weapons/er-sword-03.glb",
-    "hand": "r"
-  },
-  "er-sword-04": {
-    "src": "models/native/weapons/er-sword-04.glb",
-    "hand": "r"
-  },
-  "er-sword-05": {
-    "src": "models/native/weapons/er-sword-05.glb",
-    "hand": "r"
-  },
-  "er-sword-06": {
-    "src": "models/native/weapons/er-sword-06.glb",
-    "hand": "r"
-  },
-  "er-sword-07": {
-    "src": "models/native/weapons/er-sword-07.glb",
     "hand": "r"
   },
   "fc-sceptre-01": {
@@ -683,64 +211,20 @@
     "src": "models/native/weapons/fc-staff-02.glb",
     "hand": "r"
   },
-  "fc-staff-03": {
-    "src": "models/native/weapons/fc-staff-03.glb",
-    "hand": "r"
-  },
-  "fc-staff-04": {
-    "src": "models/native/weapons/fc-staff-04.glb",
-    "hand": "r"
-  },
   "fc-wand-01": {
     "src": "models/native/weapons/fc-wand-01.glb",
-    "hand": "r"
-  },
-  "fc-wand-02": {
-    "src": "models/native/weapons/fc-wand-02.glb",
     "hand": "r"
   },
   "fk-axe-01": {
     "src": "models/native/weapons/fk-axe-01.glb",
     "hand": "r"
   },
-  "fk-axe-02": {
-    "src": "models/native/weapons/fk-axe-02.glb",
-    "hand": "r"
-  },
   "fk-axe-03": {
     "src": "models/native/weapons/fk-axe-03.glb",
     "hand": "r"
   },
-  "fk-axe-04": {
-    "src": "models/native/weapons/fk-axe-04.glb",
-    "hand": "r"
-  },
-  "fk-axe-05": {
-    "src": "models/native/weapons/fk-axe-05.glb",
-    "hand": "r"
-  },
   "fk-axe-06": {
     "src": "models/native/weapons/fk-axe-06.glb",
-    "hand": "r"
-  },
-  "fk-axe-07": {
-    "src": "models/native/weapons/fk-axe-07.glb",
-    "hand": "r"
-  },
-  "fk-axe-08": {
-    "src": "models/native/weapons/fk-axe-08.glb",
-    "hand": "r"
-  },
-  "fk-axe-09": {
-    "src": "models/native/weapons/fk-axe-09.glb",
-    "hand": "r"
-  },
-  "fk-axe-10": {
-    "src": "models/native/weapons/fk-axe-10.glb",
-    "hand": "r"
-  },
-  "fk-axe-11": {
-    "src": "models/native/weapons/fk-axe-11.glb",
     "hand": "r"
   },
   "fk-bow-01": {
@@ -755,96 +239,20 @@
     "src": "models/native/weapons/fk-dagger-01.glb",
     "hand": "r"
   },
-  "fk-dagger-02": {
-    "src": "models/native/weapons/fk-dagger-02.glb",
-    "hand": "r"
-  },
   "fk-dagger-03": {
     "src": "models/native/weapons/fk-dagger-03.glb",
-    "hand": "r"
-  },
-  "fk-dagger-04": {
-    "src": "models/native/weapons/fk-dagger-04.glb",
-    "hand": "r"
-  },
-  "fk-dagger-05": {
-    "src": "models/native/weapons/fk-dagger-05.glb",
-    "hand": "r"
-  },
-  "fk-dagger-06": {
-    "src": "models/native/weapons/fk-dagger-06.glb",
-    "hand": "r"
-  },
-  "fk-dagger-07": {
-    "src": "models/native/weapons/fk-dagger-07.glb",
     "hand": "r"
   },
   "fk-hammer-01": {
     "src": "models/native/weapons/fk-hammer-01.glb",
     "hand": "r"
   },
-  "fk-hammer-02": {
-    "src": "models/native/weapons/fk-hammer-02.glb",
-    "hand": "r"
-  },
-  "fk-hammer-03": {
-    "src": "models/native/weapons/fk-hammer-03.glb",
-    "hand": "r"
-  },
   "fk-hammer-04": {
     "src": "models/native/weapons/fk-hammer-04.glb",
     "hand": "r"
   },
-  "fk-hammer-05": {
-    "src": "models/native/weapons/fk-hammer-05.glb",
-    "hand": "r"
-  },
-  "fk-hammer-06": {
-    "src": "models/native/weapons/fk-hammer-06.glb",
-    "hand": "r"
-  },
-  "fk-knife-01": {
-    "src": "models/native/weapons/fk-knife-01.glb",
-    "hand": "r"
-  },
-  "fk-knife-02": {
-    "src": "models/native/weapons/fk-knife-02.glb",
-    "hand": "r"
-  },
-  "fk-knife-03": {
-    "src": "models/native/weapons/fk-knife-03.glb",
-    "hand": "r"
-  },
-  "fk-knife-04": {
-    "src": "models/native/weapons/fk-knife-04.glb",
-    "hand": "r"
-  },
-  "fk-knuckledagger-01": {
-    "src": "models/native/weapons/fk-knuckledagger-01.glb",
-    "hand": "r"
-  },
   "fk-mace-01": {
     "src": "models/native/weapons/fk-mace-01.glb",
-    "hand": "r"
-  },
-  "fk-mace-02": {
-    "src": "models/native/weapons/fk-mace-02.glb",
-    "hand": "r"
-  },
-  "fk-mace-03": {
-    "src": "models/native/weapons/fk-mace-03.glb",
-    "hand": "r"
-  },
-  "fk-mace-04": {
-    "src": "models/native/weapons/fk-mace-04.glb",
-    "hand": "r"
-  },
-  "fk-mace-05": {
-    "src": "models/native/weapons/fk-mace-05.glb",
-    "hand": "r"
-  },
-  "fk-mace-06": {
-    "src": "models/native/weapons/fk-mace-06.glb",
     "hand": "r"
   },
   "fk-sceptre-01": {
@@ -859,90 +267,6 @@
     "src": "models/native/weapons/fk-sceptre-03.glb",
     "hand": "r"
   },
-  "fk-sceptre-04": {
-    "src": "models/native/weapons/fk-sceptre-04.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-05": {
-    "src": "models/native/weapons/fk-sceptre-05.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-06": {
-    "src": "models/native/weapons/fk-sceptre-06.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-07": {
-    "src": "models/native/weapons/fk-sceptre-07.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-08": {
-    "src": "models/native/weapons/fk-sceptre-08.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-09": {
-    "src": "models/native/weapons/fk-sceptre-09.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-10": {
-    "src": "models/native/weapons/fk-sceptre-10.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-11": {
-    "src": "models/native/weapons/fk-sceptre-11.glb",
-    "hand": "r"
-  },
-  "fk-sceptre-12": {
-    "src": "models/native/weapons/fk-sceptre-12.glb",
-    "hand": "r"
-  },
-  "fk-spear-01": {
-    "src": "models/native/weapons/fk-spear-01.glb",
-    "hand": "r"
-  },
-  "fk-spear-02": {
-    "src": "models/native/weapons/fk-spear-02.glb",
-    "hand": "r"
-  },
-  "fk-spear-03": {
-    "src": "models/native/weapons/fk-spear-03.glb",
-    "hand": "r"
-  },
-  "fk-spear-04": {
-    "src": "models/native/weapons/fk-spear-04.glb",
-    "hand": "r"
-  },
-  "fk-spear-05": {
-    "src": "models/native/weapons/fk-spear-05.glb",
-    "hand": "r"
-  },
-  "fk-spear-06": {
-    "src": "models/native/weapons/fk-spear-06.glb",
-    "hand": "r"
-  },
-  "fk-spear-07": {
-    "src": "models/native/weapons/fk-spear-07.glb",
-    "hand": "r"
-  },
-  "fk-spear-08": {
-    "src": "models/native/weapons/fk-spear-08.glb",
-    "hand": "r"
-  },
-  "fk-spear-09": {
-    "src": "models/native/weapons/fk-spear-09.glb",
-    "hand": "r"
-  },
-  "fk-spear-10": {
-    "src": "models/native/weapons/fk-spear-10.glb",
-    "hand": "r"
-  },
-  "fk-spear-11": {
-    "src": "models/native/weapons/fk-spear-11.glb",
-    "hand": "r"
-  },
-  "fk-spear-12": {
-    "src": "models/native/weapons/fk-spear-12.glb",
-    "hand": "r"
-  },
   "fk-staff-01": {
     "src": "models/native/weapons/fk-staff-01.glb",
     "hand": "r"
@@ -951,128 +275,12 @@
     "src": "models/native/weapons/fk-staff-02.glb",
     "hand": "r"
   },
-  "fk-staff-03": {
-    "src": "models/native/weapons/fk-staff-03.glb",
-    "hand": "r"
-  },
-  "fk-staff-04": {
-    "src": "models/native/weapons/fk-staff-04.glb",
-    "hand": "r"
-  },
-  "fk-staff-05": {
-    "src": "models/native/weapons/fk-staff-05.glb",
-    "hand": "r"
-  },
-  "fk-staff-06": {
-    "src": "models/native/weapons/fk-staff-06.glb",
-    "hand": "r"
-  },
-  "fk-staff-07": {
-    "src": "models/native/weapons/fk-staff-07.glb",
-    "hand": "r"
-  },
-  "fk-staff-08": {
-    "src": "models/native/weapons/fk-staff-08.glb",
-    "hand": "r"
-  },
-  "fk-staff-09": {
-    "src": "models/native/weapons/fk-staff-09.glb",
-    "hand": "r"
-  },
-  "fk-staff-10": {
-    "src": "models/native/weapons/fk-staff-10.glb",
-    "hand": "r"
-  },
-  "fk-staff-11": {
-    "src": "models/native/weapons/fk-staff-11.glb",
-    "hand": "r"
-  },
-  "fk-staff-12": {
-    "src": "models/native/weapons/fk-staff-12.glb",
-    "hand": "r"
-  },
-  "fk-staff-13": {
-    "src": "models/native/weapons/fk-staff-13.glb",
-    "hand": "r"
-  },
-  "fk-staff-14": {
-    "src": "models/native/weapons/fk-staff-14.glb",
-    "hand": "r"
-  },
-  "fk-staff-15": {
-    "src": "models/native/weapons/fk-staff-15.glb",
-    "hand": "r"
-  },
-  "fk-staff-16": {
-    "src": "models/native/weapons/fk-staff-16.glb",
-    "hand": "r"
-  },
-  "fk-sword-01": {
-    "src": "models/native/weapons/fk-sword-01.glb",
-    "hand": "r"
-  },
-  "fk-sword-02": {
-    "src": "models/native/weapons/fk-sword-02.glb",
-    "hand": "r"
-  },
   "fk-sword-03": {
     "src": "models/native/weapons/fk-sword-03.glb",
     "hand": "r"
   },
-  "fk-sword-04": {
-    "src": "models/native/weapons/fk-sword-04.glb",
-    "hand": "r"
-  },
-  "fk-sword-05": {
-    "src": "models/native/weapons/fk-sword-05.glb",
-    "hand": "r"
-  },
-  "fk-sword-06": {
-    "src": "models/native/weapons/fk-sword-06.glb",
-    "hand": "r"
-  },
-  "fk-sword-07": {
-    "src": "models/native/weapons/fk-sword-07.glb",
-    "hand": "r"
-  },
   "fk-sword-08": {
     "src": "models/native/weapons/fk-sword-08.glb",
-    "hand": "r"
-  },
-  "fk-sword-09": {
-    "src": "models/native/weapons/fk-sword-09.glb",
-    "hand": "r"
-  },
-  "fk-sword-10": {
-    "src": "models/native/weapons/fk-sword-10.glb",
-    "hand": "r"
-  },
-  "fk-sword-11": {
-    "src": "models/native/weapons/fk-sword-11.glb",
-    "hand": "r"
-  },
-  "fk-sword-12": {
-    "src": "models/native/weapons/fk-sword-12.glb",
-    "hand": "r"
-  },
-  "fk-sword-13": {
-    "src": "models/native/weapons/fk-sword-13.glb",
-    "hand": "r"
-  },
-  "fk-sword-14": {
-    "src": "models/native/weapons/fk-sword-14.glb",
-    "hand": "r"
-  },
-  "fk-sword-15": {
-    "src": "models/native/weapons/fk-sword-15.glb",
-    "hand": "r"
-  },
-  "fk-sword-16": {
-    "src": "models/native/weapons/fk-sword-16.glb",
-    "hand": "r"
-  },
-  "fk-sword-17": {
-    "src": "models/native/weapons/fk-sword-17.glb",
     "hand": "r"
   },
   "fk-sword-18": {
@@ -1081,10 +289,6 @@
   },
   "gb-axe-01": {
     "src": "models/native/weapons/gb-axe-01.glb",
-    "hand": "r"
-  },
-  "gb-axe-02": {
-    "src": "models/native/weapons/gb-axe-02.glb",
     "hand": "r"
   },
   "gb-bow-01": {
@@ -1099,10 +303,6 @@
     "src": "models/native/weapons/gb-cleaver-01.glb",
     "hand": "r"
   },
-  "gb-cleaver-02": {
-    "src": "models/native/weapons/gb-cleaver-02.glb",
-    "hand": "r"
-  },
   "gb-club-01": {
     "src": "models/native/weapons/gb-club-01.glb",
     "hand": "r"
@@ -1111,24 +311,12 @@
     "src": "models/native/weapons/gb-club-02.glb",
     "hand": "r"
   },
-  "gb-club-03": {
-    "src": "models/native/weapons/gb-club-03.glb",
-    "hand": "r"
-  },
   "gb-club-04": {
     "src": "models/native/weapons/gb-club-04.glb",
     "hand": "r"
   },
   "gb-dagger-01": {
     "src": "models/native/weapons/gb-dagger-01.glb",
-    "hand": "r"
-  },
-  "gb-spear-01": {
-    "src": "models/native/weapons/gb-spear-01.glb",
-    "hand": "r"
-  },
-  "gb-spear-02": {
-    "src": "models/native/weapons/gb-spear-02.glb",
     "hand": "r"
   },
   "gb-staff-01": {
@@ -1147,120 +335,28 @@
     "src": "models/native/weapons/gb-sword-02.glb",
     "hand": "r"
   },
-  "gb-sword-03": {
-    "src": "models/native/weapons/gb-sword-03.glb",
-    "hand": "r"
-  },
   "kn-broadsword-01": {
     "src": "models/native/weapons/kn-broadsword-01.glb",
-    "hand": "r"
-  },
-  "kn-halberd-01": {
-    "src": "models/native/weapons/kn-halberd-01.glb",
-    "hand": "r"
-  },
-  "kn-rapier-01": {
-    "src": "models/native/weapons/kn-rapier-01.glb",
-    "hand": "r"
-  },
-  "kn-zweihander-01": {
-    "src": "models/native/weapons/kn-zweihander-01.glb",
-    "hand": "r"
-  },
-  "pi-dagger-01": {
-    "src": "models/native/weapons/pi-dagger-01.glb",
     "hand": "r"
   },
   "pi-sword-01": {
     "src": "models/native/weapons/pi-sword-01.glb",
     "hand": "r"
   },
-  "pi-sword-02": {
-    "src": "models/native/weapons/pi-sword-02.glb",
-    "hand": "r"
-  },
-  "pi-sword-04": {
-    "src": "models/native/weapons/pi-sword-04.glb",
-    "hand": "r"
-  },
-  "pi-trident-01": {
-    "src": "models/native/weapons/pi-trident-01.glb",
-    "hand": "r"
-  },
   "pr-bow-01": {
     "src": "models/native/weapons/pr-bow-01.glb",
-    "hand": "l"
-  },
-  "pr-bow-02": {
-    "src": "models/native/weapons/pr-bow-02.glb",
-    "hand": "l"
-  },
-  "pr-bow-03": {
-    "src": "models/native/weapons/pr-bow-03.glb",
-    "hand": "l"
-  },
-  "pr-bow-04": {
-    "src": "models/native/weapons/pr-bow-04.glb",
-    "hand": "l"
-  },
-  "pr-bow-05": {
-    "src": "models/native/weapons/pr-bow-05.glb",
     "hand": "l"
   },
   "pride-spear": {
     "src": "models/native/weapons/pride-spear.glb",
     "hand": "r"
   },
-  "pride-spear-dawn": {
-    "src": "models/native/weapons/pride-spear-dawn.glb",
-    "hand": "r"
-  },
-  "pride-spear-dusk": {
-    "src": "models/native/weapons/pride-spear-dusk.glb",
-    "hand": "r"
-  },
-  "pride-spear-tide": {
-    "src": "models/native/weapons/pride-spear-tide.glb",
-    "hand": "r"
-  },
-  "pride-spear-verdant": {
-    "src": "models/native/weapons/pride-spear-verdant.glb",
-    "hand": "r"
-  },
   "pride-sword": {
     "src": "models/native/weapons/pride-sword.glb",
     "hand": "r"
   },
-  "pride-sword-dawn": {
-    "src": "models/native/weapons/pride-sword-dawn.glb",
-    "hand": "r"
-  },
-  "pride-sword-dusk": {
-    "src": "models/native/weapons/pride-sword-dusk.glb",
-    "hand": "r"
-  },
-  "pride-sword-tide": {
-    "src": "models/native/weapons/pride-sword-tide.glb",
-    "hand": "r"
-  },
-  "pride-sword-verdant": {
-    "src": "models/native/weapons/pride-sword-verdant.glb",
-    "hand": "r"
-  },
-  "sa-dagger-01": {
-    "src": "models/native/weapons/sa-dagger-01.glb",
-    "hand": "r"
-  },
   "sa-ninjato-01": {
     "src": "models/native/weapons/sa-ninjato-01.glb",
-    "hand": "r"
-  },
-  "sa-odachi-01": {
-    "src": "models/native/weapons/sa-odachi-01.glb",
-    "hand": "r"
-  },
-  "sa-tonfa-01": {
-    "src": "models/native/weapons/sa-tonfa-01.glb",
     "hand": "r"
   },
   "se-bo-01": {
@@ -1279,56 +375,12 @@
     "src": "models/native/weapons/se-kanabo-01.glb",
     "hand": "r"
   },
-  "se-kanabo-02": {
-    "src": "models/native/weapons/se-kanabo-02.glb",
-    "hand": "r"
-  },
-  "se-katana-01": {
-    "src": "models/native/weapons/se-katana-01.glb",
-    "hand": "r"
-  },
-  "se-katana-02": {
-    "src": "models/native/weapons/se-katana-02.glb",
-    "hand": "r"
-  },
   "se-kunai-01": {
     "src": "models/native/weapons/se-kunai-01.glb",
     "hand": "r"
   },
-  "se-naginata-01": {
-    "src": "models/native/weapons/se-naginata-01.glb",
-    "hand": "r"
-  },
-  "se-naginata-02": {
-    "src": "models/native/weapons/se-naginata-02.glb",
-    "hand": "r"
-  },
-  "se-sai-01": {
-    "src": "models/native/weapons/se-sai-01.glb",
-    "hand": "r"
-  },
-  "se-sai-02": {
-    "src": "models/native/weapons/se-sai-02.glb",
-    "hand": "r"
-  },
-  "se-tanto-01": {
-    "src": "models/native/weapons/se-tanto-01.glb",
-    "hand": "r"
-  },
-  "se-yari-01": {
-    "src": "models/native/weapons/se-yari-01.glb",
-    "hand": "r"
-  },
-  "se-yari-02": {
-    "src": "models/native/weapons/se-yari-02.glb",
-    "hand": "r"
-  },
   "vk-axe-01": {
     "src": "models/native/weapons/vk-axe-01.glb",
-    "hand": "r"
-  },
-  "vk-axe-02": {
-    "src": "models/native/weapons/vk-axe-02.glb",
     "hand": "r"
   },
   "vk-ball-hammer-01": {
@@ -1343,32 +395,12 @@
     "src": "models/native/weapons/vk-fishingspear-01.glb",
     "hand": "r"
   },
-  "vk-hammer-01": {
-    "src": "models/native/weapons/vk-hammer-01.glb",
-    "hand": "r"
-  },
   "vk-hammer-02": {
     "src": "models/native/weapons/vk-hammer-02.glb",
     "hand": "r"
   },
-  "vk-hammerlarge-01": {
-    "src": "models/native/weapons/vk-hammerlarge-01.glb",
-    "hand": "r"
-  },
   "vk-largeaxe-01": {
     "src": "models/native/weapons/vk-largeaxe-01.glb",
-    "hand": "r"
-  },
-  "vk-spear-01": {
-    "src": "models/native/weapons/vk-spear-01.glb",
-    "hand": "r"
-  },
-  "vk-spear-02": {
-    "src": "models/native/weapons/vk-spear-02.glb",
-    "hand": "r"
-  },
-  "vk-spear-03": {
-    "src": "models/native/weapons/vk-spear-03.glb",
     "hand": "r"
   },
   "vk-sword-01": {
