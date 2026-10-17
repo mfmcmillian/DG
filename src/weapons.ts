@@ -200,7 +200,8 @@ export function rollArmorDrop(
  * How rare a piece of armor falls, by the run's difficulty and who dropped it,
  * as percent weights common..legendary. Two steps per difficulty; an elite is
  * half a difficulty ahead of the grunts, the boss a whole one. Easy grunts
- * never leave better than rare; only Hard leaves legendary.
+ * never leave better than rare; legendary starts on Hard, and from Nightmare on
+ * nothing worse than rare falls at all.
  */
 const ARMOR_RANK_WEIGHTS: number[][] = [
   [60, 30, 10, 0, 0],
@@ -209,7 +210,11 @@ const ARMOR_RANK_WEIGHTS: number[][] = [
   [8, 28, 38, 20, 6],
   [0, 15, 40, 30, 15],
   [0, 8, 32, 38, 22],
-  [0, 0, 25, 45, 30]
+  [0, 0, 25, 45, 30],
+  [0, 0, 15, 45, 40],
+  [0, 0, 5, 45, 50],
+  [0, 0, 0, 40, 60],
+  [0, 0, 0, 30, 70]
 ]
 
 /** The rarity steps (0 common .. 4 legendary) a fresh armor drop carries. `diff` is the run's difficulty index. */

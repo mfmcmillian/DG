@@ -1,10 +1,10 @@
 // The hall's lobby, behind the HUD's Play button. It asks one question first:
 // create a party, or join one. Join lists every party in the hall with its
-// doors open. Create is one dungeon, three difficulties, one button: Go. It
-// makes a party of one whose doors close in a few seconds; anyone in the hall
-// can step in before they do, and the leader can close them at once or hold
-// them for friends. Medium and Hard ask for a hero level, the way Dungeon
-// Quest does; a locked row says which. With a party the party card shows,
+// doors open. Create is one dungeon, five difficulties (Easy to Impossible), one
+// button: Go. It makes a party of one whose doors close in a few seconds; anyone
+// in the hall can step in before they do, and the leader can close them at once
+// or hold them for friends. Every difficulty past Easy asks for a hero level, the
+// way Dungeon Quest does; a locked row says which. With a party the party card shows,
 // whichever page was up. Shown over the hub (no camera change); the host's
 // `parties` broadcast is what every row here reflects.
 
@@ -49,8 +49,9 @@ const { white, muted, gold, panel, card, line, goldLine, coral } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 /** The Inventory's frame: Play, Create and the party sit where that sheet does, at its size. */
-const FRAME = { width: 820, height: 612 }
-const FRAME_CHOOSE = FRAME
+/** The create / party page: the map on the left, five difficulties, four seats and Go on the right. */
+const FRAME = { width: 820, height: 680 }
+const FRAME_CHOOSE = { width: 820, height: 612 }
 /** The list of parties to step into, and the Arena's placeholder, at their own sizes. */
 const FRAME_JOIN = { width: 760, height: 560 }
 const FRAME_ARENA = { width: 1040, height: 760 }
@@ -63,7 +64,7 @@ let hovered = ''
 function layout(frame = FRAME) {
   const { width: screenWidth, height: screenHeight, reserved, mobile } = uiViewport()
   // The Inventory's placement for the sheets that share its frame; Join and the Arena keep their own.
-  const inventorySized = frame === FRAME
+  const inventorySized = frame === FRAME || frame === FRAME_CHOOSE
   const left = inventorySized && !mobile ? Math.max(screenWidth * 0.25, reserved.left) + 24 : 24
   return { ...sheetLayout(frame, { left, right: 24, top: 48, bottom: 24 }, { maxScale: inventorySized ? 1.45 : 1, sidePadding: inventorySized ? 24 : 40 }), screenWidth, screenHeight }
 }
@@ -147,7 +148,7 @@ function MapCard({ scale: s, canPick }: { scale: number; canPick: boolean }) {
   </UiEntity>
 }
 
-/** Easy, Medium, Hard as rows; a row above the hero's level is locked and says so. */
+/** Easy to Impossible as rows; a row above the hero's level is locked and says so. */
 function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boolean }) {
   const current = getLobbyPick().diff
   const heroLvl = localXp().level
@@ -158,13 +159,13 @@ function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boole
       const active = current === diff.id
       const key = `diff-${diff.id}`
       const hover = hovered === key && open && canPick
-      return <UiEntity key={key} uiTransform={{ width: '100%', height: 56 * s, margin: { bottom: 8 * s }, padding: { left: 18 * s, right: 18 * s },
+      return <UiEntity key={key} uiTransform={{ width: '100%', height: 46 * s, margin: { bottom: 6 * s }, padding: { left: 18 * s, right: 18 * s },
         borderRadius: 4 * s, borderWidth: s, borderColor: active ? gold : hover ? goldLine : line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         opacity: open ? 1 : 0.55, flexShrink: 0, pointerFilter: open && canPick ? 'block' : 'none' }}
         uiBackground={{ color: active ? Color4.create(0.16, 0.12, 0.06, 0.96) : hover ? card : panel }}
         onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
         onMouseDown={!open || !canPick ? undefined : () => { hovered = ''; setLobbyPickDiff(diff.id) }}>
-        <Label value={t(diff.name)} font="serif" color={active ? gold : white} fontSize={22 * s} textAlign="middle-left" textWrap="nowrap"
+        <Label value={t(diff.name)} font="serif" color={active ? gold : white} fontSize={20 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ width: (RIGHT - 36 - 150) * s, height: '100%', pointerFilter: 'none' }} />
         <Label value={open ? '' : t('Level {n} needed', { n: diff.level })}
           color={coral} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
@@ -406,7 +407,7 @@ function GoButton({ scale: s }: { scale: number }) {
 function Sheet({ frame, title, back, children }: { frame: { width: number; height: number }; title: string; back?: () => void; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[] }) {
   const { scale: s, width, height, x, y, screenWidth, screenHeight } = layout(frame)
   const banner = getLobbyState().banner
-  const pad = frame === FRAME ? 24 : 40
+  const pad = frame === FRAME || frame === FRAME_CHOOSE ? 24 : 40
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }} onMouseDown={closeLobby} />
     <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },

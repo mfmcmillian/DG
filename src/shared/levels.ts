@@ -134,10 +134,17 @@ export type DifficultyDefinition = {
   level: number
 }
 
+/**
+ * Easy to Impossible. Each step adds enemies, health and damage and pays more coin, experience
+ * (src/shared/progression.ts diffXp) and rarer armor (src/weapons.ts ARMOR_RANK_WEIGHTS: two
+ * rarity steps per difficulty). Nightmare and Impossible are for heroes who have outgrown Hard.
+ */
 export const DIFFICULTIES: DifficultyDefinition[] = [
   { id: 0, name: 'Easy', health: 1, damage: 1, extra: 0, coins: 1, level: 1 },
   { id: 1, name: 'Medium', health: 1.6, damage: 1.4, extra: 1, coins: 2, level: 5 },
-  { id: 2, name: 'Hard', health: 2.4, damage: 1.9, extra: 2, coins: 3, level: 10 }
+  { id: 2, name: 'Hard', health: 2.4, damage: 1.9, extra: 2, coins: 3, level: 10 },
+  { id: 3, name: 'Nightmare', health: 3.4, damage: 2.5, extra: 3, coins: 4, level: 20 },
+  { id: 4, name: 'Impossible', health: 5, damage: 3.4, extra: 4, coins: 6, level: 30 }
 ]
 
 /** The hardest difficulty a hero of this level may pick (0 when none: Easy is always open). */
