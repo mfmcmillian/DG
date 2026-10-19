@@ -1,7 +1,7 @@
-import { engine, Transform } from '@dcl/sdk/ecs'
+import { engine } from '@dcl/sdk/ecs'
 import { EnvVar, Storage } from '@dcl/sdk/server'
 import { creditEmbers, isDev, isGuest } from './gravewatchServer'
-import { allFighters, playerEntityByAddress } from './multiplayer'
+import { allFighters, heroPosition } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { HUB, partyOf } from './partyLookup'
 import { CHEST_PARTY_HOSTS } from './shared/chestPartyHosts'
@@ -249,9 +249,12 @@ async function claimChest(id: string, requestedDrop: number, chestId: number) {
   if (!chest) return
   if (chest.claimed) return note(id, 'Someone already claimed this chest.')
   if (busy.has(chestId)) return note(id, 'Another hero is opening this chest...')
-  const player = playerEntityByAddress(id)
-  const position = player === undefined ? undefined : Transform.getOrNull(player)?.position
+  // Where the hero stands: the runtime's player transform when it has one, else the networked body
+  // (after a server restart the runtime may never place the players, and the body is all there is).
+  const position = heroPosition(id)
   if (!position || partyOf(id) !== HUB || (position.x - chest.x) ** 2 + (position.z - chest.z) ** 2 > 3.5 ** 2) {
+    if (position) console.log(`[GiftDrop] ${id} is ${Math.hypot(position.x - chest.x, position.z - chest.z).toFixed(1)} m from chest ${chestId}`)
+    else console.log(`[GiftDrop] ${id} has no position on the server`)
     return note(id, 'Stand beside the chest to open it.')
   }
 
