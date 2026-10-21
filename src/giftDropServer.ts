@@ -219,6 +219,18 @@ async function grantReward(id: string): Promise<Grant> {
   return failed ? 'failed' : 'refused'
 }
 
+/** The part of a Rewards row the chest reads: what it is, where it stands, and when it was handed out. */
+type RewardRow = { id?: string; token?: string; status?: string; assigned_at?: string | null }
+
+/** A reward counts as this chest's only if the service assigned it just now (an old stamp is a past claim echoed back). */
+const FRESH_GRANT_MS = 5 * 60_000
+function isFreshGrant(row: RewardRow): boolean {
+  if (row.status === 'rejected' || row.status === 'failed') return false
+  if (!row.assigned_at) return true
+  const stamp = Date.parse(row.assigned_at)
+  return !Number.isFinite(stamp) || Date.now() - stamp < FRESH_GRANT_MS
+}
+
 async function requestReward(id: string, name: string, key: string): Promise<Grant> {
   const request: Record<string, string> = { campaign_key: key, beneficiary: id }
   // A dispenser key carries its item; the first key may be a campaign master key, which needs the item
@@ -237,13 +249,20 @@ async function requestReward(id: string, name: string, key: string): Promise<Gra
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request)
     })
-    let body: { ok?: boolean; error?: string } = {}
+    let body: { ok?: boolean; error?: string; data?: RewardRow[] } = {}
     try {
-      body = (await response.json()) as { ok?: boolean; error?: string }
+      body = (await response.json()) as typeof body
     } catch {
       body = {}
     }
-    if (response.ok && body.ok !== false) return 'granted'
+    if (response.ok && body.ok !== false) {
+      // `ok` alone is not a grant: a dispenser that limits assignments answers a wallet it already served
+      // with its old reward (or nothing), and nothing new is minted. Only a reward assigned just now counts.
+      const rows = Array.isArray(body.data) ? body.data : []
+      const fresh = rows.some((row) => isFreshGrant(row))
+      console.log(`[GiftDrop] ${name} answered ${id}: ${rows.map((row) => `${row.token ?? row.id ?? '?'} ${row.status ?? '?'} ${row.assigned_at ?? ''}`).join('; ') || 'no rewards'}`)
+      return fresh ? 'granted' : 'refused'
+    }
     console.log(`[GiftDrop] ${name} refused for ${id}: ${String(body.error ?? response.status)}`)
     // The service answered: the dispenser is out, or this wallet already holds the piece. Not a network fault.
     return response.status >= 500 ? 'failed' : 'refused'
