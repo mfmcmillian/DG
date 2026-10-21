@@ -156,7 +156,7 @@ function update(dt: number) {
     holdRun(RISING_PARTY, CINEMATIC_WAKE_SECONDS)
     for (const id of comers) fought.add(id)
     console.log(`[Rising] begins: ${comers.length} of ${signed.size} signed heroes walked into the yard`)
-    notice(comers, `THE LYCHGATE SEALS — THE DEAD RISE IN ${CINEMATIC_WAKE_SECONDS} SECONDS`)
+    notice(comers, 'THE LYCHGATE SEALS — THE DEAD RISE IN {n} SECONDS', { n: CINEMATIC_WAKE_SECONDS })
     for (const id of comers) hooks.tell(id)
   }
 
@@ -239,7 +239,7 @@ function win(members: string[], fighters: NetFighter[]) {
   if (!hooks) return
   const boss = runBoss(RISING_PARTY)
   console.log(`[Rising] ${boss?.name ?? 'the Demon'} is slain by ${members.length} heroes`)
-  notice(members, `${(boss?.name ?? 'THE DEMON').toUpperCase()} IS SLAIN`)
+  notice(members, '{name} IS SLAIN', { name: (boss?.name ?? 'THE DEMON').toUpperCase() })
   const cids = heroCharacters((owner) => members.includes(owner))
   const pool = weaponPoolFor(cids)
   for (const id of members) {
@@ -288,8 +288,9 @@ function close(why: string) {
   for (const id of members) hooks.tell(id)
 }
 
-function notice(to: string[], text: string) {
-  if (to.length) sendNet('gwNote', { text }, { to })
+/** A line across those screens: `text` is an English key the clients translate, `args` fills its slots. */
+function notice(to: string[], text: string, args?: Record<string, string | number>) {
+  if (to.length) sendNet('gwNote', { text, args: args ? JSON.stringify(args) : '' }, { to })
 }
 
 // --- downed heroes (the raid's rule) -------------------------------------------------------
@@ -376,7 +377,7 @@ export function risingAct(id: string, what: string): string {
           ensureRising(comers.length)
           for (const hero of comers) risingAdd(hero)
           holdRun(RISING_PARTY, WAKE_SECONDS)
-          notice(comers, `THE LYCHGATE SEALS — THE DEAD RISE IN ${WAKE_SECONDS} SECONDS`)
+          notice(comers, 'THE LYCHGATE SEALS — THE DEAD RISE IN {n} SECONDS', { n: WAKE_SECONDS })
           for (const hero of comers) hooks.tell(hero)
           console.log(`[Rising] a developer test moves ${comers.length} heroes into the yard`)
         } else {

@@ -98,8 +98,14 @@ function publish() {
   sendNet('giftDropState', state)
 }
 
-function note(id: string, text: string) {
-  sendNet('gwNote', { text }, { to: [id] })
+/** A line across one hero's screen: `text` is an English key the client translates, `args` fills its slots. */
+function note(id: string, text: string, args?: Record<string, string | number>) {
+  sendNet('gwNote', { text, args: args ? JSON.stringify(args) : '' }, { to: [id] })
+}
+
+/** The same line on every screen in the world. */
+function noteAll(text: string) {
+  sendNet('gwNote', { text, args: '' })
 }
 
 function launchDrop(id: string) {
@@ -115,7 +121,7 @@ function launchDrop(id: string) {
     chests: spots.map(([x, z], chest) => ({ id: chest, x, z, claimed: false }))
   }
   publish()
-  sendNet('gwNote', { text: 'Five mystery chests have fallen in the Great Hall. Anyone may open one. You have five minutes!' })
+  noteAll('Five mystery chests have fallen in the Great Hall. Anyone may open one. You have five minutes!')
   console.log(`[GiftDrop] ${id} started drop ${drop} with ${allFighters().length} hero(es) about`)
 }
 
@@ -149,7 +155,7 @@ async function startDrop(id: string) {
     const saved = (await Storage.player.get<number[]>(id, HOST_WAVES_KEY)) ?? []
     const waves = [...new Set([legacy, ...saved.map(Number)])].filter((at) => at > 0 && at + HOST_COOLDOWN_MS > now).sort((a, b) => a - b)
     if (waves.length >= HOST_WAVES_PER_DAY) {
-      note(id, `Your next Chest Party wave is available in ${waitText(waves[0] + HOST_COOLDOWN_MS - now)}.`)
+      note(id, 'Your next Chest Party wave is available in {t}.', { t: waitText(waves[0] + HOST_COOLDOWN_MS - now) })
       return
     }
     if (state.ends > Date.now()) {
@@ -164,7 +170,8 @@ async function startDrop(id: string) {
     }
     launchDrop(id)
     const left = HOST_WAVES_PER_DAY - waves.length
-    note(id, left > 0 ? `Wave ${waves.length} of ${HOST_WAVES_PER_DAY} is down. You may send ${left} more today.` : `Wave ${waves.length} of ${HOST_WAVES_PER_DAY} is down. That is all for today.`)
+    if (left > 0) note(id, 'Wave {n} of {max} is down. You may send {left} more today.', { n: waves.length, max: HOST_WAVES_PER_DAY, left })
+    else note(id, 'Wave {n} of {max} is down. That is all for today.', { n: waves.length, max: HOST_WAVES_PER_DAY })
   } catch (error) {
     console.log(`[GiftDrop] could not verify Chest Party cooldown for ${id}`, error)
     note(id, 'The Chest Party cooldown could not be verified. Try again shortly.')
@@ -283,9 +290,9 @@ async function claimChest(id: string, requestedDrop: number, chestId: number) {
   chest.claimed = true
   state.winners.push(id)
   publish()
-  sendNet('gwNote', { text: 'A mystery chest has been claimed!' })
+  noteAll('A mystery chest has been claimed!')
   if (granted === 'granted') note(id, 'Mystery wearable sent. Check your backpack!')
-  else if (embers > 0) note(id, `You already hold the mystery wearables, so the chest held ${embers} embers instead.`)
+  else if (embers > 0) note(id, 'You already hold the mystery wearables, so the chest held {n} embers instead.', { n: embers })
   else note(id, 'You already hold the mystery wearables. The chest held only dust.')
   console.log(`[GiftDrop] ${id} claimed chest ${chestId} from drop ${requestedDrop}${embers ? ` for ${embers} embers` : ''}`)
   // Every chest open: the drop is done, and the host may send the next wave without waiting out the clock.

@@ -63,7 +63,7 @@ import { Dungeon, generateDungeon, RoomKind, Side } from './dungeon/generator'
 import { authoredLayout, isCryptKit, stagesFor } from './dungeon/layouts'
 import { Stage, stageAtCell, WAVE_GAP_SECONDS, wavePlaces, WaveUnit } from './dungeon/stages'
 import {
-  ARMOR_DROP_REALMS, DifficultyDefinition, difficultyById, HUB_LEVEL, LevelDefinition, levelById, RAID_PARTY, RISING_PARTY
+  ARMOR_DROP_REALMS, DifficultyDefinition, difficultyById, HUB_LEVEL, LevelDefinition, levelById, partyScaling, RAID_PARTY, RISING_PARTY
 } from './shared/levels'
 import { HUB, partyOf } from './partyLookup'
 import { armorBonuses } from './armor'
@@ -569,11 +569,14 @@ function populate(dungeon: Readonly<DungeonState>) {
 function createSim(
   party: string, level: LevelDefinition, diff: DifficultyDefinition, dungeon: Dungeon, style: DungeonStyle, withEnemies: boolean, crowd = 0
 ): Sim {
+  // A ladder run's `crowd` is the party that walked in; the Rising's is the server's crowd, sized its own way below.
+  const rising = party === RISING_PARTY
+  const band = rising || party === RAID_PARTY ? { extra: 0, health: 1, damage: 1 } : partyScaling(crowd)
   const s: Sim = {
     party, level, diff, dungeon, style, enemies: [],
     blockedEdges: new Set(), doorEdges: new Set(),
     graceSeconds: 1.2, paused: true, bossDropGiven: false, snapshotAge: 0,
-    damageScale: level.damage * diff.damage, coinScale: level.coins * diff.coins,
+    damageScale: level.damage * diff.damage * band.damage, coinScale: level.coins * diff.coins,
     slain: 0, won: false, lost: false, traps: [], zones: [], summons: []
   }
   indexEdges(s)
@@ -581,13 +584,12 @@ function createSim(
   if (style.id === 'bog') s.bogTraps = createBogTrapHost()
   const previous = sim
   sim = s
-  const healthScale = level.health * diff.health
+  const healthScale = level.health * diff.health * band.health
   // The Rising is the yard's sealed Lychgate followed by the Demon, both sized to the crowd (src/dungeon/barrowYard.ts).
-  const rising = party === RISING_PARTY
   const roster = rising ? risingRoster() : rosterFor(style.id)
   const stages = rising ? risingStages(risingAddsPerRaise(crowd)) : stagesFor(style.id)
   if (stages) {
-    spawnGauntlet(s, stages, roster, healthScale, diff.extra)
+    spawnGauntlet(s, stages, roster, healthScale, diff.extra + band.extra)
     sim = previous ?? s
     return s
   }
@@ -598,7 +600,7 @@ function createSim(
     for (const [ex, ey] of room.enemies) {
       const c = cellCenter(style, ex, ey)
       const boss = room.kind === 'boss'
-      archetypesFor(roster, room.kind, index, diff.extra).forEach((archetype, j) => {
+      archetypesFor(roster, room.kind, index, diff.extra + band.extra).forEach((archetype, j) => {
         // Pairs stand a stride apart, still on floor; face the entrance (+Z) so patrols greet the player.
         const offset = j === 0 ? 0 : j === 1 ? 1.6 : -1.6
         const x = simFloor(c.x + offset, c.z) ? c.x + offset : c.x

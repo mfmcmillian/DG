@@ -15,7 +15,7 @@ import { isTitleOpen } from './titleScreen'
 import { GW_BOARD, GW_BOARD_MILESTONES, GW_BOARD_TOKENS, GW_EVENT_END, GW_RISINGS, GW_WHEEL, GwItem, GwRisingPhase, risingAt } from './shared/gravewatch'
 import { RISING_PARTY } from './shared/levels'
 import { fxSound } from './combatFx'
-import { t } from './i18n'
+import { t, TextParams } from './i18n'
 import { barrowRunRefused, initializeBarrowRun, startBarrowRun } from './barrowRun'
 import { RUN_TOKENS, RunStat } from './shared/barrowRun'
 
@@ -206,7 +206,13 @@ export function initializeGravewatch() {
     }
   })
   onNet('gwNote', (msg) => {
-    screenNote = msg.text
+    let args: TextParams | undefined
+    try {
+      args = msg.args ? (JSON.parse(msg.args) as TextParams) : undefined
+    } catch {
+      args = undefined
+    }
+    screenNote = t(msg.text, args)
     screenNoteFor = NOTE_SECONDS
   })
   engine.addSystem(update)

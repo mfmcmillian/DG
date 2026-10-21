@@ -87,6 +87,10 @@ for (const file of ['src/outfitCatalog.json', 'src/weaponCatalog.json']) {
 }
 literals('src/dungeon/rosters.ts', /^\s+name: '([^']+)'/gm) // enemy names, over the boss bar
 literals('src/bossBrain.ts', /phase === 3 \? '([^']+)' : phase === 2 \? '([^']+)' : '([^']+)'/g)
+// Lines the server sends as `gwNote` keys for the client to translate (note / noteAll / notice helpers).
+literals('src/giftDropServer.ts', new RegExp(String.raw`\bnote(?:All)?\(\s*(?:[^,()]+,\s*)?` + STR, 'g'))
+literals('src/raid/risingServer.ts', new RegExp(String.raw`\bnotice\(\s*[^,]+,\s*` + STR, 'g'))
+literals('src/raid/risingServer.ts', new RegExp(String.raw`\bnotice\(\s*[^,\n]+,\s*[^?\n]+\?\s*` + STR + String.raw`\s*:\s*` + STR, 'g'))
 add('the hall', 'src/preloadPlan.ts')
 add('Dev', 'src/lobbyUi.tsx')
 

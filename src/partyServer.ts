@@ -49,7 +49,7 @@ type Party = {
   won: boolean
   /** Runs this party has started; clients key their dungeon rebuild on it. */
   run: number
-  /** The Rising only: the crowd its waves were sized for (src/dungeon/barrowYard.ts risingStages). */
+  /** The heroes the run was sized for: the party at the door, or for the Rising the crowd its waves were cut to (src/dungeon/barrowYard.ts risingStages). */
   crowd?: number
   /** The Rising only: whether the launch includes its opening film. */
   intro?: 'cinematic' | 'skip'
@@ -621,7 +621,9 @@ function beginRun(party: Party) {
   party.run++
   // Everyone walks in at full health, whatever the last run left them with.
   for (const m of party.members) restoreHero(m)
-  createRunSim(party.id, party.level, party.diff)
+  // The fortress is sized to the party at the door (src/shared/levels.ts partyScaling); the count rides in the run so clients build the same.
+  party.crowd = party.members.length
+  createRunSim(party.id, party.level, party.diff, party.crowd)
   party.total = runStatus(party.id)?.total ?? 0
   metricsRun('enter', party.level, { members: party.members.length })
   for (const m of party.members) {

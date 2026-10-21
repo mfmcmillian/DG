@@ -328,8 +328,11 @@ export const Messages = {
    * curse:<address> (hand the wheel's pumpkin curse to that party member).
    */
   gwAct: Schemas.Map({ what: Schemas.String }),
-  /** Server -> some clients: a line across the screen from the Rising (the wipe, the kill, a raise). */
-  gwNote: Schemas.Map({ text: Schemas.String }),
+  /**
+   * Server -> some clients: a line across the screen (the Rising's wipe, kill or raise; a Chest Party's chests).
+   * `text` is the English key the client puts through t(); `args` its `{name}` slots as a JSON object, or ''.
+   */
+  gwNote: Schemas.Map({ text: Schemas.String, args: Schemas.String }),
   /** Server -> the victorious Rising party: play the sealed cinematic epilogue once. */
   gwRisingEnd: Schemas.Map({ won: Schemas.Boolean }),
   /** Client -> server: a developer starts a drop, or an eligible hero attempts one chest. */

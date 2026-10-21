@@ -246,7 +246,18 @@ export function previousLevel(level: number): LevelDefinition | undefined {
   return level > 0 && level < LEVELS.length ? LEVELS[level - 1] : undefined
 }
 
-export const MAX_PARTY = 4
+export const MAX_PARTY = 8
+
+/**
+ * How a fortress grows with the party that walks in: a hero alone or a pair meet
+ * the map as drawn; every two more heroes add a grunt to each combat wave, and
+ * every hero past the first thickens every enemy a little and sharpens them less.
+ * Both sides of the run (the host's sim and each client's) size from the same count.
+ */
+export function partyScaling(size: number): { extra: number; health: number; damage: number } {
+  const n = Math.max(1, Math.min(MAX_PARTY, Math.floor(size) || 1))
+  return { extra: Math.floor((n - 1) / 2), health: 1 + 0.06 * (n - 1), damage: 1 + 0.03 * (n - 1) }
+}
 
 /** A level by id, the hub and the raid included (they carry their own ids below zero). */
 export function levelById(id: number): LevelDefinition {

@@ -96,6 +96,23 @@ export function setLanguagePreference(language: Language) {
 /** A language was picked by hand this session (title flags or the settings sheet). */
 let languageChosen = false
 
+/** The Antrom AFK wearable's choice, as last read (src/wearableLanguage.ts); undefined until it has answered. */
+let wearableLanguage: Language | undefined
+
+/**
+ * The wearable's choice leads the saved preference. A flag pressed in this
+ * game this session still wins, until the ring's choice changes again: a
+ * fresh tap there is the newer wish.
+ */
+export function adoptWearableLanguage(language: Language) {
+  const changed = wearableLanguage !== undefined && wearableLanguage !== language
+  wearableLanguage = language
+  if (languageChosen && !changed) return
+  languageChosen = false
+  settings.language = language
+  setLanguage(language)
+}
+
 export function setDevTools(on: boolean) {
   settings.devTools = on
   if (!on) applyCameraSetting()
@@ -159,8 +176,9 @@ export function loadSettings(json: string) {
     settings.gravecallerRevealSeen = value.gcReveal === 1 || value.gcReveal === true
     settings.mobileTapWorld = value.mobileTap === 1 || value.mobileTap === true
     // A save from before languages, or one made in another session's tongue,
-    // never overrides a choice made on this title screen.
-    if (isLanguage(value.lang) && !languageChosen) setLanguage(settings.language = value.lang)
+    // never overrides a choice made on this title screen, nor the wearable's.
+    if (wearableLanguage && !languageChosen) setLanguage(settings.language = wearableLanguage)
+    else if (isLanguage(value.lang) && !languageChosen) setLanguage(settings.language = value.lang)
     else settings.language = getLanguage()
     loadSeenHints(value.hints)
     loadNewGear(value.fresh)

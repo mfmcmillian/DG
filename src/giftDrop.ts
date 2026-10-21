@@ -5,6 +5,7 @@ import {
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { COURTYARD } from './courtyard'
 import { registerHallPromptTarget } from './hallPrompt'
+import { t } from './i18n'
 import { onNet, sendNet } from './net'
 import { myPhase } from './party'
 import { HUB } from './partyLookup'
@@ -48,7 +49,7 @@ function makeView(): ChestView {
   Transform.create(label, { parent: root, position: Vector3.create(0, 1.25, 0) })
   Billboard.create(label, { billboardMode: BillboardMode.BM_ALL })
   TextShape.create(label, {
-    text: 'MYSTERY CHEST',
+    text: t('MYSTERY CHEST'),
     fontSize: 2.3,
     textColor: Color4.create(0.65, 1, 0.72, 1),
     outlineColor: Color4.create(0.01, 0.08, 0.02, 1),
@@ -69,7 +70,7 @@ function updateViews() {
       continue
     }
     Transform.getMutable(view.root).position = Vector3.create(chest.x, COURTYARD.characterFloorY, chest.z)
-    TextShape.getMutable(view.label).text = chest.claimed ? 'CLAIMED' : 'MYSTERY CHEST'
+    TextShape.getMutable(view.label).text = chest.claimed ? t('CLAIMED') : t('MYSTERY CHEST')
     VisibilityComponent.createOrReplace(view.glow, { visible: !chest.claimed })
   }
 }
@@ -94,8 +95,8 @@ function nearestChest() {
     x: chest.x,
     z: chest.z,
     at: PROMPT_AT,
-    title: chest.claimed ? 'CLAIMED CHEST' : 'MYSTERY CHEST',
-    hint: chest.claimed ? 'hold to inspect' : 'hold to open',
+    title: chest.claimed ? t('CLAIMED CHEST') : t('MYSTERY CHEST'),
+    hint: chest.claimed ? t('hold to inspect') : t('hold to open'),
     run: () => sendNet('giftDropAct', { action: 'claim', drop: state.drop, chest: chest.id })
   }
 }

@@ -49,7 +49,7 @@ const { white, muted, gold, panel, card, line, goldLine, coral } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 /** The Inventory's frame: Play, Create and the party sit where that sheet does, at its size. */
-/** The create / party page: the map on the left, five difficulties, four seats and Go on the right. */
+/** The create / party page: the map on the left, five difficulties, eight seats and Go on the right. */
 const FRAME = { width: 820, height: 680 }
 const FRAME_CHOOSE = { width: 820, height: 612 }
 /** The list of parties to step into, and the Arena's placeholder, at their own sizes. */
@@ -296,7 +296,7 @@ function hallPeople(members: readonly string[]) {
 }
 
 /**
- * The four seats, always all four: who is in (the leader crowned), who has been
+ * The eight seats, always all eight: who is in (the leader crowned), who has been
  * asked, and "+ Invite" on each empty one while there is anyone in the hall to ask.
  * Without a party the first invite opens one and holds the doors (src/party.ts).
  */
@@ -308,7 +308,12 @@ function Seats({ scale: s, party }: { scale: number; party?: PartyInfo }) {
   const asked = people.filter((p) => invitePending(p.id))
   const canAsk = people.some((p) => !invitePending(p.id))
   const classOf = (id: string) => presence().find((p) => p.id === id)?.cls ?? ''
-  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, margin: { top: 12 * s }, pointerFilter: 'none' }}>
+  // Eight seats in two columns of four: a name above its class, so a half-width seat still reads.
+  const cols = 2
+  const rows = Math.ceil(MAX_PARTY / cols)
+  const gap = 6
+  const seatWidth = (RIGHT - gap * (cols - 1)) / cols
+  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', flexShrink: 0, margin: { top: 12 * s }, pointerFilter: 'none' }}>
     {Array.from({ length: MAX_PARTY }, (_, i) => {
       const member = members[i]
       const invited = member ? undefined : asked[i - members.length]
@@ -316,18 +321,19 @@ function Seats({ scale: s, party }: { scale: number; party?: PartyInfo }) {
       const key = `seat-${i}`
       const hover = hovered === key && empty && canAsk
       const faint = Color4.create(0.32, 0.39, 0.44, 0.3)
-      return <UiEntity key={key} uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: i < MAX_PARTY - 1 ? 6 * s : 0 }, padding: { left: 14 * s, right: 14 * s },
-        borderRadius: 6 * s, borderWidth: s, borderColor: empty ? (hover ? goldLine : faint) : line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+      const lastRow = Math.floor(i / cols) === rows - 1
+      return <UiEntity key={key} uiTransform={{ width: seatWidth * s, height: 44 * s, margin: { bottom: lastRow ? 0 : gap * s }, padding: { left: 10 * s, right: 10 * s },
+        borderRadius: 6 * s, borderWidth: s, borderColor: empty ? (hover ? goldLine : faint) : line, flexDirection: 'column', justifyContent: 'center',
         flexShrink: 0, pointerFilter: empty && canAsk ? 'block' : 'none' }}
         uiBackground={{ color: empty ? (hover ? card : Color4.create(0, 0, 0, 0)) : panel }}
         onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
         onMouseDown={empty && canAsk ? () => { hovered = ''; pickerOpen = true } : undefined}>
         <Label value={member ? `${member === leader ? '♛ ' : ''}${member === me ? t('You') : heroLabel(member)}` : invited ? heroLabel(invited.id) : canAsk ? `+ ${t('Invite')}` : t('Open seat')}
-          color={member ? white : invited ? muted : canAsk ? gold : Color4.create(0.5, 0.55, 0.6, 0.8)} fontSize={16 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (RIGHT - 28 - 110) * s, height: '100%', pointerFilter: 'none' }} />
-        <Label value={member ? (member === me ? t(playerClassLabel()) : t(classOf(member))) : invited ? t('Invited') : ''}
-          color={invited ? gold : muted} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
-          uiTransform={{ width: 110 * s, height: '100%', pointerFilter: 'none' }} />
+          color={member ? white : invited ? muted : canAsk ? gold : Color4.create(0.5, 0.55, 0.6, 0.8)} fontSize={14 * s} textAlign={empty ? 'middle-center' : 'middle-left'} textWrap="nowrap"
+          uiTransform={{ width: '100%', height: empty ? '100%' : 20 * s, flexShrink: 0, pointerFilter: 'none' }} />
+        {!empty && <Label value={member ? (member === me ? t(playerClassLabel()) : t(classOf(member))) : t('Invited')}
+          color={invited ? gold : muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 16 * s, flexShrink: 0, pointerFilter: 'none' }} />}
       </UiEntity>
     })}
   </UiEntity>
@@ -434,7 +440,7 @@ function Sheet({ frame, title, back, children }: { frame: { width: number; heigh
   </UiEntity>
 }
 
-/** The fortress on the left; the ladder, the four seats and Go (or the party's doors) on the right. */
+/** The fortress on the left; the ladder, the eight seats and Go (or the party's doors) on the right. */
 function CreateOrParty({ party }: { party?: PartyInfo }) {
   const { scale: s } = layout(FRAME)
   const canPick = !party || isLeader()
