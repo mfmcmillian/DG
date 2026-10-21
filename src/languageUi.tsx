@@ -23,7 +23,7 @@ export function LanguageRow({ scale: s, caption = 'beside', align = 'flex-start'
   /** Where the hovered (else current) language's name goes: beside the flags, under them, or nowhere. */
   caption?: 'beside' | 'below' | 'none'
   align?: 'flex-start' | 'center'
-  /** Flags per row; fewer than there are languages makes a grid (a phone's title shows 3x2). */
+  /** Flags per row; fewer than there are languages makes a grid (a phone's title shows four to a row). */
   columns?: number
 }) {
   const current = getLanguage()

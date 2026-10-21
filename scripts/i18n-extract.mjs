@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const src = join(root, 'src')
-const LANGS = ['es', 'fr', 'de', 'pt', 'ja']
+const LANGS = ['es', 'fr', 'de', 'pt', 'ja', 'zh']
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {

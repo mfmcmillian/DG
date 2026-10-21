@@ -2,8 +2,9 @@
 // the Abducted Dome does: the ring keeps it on the AFK profile
 // (Firebase, players/afk_v1_{wallet}.settings.language, set only when a flag
 // is tapped there), which the backend serves unsigned. A choice the game
-// has a table for leads the saved preference; one it lacks (zh) leaves the
-// game's own picker in charge. The wearable has no channel into the scene, so
+// has a table for (every one the ring offers, today) leads the saved
+// preference; one it lacks would leave the game's own picker in charge. The
+// wearable has no channel into the scene, so
 // the profile is re-read now and then: a flag tapped in the ring shows up
 // here on the next poll.
 

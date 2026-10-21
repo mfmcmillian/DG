@@ -15,8 +15,9 @@ import fr from './locales/fr.json'
 import de from './locales/de.json'
 import pt from './locales/pt.json'
 import ja from './locales/ja.json'
+import zh from './locales/zh.json'
 
-export type Language = 'en' | 'es' | 'fr' | 'de' | 'pt' | 'ja'
+export type Language = 'en' | 'es' | 'fr' | 'de' | 'pt' | 'ja' | 'zh'
 
 export const LANGUAGES: ReadonlyArray<{ id: Language; name: string; flag: string }> = [
   { id: 'en', name: 'English', flag: 'images/ui/flags/english.png' },
@@ -24,11 +25,12 @@ export const LANGUAGES: ReadonlyArray<{ id: Language; name: string; flag: string
   { id: 'fr', name: 'Français', flag: 'images/ui/flags/french.png' },
   { id: 'de', name: 'Deutsch', flag: 'images/ui/flags/german.png' },
   { id: 'pt', name: 'Português', flag: 'images/ui/flags/portuguese.png' },
-  { id: 'ja', name: '日本語', flag: 'images/ui/flags/japanese.png' }
+  { id: 'ja', name: '日本語', flag: 'images/ui/flags/japanese.png' },
+  { id: 'zh', name: '中文', flag: 'images/ui/flags/chinese.png' }
 ]
 
 type Table = Record<string, string>
-const TABLES: Record<Language, Table> = { en: {}, es, fr, de, pt, ja }
+const TABLES: Record<Language, Table> = { en: {}, es, fr, de, pt, ja, zh }
 
 let current: Language = 'en'
 

@@ -356,9 +356,9 @@ function TitleScreen() {
       <Label value={`v${GAME_VERSION}`} color={gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: 160 * s, height: 20 * s, margin: { top: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     </UiEntity>
-    {/* A phone's flags are thumb-sized, a 3x2 grid in the top right corner. */}
+    {/* A phone's flags are thumb-sized, a 4+3 grid in the top right corner. */}
     {mobile && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: right + 24 * s, top: top + 16 * s }, pointerFilter: 'none' }}>
-      <LanguageRow scale={s * 2.2} columns={3} caption="below" align="center" />
+      <LanguageRow scale={s * 2.2} columns={4} caption="below" align="center" />
     </UiEntity>}
     <UiEntity uiTransform={{ positionType: 'absolute', position: { right: right + 28 * s, bottom: bottom + 28 * s }, pointerFilter: 'none' }}>
       <Action id="title-updates" text={t('Updates')} onClick={() => { updatesOpen = !updatesOpen }} primary accent="green" width={170} height={54} scale={s} fontSize={20} />
@@ -539,7 +539,7 @@ function Picker() {
       </UiEntity>
       <OutfitPresets scale={s} />
       {editing && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 654 * s }, width: 234 * s, pointerFilter: 'none' }}>
-        <LanguageRow scale={s * 0.82} caption="below" />
+        <LanguageRow scale={s * 0.82} columns={4} caption="below" />
       </UiEntity>}
       {editing ? <AppearanceEditor scale={s} /> : <ChampionCard scale={s} />}
       <Label value={selected.name} font="serif" color={white} fontSize={26 * s} textAlign="middle-center" textWrap="nowrap"
