@@ -10,7 +10,12 @@ import { SUPER_ADMIN } from './shared/developers'
 const CHEST_COUNT = 5
 const DROP_MS = 5 * 60 * 1000
 const HOST_COOLDOWN_MS = 24 * 60 * 60 * 1000
+/** How many waves a streamer may send in one rolling day; a wave is CHEST_COUNT chests. */
+const HOST_WAVES_PER_DAY = 2
+/** When the streamer's last wave went (saves from before waves had a second one). */
 const HOST_COOLDOWN_KEY = 'chest-party:last'
+/** When each of the streamer's recent waves went, oldest first. */
+const HOST_WAVES_KEY = 'chest-party:waves'
 const HOSTS_KEY = 'chest-party:hosts'
 const REWARDS_URL = 'https://rewards.decentraland.org/api/rewards'
 const SAFE_SPOTS: ReadonlyArray<readonly [number, number]> = [
@@ -98,22 +103,25 @@ function note(id: string, text: string) {
 }
 
 function launchDrop(id: string) {
-  // Wearables need a wallet: guests see the chests but cannot win one.
-  const eligible = [...new Set(allFighters().map((fighter) => fighter.address.toLowerCase()).filter((address) => address && partyOf(address) === HUB && !isGuest(address)))]
-  if (partyOf(id) === HUB && !eligible.includes(id)) eligible.push(id)
+  // Any hero with a wallet may open a chest while it stands; `eligible` stays in the message for older clients, empty.
   const spots = shuffledSpots().slice(0, CHEST_COUNT)
   drop++
   busy.clear()
   state = {
     drop,
     ends: Date.now() + DROP_MS,
-    eligible,
+    eligible: [],
     winners: [],
     chests: spots.map(([x, z], chest) => ({ id: chest, x, z, claimed: false }))
   }
   publish()
-  sendNet('gwNote', { text: 'Five mystery chests have fallen in the Great Hall. You have five minutes!' }, { to: eligible })
-  console.log(`[GiftDrop] ${id} started drop ${drop} for ${eligible.length} hall player(s)`)
+  sendNet('gwNote', { text: 'Five mystery chests have fallen in the Great Hall. Anyone may open one. You have five minutes!' })
+  console.log(`[GiftDrop] ${id} started drop ${drop} with ${allFighters().length} hero(es) about`)
+}
+
+/** Ends the drop now: the next tick clears the chests, so the next wave may fall at once. */
+function endDrop() {
+  state.ends = Date.now()
 }
 
 function waitText(ms: number): string {
@@ -136,22 +144,27 @@ async function startDrop(id: string) {
   launchPending = true
   try {
     const now = Date.now()
-    const last = Number((await Storage.player.get<number>(id, HOST_COOLDOWN_KEY)) ?? 0)
-    const next = last + HOST_COOLDOWN_MS
-    if (next > now) {
-      note(id, `Your next Chest Party is available in ${waitText(next - now)}.`)
+    // The waves sent in the last day, the one older save counted among them.
+    const legacy = Number((await Storage.player.get<number>(id, HOST_COOLDOWN_KEY)) ?? 0)
+    const saved = (await Storage.player.get<number[]>(id, HOST_WAVES_KEY)) ?? []
+    const waves = [...new Set([legacy, ...saved.map(Number)])].filter((at) => at > 0 && at + HOST_COOLDOWN_MS > now).sort((a, b) => a - b)
+    if (waves.length >= HOST_WAVES_PER_DAY) {
+      note(id, `Your next Chest Party wave is available in ${waitText(waves[0] + HOST_COOLDOWN_MS - now)}.`)
       return
     }
     if (state.ends > Date.now()) {
       note(id, 'A Chest Party is already active.')
       return
     }
-    const saved = await Storage.player.set(id, HOST_COOLDOWN_KEY, now)
-    if (!saved) {
+    waves.push(now)
+    const stored = await Storage.player.set(id, HOST_WAVES_KEY, waves)
+    if (!stored) {
       note(id, 'The Chest Party cooldown could not be saved. Try again shortly.')
       return
     }
     launchDrop(id)
+    const left = HOST_WAVES_PER_DAY - waves.length
+    note(id, left > 0 ? `Wave ${waves.length} of ${HOST_WAVES_PER_DAY} is down. You may send ${left} more today.` : `Wave ${waves.length} of ${HOST_WAVES_PER_DAY} is down. That is all for today.`)
   } catch (error) {
     console.log(`[GiftDrop] could not verify Chest Party cooldown for ${id}`, error)
     note(id, 'The Chest Party cooldown could not be verified. Try again shortly.')
@@ -233,17 +246,12 @@ async function requestReward(id: string, name: string, key: string): Promise<Gra
   return 'failed'
 }
 
-/** What a chest holds for a hero who already has the wearables: embers, this many at least and at most. */
-const CHEST_EMBERS = { min: 10, max: 50 }
-
-function rollChestEmbers(): number {
-  return CHEST_EMBERS.min + Math.floor(Math.random() * (CHEST_EMBERS.max - CHEST_EMBERS.min + 1))
-}
+/** What a chest holds for a hero who already has the wearables: this many embers, every time. */
+const CHEST_EMBERS = 100
 
 async function claimChest(id: string, requestedDrop: number, chestId: number) {
   if (requestedDrop !== state.drop || !state.ends || Date.now() >= state.ends) return note(id, 'That chest drop has ended.')
   if (isGuest(id)) return note(id, 'Sign in with a wallet to receive a mystery wearable.')
-  if (!state.eligible.includes(id)) return note(id, 'Only heroes who were in the hall when the chests fell may claim one.')
   if (state.winners.includes(id)) return note(id, 'You already claimed a mystery chest from this drop.')
   const chest = state.chests.find((candidate) => candidate.id === chestId)
   if (!chest) return
@@ -270,16 +278,18 @@ async function claimChest(id: string, requestedDrop: number, chestId: number) {
   // Every dispenser turned the wallet down: the hero has the wearables already, so the chest holds embers instead.
   let embers = 0
   if (granted === 'refused') {
-    embers = await creditEmbers(id, rollChestEmbers(), 'chest party')
+    embers = await creditEmbers(id, CHEST_EMBERS, 'chest party')
   }
   chest.claimed = true
   state.winners.push(id)
   publish()
-  sendNet('gwNote', { text: 'A mystery chest has been claimed!' }, { to: state.eligible })
+  sendNet('gwNote', { text: 'A mystery chest has been claimed!' })
   if (granted === 'granted') note(id, 'Mystery wearable sent. Check your backpack!')
   else if (embers > 0) note(id, `You already hold the mystery wearables, so the chest held ${embers} embers instead.`)
   else note(id, 'You already hold the mystery wearables. The chest held only dust.')
   console.log(`[GiftDrop] ${id} claimed chest ${chestId} from drop ${requestedDrop}${embers ? ` for ${embers} embers` : ''}`)
+  // Every chest open: the drop is done, and the host may send the next wave without waiting out the clock.
+  if (state.chests.every((candidate) => candidate.claimed)) endDrop()
 }
 
 /** Headless authority for developer drops, eligibility, race-free claims and reward delivery. */

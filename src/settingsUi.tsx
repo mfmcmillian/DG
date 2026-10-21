@@ -177,7 +177,7 @@ function StreamerAdminUi() {
   }
   const { scale: s } = layout()
   return <Sheet title="Streamer access" closeText="Back" onClose={() => { adminPage = false }}>
-    <Label value="Wallets listed here get one Chest Party launch every rolling 24 hours." color={muted} fontSize={12 * s}
+    <Label value="Wallets listed here get two Chest Party waves of five chests every rolling 24 hours." color={muted} fontSize={12 * s}
       textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 16 * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <Input key={`host-input-${hostInput}`} placeholder="0x wallet address" fontSize={13 * s} color={white}
