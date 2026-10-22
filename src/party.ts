@@ -27,6 +27,7 @@ import { fxSound } from './combatFx'
 import { beginSceneTransition } from './sceneTransitionUi'
 import { isTitleOpen } from './titleScreen'
 import { tutorialActive } from './tutorial'
+import { askAfterRun } from './playtestFeedback'
 
 /** What the player has picked in the lobby before they have a party of their own. */
 let pickLevel = 0
@@ -623,6 +624,7 @@ function enterHub() {
     // the lobby's header when it is next opened (with the party's advanced pick lit).
     state.banner = bannerFor(state.result)
     notice(state.banner)
+    if (state.result) askAfterRun(state.result.won)
     state.result = undefined
   }
   console.log('[DG] back in the hall')

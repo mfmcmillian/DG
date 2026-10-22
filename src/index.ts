@@ -3,6 +3,8 @@ import { onSystemProfile, systemProfileText } from './sysProfile'
 import { AvatarLocomotionSettings, engine, Entity } from '@dcl/sdk/ecs'
 import { isServer as isServerApi } from '~system/EngineApi'
 import './shared/messages'
+// Playtest survey (scene-feedback): sets itself up on import, server and client alike.
+import './playtestFeedback'
 import { initServer } from './server'
 import { loadDungeon } from './dungeon'
 import { initializePlayerPlacement } from './playerPlacement'

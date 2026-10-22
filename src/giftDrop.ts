@@ -6,8 +6,10 @@ import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { COURTYARD } from './courtyard'
 import { registerHallPromptTarget } from './hallPrompt'
 import { t } from './i18n'
+import { localAddress } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { myPhase } from './party'
+import { askAfterChest } from './playtestFeedback'
 import { HUB } from './partyLookup'
 
 const CHEST_COUNT = 5
@@ -106,6 +108,9 @@ export function initializeGiftDrop() {
   if (clientStarted) return
   clientStarted = true
   onNet('giftDropState', (msg) => {
+    const me = localAddress()
+    // Only a change within one drop counts: the first snapshot after a reload may already list us.
+    const watching = me !== '' && state.drop === msg.drop && !state.winners.includes(me)
     state = {
       drop: msg.drop,
       ends: Number(msg.ends),
@@ -114,6 +119,8 @@ export function initializeGiftDrop() {
       chests: msg.chests
     }
     updateViews()
+    // Our name just joined the drop's winners: a chest opened for us, and the server's note says what came out.
+    if (watching && state.winners.includes(me)) askAfterChest()
   })
   onNet('giftDropAdmin', (msg) => {
     Object.assign(admin, {

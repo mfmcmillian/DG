@@ -19,6 +19,7 @@ import { t } from './i18n'
 import { LanguageRow } from './languageUi'
 import { getGravewatch, grantTestEmbers, gravewatchRising } from './gravewatch'
 import { addGiftDropHost, getGiftDropAdmin, removeGiftDropHost, startGiftDrop } from './giftDrop'
+import { openFeedbackForm } from './playtestFeedback'
 
 const { white, muted, gold, panel, card, line, goldLine } = menuColors
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
@@ -240,11 +241,14 @@ export function SettingsUi() {
         onPick={(id) => { setNativeAvatar(id === 'avatar'); flushHeroSave() }}
         options={[{ id: 'hero', label: t('Hero body') }, { id: 'avatar', label: t('My avatar') }]} />
     </Row>
-    <Row caption={t('CONTROLS')} scale={s} height={80} last={!chestHost && !tools}>
+    <Row caption={t('CONTROLS')} scale={s} height={80}>
       <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', pointerFilter: 'none' }}>
         {CONTROLS.filter(([, what]) => !mobile || (what !== 'Guard' && what !== 'Roll'))
           .map(([key, what], i) => <KeyCap key={`ctl-${i}`} keyName={key} what={what} scale={s} width={capWidth} />)}
       </UiEntity>
+    </Row>
+    <Row caption={t('FEEDBACK')} scale={s} last={!chestHost && !tools}>
+      <Action id="settings-leave-feedback" text={t('Leave feedback')} onClick={() => { closeSettings(); openFeedbackForm() }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />
     </Row>
     {chestHost && <Row caption="ADMIN" scale={s} last={!tools}>
       <Action id="settings-host-gift-drop" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />
