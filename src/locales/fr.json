@@ -1583,5 +1583,6 @@
   "FEEDBACK": "AVIS",
   "Leave feedback": "Donner mon avis",
   "Thank you for the feedback! A wearable is on its way to your backpack.": "Merci pour votre avis ! Un wearable est en route vers votre sac à dos.",
-  "Thank you for the feedback!": "Merci pour votre avis !"
+  "Thank you for the feedback!": "Merci pour votre avis !",
+  "Thank you for the feedback! {n} of {total} done.": "Merci pour votre avis ! {n} sur {total} terminés."
 }

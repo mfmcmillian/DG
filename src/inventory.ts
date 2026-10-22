@@ -31,6 +31,7 @@ import {
 } from './equipmentState'
 import { classAllowsArmor, classAllowsWeapon, HERO_CLASSES, heroClassOf } from './heroClasses'
 import { isGearNew, markGearSeen } from './newGear'
+import { askAfterGearChange } from './playtestFeedback'
 import { RARITIES, rarityOf, Rarity, weaponStats } from './weapons'
 import { armorPieceStats } from './armor'
 import { HeroAttackMotion, resolveCombatHit } from './combatActions'
@@ -267,6 +268,7 @@ export function openInventory(options: { onClose?: () => void } = {}): boolean {
   state.rarity = 'all'
   state.page = 0
   wornBefore.clear()
+  gearChanged = false
 
   // If there is new gear, open directly to its tab & page
   const fresh = getInventoryNewItems()[0]
@@ -295,6 +297,8 @@ export function closeInventory() {
   onCloseOnce = undefined
   const current = InputModifier.getOrNull(engine.PlayerEntity)
   if (current?.mode?.$case === 'standard' && current.mode.standard.disableAll) InputModifier.deleteFrom(engine.PlayerEntity)
+  if (gearChanged) askAfterGearChange()
+  gearChanged = false
   after?.()
 }
 
@@ -341,6 +345,7 @@ export function autoEquipBest() {
     for (const [slot, copy] of chosenCopies) {
       setCommittedCopy(state.characterId, slot, copy)
     }
+    gearChanged = true
     onApply(getInventoryCharacter())
     const list = getInventoryItems()
     if (list.length) {
@@ -401,6 +406,8 @@ export function setInventoryPage(page: number) {
  * first swap since the sheet opened is kept, so a run of clicks still returns to the start.
  */
 const wornBefore = new Map<EquipmentSlot, string>()
+/** Gear on the hero changed while the Inventory was open: the playtest asks about it on close. */
+let gearChanged = false
 
 /**
  * Take a copy off the current hero so it can be sold: the slot goes back to what it had
@@ -452,6 +459,7 @@ export function equipInventoryEntry(uid: string) {
   committed[item.slot] = item.id
   setCommittedLoadout(state.characterId, committed)
   setCommittedCopy(state.characterId, item.slot, selectedCopy)
+  gearChanged = true
   onApply(getInventoryCharacter())
 }
 
@@ -466,6 +474,7 @@ export function unequipInventorySlot(slot: EquipmentSlot) {
   state.selectedSlot = slot
   state.selectedItemId = item.id
   state.selectedUid = FREE_COPY + item.id
+  gearChanged = true
   onApply(getInventoryCharacter())
 }
 

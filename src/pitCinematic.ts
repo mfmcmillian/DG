@@ -22,6 +22,7 @@ import { PitEventNet, publishPitEvent, setPitEventHandler } from './multiplayer'
 import { hallNotice } from './party'
 import { flarePitFire, PIT_FLAME_HEIGHT, PIT_HOVER_HEIGHT, PIT_MOUTH_RADIUS, pitFirePosition } from './pitFire'
 import { playScriptedMotion } from './playerCharacter'
+import { askAfterUpgrade } from './playtestFeedback'
 import { pendingUpgrade, takeUpgrade, UpgradeResult } from './upgrades'
 import { RARITIES } from './weapons'
 
@@ -219,6 +220,7 @@ export function takePitResult(): boolean {
       : t('The fire did not take {name}. {n} coins lost.', { name: t(name), n: taken.coins }))
     // A paid-for step is not left to the next periodic save.
     flushHeroSave()
+    askAfterUpgrade()
   }
   clearAll()
   return true

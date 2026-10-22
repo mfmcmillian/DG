@@ -1583,5 +1583,6 @@
   "FEEDBACK": "反馈",
   "Leave feedback": "提交反馈",
   "Thank you for the feedback! A wearable is on its way to your backpack.": "感谢你的反馈！一件可穿戴装备正在送往你的背包。",
-  "Thank you for the feedback!": "感谢你的反馈！"
+  "Thank you for the feedback!": "感谢你的反馈！",
+  "Thank you for the feedback! {n} of {total} done.": "感谢你的反馈！已完成 {n}/{total}。"
 }

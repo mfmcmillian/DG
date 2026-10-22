@@ -1583,5 +1583,6 @@
   "FEEDBACK": "FEEDBACK",
   "Leave feedback": "Deixar feedback",
   "Thank you for the feedback! A wearable is on its way to your backpack.": "Obrigado pelo feedback! Um wearable está a caminho da sua mochila.",
-  "Thank you for the feedback!": "Obrigado pelo feedback!"
+  "Thank you for the feedback!": "Obrigado pelo feedback!",
+  "Thank you for the feedback! {n} of {total} done.": "Obrigado pelo feedback! {n} de {total} concluídos."
 }

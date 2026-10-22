@@ -1583,5 +1583,6 @@
   "FEEDBACK": "フィードバック",
   "Leave feedback": "フィードバックを送る",
   "Thank you for the feedback! A wearable is on its way to your backpack.": "フィードバックありがとうございます！ウェアラブルがバックパックに届きます。",
-  "Thank you for the feedback!": "フィードバックありがとうございます！"
+  "Thank you for the feedback!": "フィードバックありがとうございます！",
+  "Thank you for the feedback! {n} of {total} done.": "フィードバックありがとうございます！{total}件中{n}件完了。"
 }
