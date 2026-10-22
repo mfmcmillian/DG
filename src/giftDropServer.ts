@@ -189,29 +189,50 @@ async function env(name: string): Promise<string> {
   }
 }
 
-/** The Rewards keys a chest may hand out: the first, and any numbered after it (REWARDS_KEY_GIFT_2, _3…). */
-const GIFT_KEYS = ['REWARDS_KEY_GIFT', 'REWARDS_KEY_GIFT_2', 'REWARDS_KEY_GIFT_3']
+/**
+ * The Rewards dispensers a chest may hand out and each one's weight in the draw
+ * (an unset name is simply not in the hat). Epics share the bulk; the legendary
+ * shoes are rare and the mythic helm very rare: with the five epics set the
+ * helm is roughly one chest in forty and the shoes one in twelve.
+ */
+const GIFT_KEYS: ReadonlyArray<{ name: string; weight: number }> = [
+  { name: 'REWARDS_KEY_GIFT', weight: 20 },
+  { name: 'REWARDS_KEY_GIFT_2', weight: 20 },
+  { name: 'REWARDS_KEY_GIFT_3', weight: 20 },
+  { name: 'REWARDS_KEY_CUPID_SUIT', weight: 20 }, // epic
+  { name: 'REWARDS_KEY_CUPID_PANTS', weight: 20 }, // epic
+  { name: 'REWARDS_KEY_DCW_HOODIE', weight: 20 }, // epic
+  { name: 'REWARDS_KEY_DATING_SHOES', weight: 10 }, // legendary: rare
+  { name: 'REWARDS_KEY_DATING_HELM', weight: 3 } // mythic: very rare
+]
 
 /** How a dispenser answered: the wearable went out; every dispenser turned the wallet down (it has them already, or they are gone); or the service could not be reached. */
 type Grant = 'granted' | 'refused' | 'failed'
 
-/** A chest picks one of the set keys at random; if that dispenser refuses, the others are tried. */
+/** A chest draws one of the set keys by weight; if that dispenser refuses, the rest are drawn the same way until one gives. */
 async function grantReward(id: string): Promise<Grant> {
-  const keys: Array<{ name: string; key: string }> = []
-  for (const name of GIFT_KEYS) {
+  const keys: Array<{ name: string; key: string; weight: number }> = []
+  for (const { name, weight } of GIFT_KEYS) {
     const key = await env(name)
-    if (key) keys.push({ name, key })
+    if (key) keys.push({ name, key, weight })
   }
   if (keys.length === 0) {
-    console.log('[GiftDrop] REWARDS_KEY_GIFT is unset')
+    console.log('[GiftDrop] no REWARDS_KEY_* gift key is set')
     return 'refused'
   }
-  for (let i = keys.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[keys[i], keys[j]] = [keys[j], keys[i]]
-  }
   let failed = false
-  for (const { name, key } of keys) {
+  while (keys.length > 0) {
+    const total = keys.reduce((sum, candidate) => sum + candidate.weight, 0)
+    let roll = Math.random() * total
+    let pick = keys.length - 1
+    for (let i = 0; i < keys.length; i++) {
+      roll -= keys[i].weight
+      if (roll < 0) {
+        pick = i
+        break
+      }
+    }
+    const [{ name, key }] = keys.splice(pick, 1)
     const answer = await requestReward(id, name, key)
     if (answer === 'granted') return 'granted'
     if (answer === 'failed') failed = true
