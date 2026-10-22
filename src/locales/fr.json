@@ -1584,5 +1584,15 @@
   "Leave feedback": "Donner mon avis",
   "Thank you for the feedback! A wearable is on its way to your backpack.": "Merci pour votre avis ! Un wearable est en route vers votre sac à dos.",
   "Thank you for the feedback!": "Merci pour votre avis !",
-  "Thank you for the feedback! {n} of {total} done.": "Merci pour votre avis ! {n} sur {total} terminés."
+  "HELP SHAPE DUNGEONS OF ANTROM": "AIDEZ À FAÇONNER DUNGEONS OF ANTROM",
+  "A wearable for your feedback": "Un wearable pour votre avis",
+  "For a little while we are asking players what they think of the game. As a thank-you for helping, you will receive a free wearable. Three steps, and two quick questions after each:": "Pendant quelque temps, nous demandons aux joueurs ce qu'ils pensent du jeu. Pour vous remercier, vous recevrez un wearable gratuit. Trois étapes, et deux questions rapides après chacune :",
+  "Finish a fortress run": "Terminez une expédition dans une forteresse",
+  "Change your gear in the Inventory": "Changez votre équipement dans l'Inventaire",
+  "Offer an item to the pit's fire": "Offrez un objet au feu de la fosse",
+  "Don't show this again": "Ne plus afficher",
+  "The wearable steps": "Étapes du wearable",
+  "Thank you for the feedback! {n} of {total} done. Next: finish a fortress run.": "Merci pour votre avis ! {n} sur {total} terminés. Ensuite : terminez une expédition dans une forteresse.",
+  "Thank you for the feedback! {n} of {total} done. Next: change your gear in the Inventory.": "Merci pour votre avis ! {n} sur {total} terminés. Ensuite : changez votre équipement dans l'Inventaire.",
+  "Thank you for the feedback! {n} of {total} done. Next: offer an item to the pit's fire.": "Merci pour votre avis ! {n} sur {total} terminés. Ensuite : offrez un objet au feu de la fosse."
 }

@@ -1584,5 +1584,15 @@
   "Leave feedback": "フィードバックを送る",
   "Thank you for the feedback! A wearable is on its way to your backpack.": "フィードバックありがとうございます！ウェアラブルがバックパックに届きます。",
   "Thank you for the feedback!": "フィードバックありがとうございます！",
-  "Thank you for the feedback! {n} of {total} done.": "フィードバックありがとうございます！{total}件中{n}件完了。"
+  "HELP SHAPE DUNGEONS OF ANTROM": "DUNGEONS OF ANTROMを一緒に作ろう",
+  "A wearable for your feedback": "フィードバックでウェアラブルを獲得",
+  "For a little while we are asking players what they think of the game. As a thank-you for helping, you will receive a free wearable. Three steps, and two quick questions after each:": "しばらくの間、プレイヤーの皆さんにゲームの感想を伺っています。ご協力のお礼として無料のウェアラブルを差し上げます。3つのステップ、それぞれの後に2つの簡単な質問です：",
+  "Finish a fortress run": "要塞を1回攻略する",
+  "Change your gear in the Inventory": "インベントリで装備を変更する",
+  "Offer an item to the pit's fire": "穴の炎にアイテムを捧げる",
+  "Don't show this again": "今後表示しない",
+  "The wearable steps": "ウェアラブルの手順",
+  "Thank you for the feedback! {n} of {total} done. Next: finish a fortress run.": "フィードバックありがとうございます！{total}件中{n}件完了。次は：要塞を1回攻略する。",
+  "Thank you for the feedback! {n} of {total} done. Next: change your gear in the Inventory.": "フィードバックありがとうございます！{total}件中{n}件完了。次は：インベントリで装備を変更する。",
+  "Thank you for the feedback! {n} of {total} done. Next: offer an item to the pit's fire.": "フィードバックありがとうございます！{total}件中{n}件完了。次は：穴の炎にアイテムを捧げる。"
 }

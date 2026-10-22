@@ -352,6 +352,10 @@ export const Messages = {
     winners: Schemas.Array(Schemas.String),
     chests: Schemas.Array(GiftChestSnap)
   }),
+  /** Client -> server: the playtest survey. `status` asks where this hero stands; `hideNotice` puts the hall's notice away for good. */
+  feedbackAct: Schemas.Map({ action: Schemas.String }),
+  /** Server -> one client: the counted sections this hero has answered in full, whether the wearable went out, whether the notice is hidden. */
+  feedbackStatus: Schemas.Map({ done: Schemas.Array(Schemas.String), rewarded: Schemas.Boolean, hidden: Schemas.Boolean }),
   /** Client -> server: spin the Wheel of Bones (the free spin if it stands, else a paid one). */
   gwSpin: Schemas.Map({ v: Schemas.Int }),
   /** Client -> server: a Gravewalk roll, two dice when `double` (an ember fee). */

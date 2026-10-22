@@ -38,6 +38,7 @@ import { DIFFICULTIES, levelById, MAX_PARTY, RISING_PARTY } from './shared/level
 import { fxSound } from './combatFx'
 import { t, tn } from './i18n'
 import { InviteToast } from './inviteUi'
+import { FeedbackNotice } from './feedbackNoticeUi'
 import { pitCinematicPlaying } from './pitCinematic'
 import { cinematicPlaying, cinematicSkippable } from './cinematics'
 import { partyVitals } from './allyVitals'
@@ -856,5 +857,6 @@ export function WorldHudUi() {
       <TextAction id="create-character" text={t('Create character')} onClick={openPicker} scale={s} width={220} />
     </UiEntity>}
     {ready && <GravecallerReveal width={width} height={height} scale={s} />}
+    {ready && inHub && !getLobbyState().gravecallerReveal && <FeedbackNotice width={width} height={height} scale={s} />}
   </UiEntity>
 }

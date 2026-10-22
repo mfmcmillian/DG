@@ -1584,5 +1584,15 @@
   "Leave feedback": "提交反馈",
   "Thank you for the feedback! A wearable is on its way to your backpack.": "感谢你的反馈！一件可穿戴装备正在送往你的背包。",
   "Thank you for the feedback!": "感谢你的反馈！",
-  "Thank you for the feedback! {n} of {total} done.": "感谢你的反馈！已完成 {n}/{total}。"
+  "HELP SHAPE DUNGEONS OF ANTROM": "帮助打造 DUNGEONS OF ANTROM",
+  "A wearable for your feedback": "反馈即可获得可穿戴装备",
+  "For a little while we are asking players what they think of the game. As a thank-you for helping, you will receive a free wearable. Three steps, and two quick questions after each:": "在接下来的一段时间里，我们会询问玩家对游戏的看法。作为感谢，你将获得一件免费的可穿戴装备。三个步骤，每步之后两个简短的问题：",
+  "Finish a fortress run": "完成一次要塞探索",
+  "Change your gear in the Inventory": "在物品栏中更换装备",
+  "Offer an item to the pit's fire": "将一件物品献给深坑之火",
+  "Don't show this again": "不再显示",
+  "The wearable steps": "可穿戴装备步骤",
+  "Thank you for the feedback! {n} of {total} done. Next: finish a fortress run.": "感谢你的反馈！已完成 {n}/{total}。下一步：完成一次要塞探索。",
+  "Thank you for the feedback! {n} of {total} done. Next: change your gear in the Inventory.": "感谢你的反馈！已完成 {n}/{total}。下一步：在物品栏中更换装备。",
+  "Thank you for the feedback! {n} of {total} done. Next: offer an item to the pit's fire.": "感谢你的反馈！已完成 {n}/{total}。下一步：将一件物品献给深坑之火。"
 }
