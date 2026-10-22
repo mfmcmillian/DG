@@ -181,7 +181,7 @@ async function startDrop(id: string) {
 }
 
 /** A server env var, trimmed of whitespace and any quotes a shell wrapped around it; '' when unset. */
-async function env(name: string): Promise<string> {
+export async function env(name: string): Promise<string> {
   try {
     return (await EnvVar.get(name)).trim().replace(/^["']+|["']+$/g, '')
   } catch {
@@ -207,7 +207,7 @@ const GIFT_KEYS: ReadonlyArray<{ name: string; weight: number }> = [
 ]
 
 /** How a dispenser answered: the wearable went out; every dispenser turned the wallet down (it has them already, or they are gone); or the service could not be reached. */
-type Grant = 'granted' | 'refused' | 'failed'
+export type Grant = 'granted' | 'refused' | 'failed'
 
 /** A chest draws one of the set keys by weight; if that dispenser refuses, the rest are drawn the same way until one gives. */
 async function grantReward(id: string): Promise<Grant> {
@@ -252,7 +252,7 @@ function isFreshGrant(row: RewardRow): boolean {
   return !Number.isFinite(stamp) || Date.now() - stamp < FRESH_GRANT_MS
 }
 
-async function requestReward(id: string, name: string, key: string): Promise<Grant> {
+export async function requestReward(id: string, name: string, key: string): Promise<Grant> {
   const request: Record<string, string> = { campaign_key: key, beneficiary: id }
   // A dispenser key carries its item; the first key may be a campaign master key, which needs the item
   // named: the collection contract (REWARDS_GIFT_TARGET) and the item id within it (REWARDS_GIFT_VALUE).

@@ -57,6 +57,15 @@ let heartbeatEntity: Entity
 
 let intro: IntroSpec | null = null
 
+// --- Dungeons of Antrom extension (not in the upstream module; keep when updating lib/) ---
+// One call per accepted question row, so the game can reward a completed section.
+// `answered` is false for a skipped question (no rating, no comment).
+export type AcceptedAnswer = { address: string; questionId: string; trigger: string; answered: boolean }
+const answerListeners: Array<(answer: AcceptedAnswer) => void> = []
+export function onAnswer(listener: (answer: AcceptedAnswer) => void): void {
+  answerListeners.push(listener)
+}
+
 export async function startServer(introSpec: IntroSpec | null): Promise<void> {
   intro = introSpec
   heartbeatEntity = engine.addEntity()
@@ -166,6 +175,14 @@ function receiveResponse(
   accept(row)
   console.log(`[SERVER] ${question.id} rating=${rating ?? '-'} from ${row.address}, ${pending.size} pending`)
   ack(true)
+  const answer: AcceptedAnswer = { address: row.address, questionId: question.id, trigger: row.trigger, answered: row.ratingLabel !== SKIPPED_LABEL }
+  for (const listener of answerListeners) {
+    try {
+      listener(answer)
+    } catch (e) {
+      console.log('[SERVER] answer listener failed:', e)
+    }
+  }
 }
 
 function receiveIntroAnswer(

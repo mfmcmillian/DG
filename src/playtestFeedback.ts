@@ -4,11 +4,31 @@
 // written by the headless server to scene Storage as scene-feedback-N.csv.
 // This file only decides when a question is worth asking, and asks it a beat
 // after the moment it is about so the panel never lands over the hall banner
-// or the chest's own note.
+// or the chest's own note. The server side (playtestFeedbackServer.ts) rewards
+// a section answered in full, so the sections live here for both to read.
 
 import { engine, InputModifier, PointerLock } from '@dcl/sdk/ecs'
 import { feedback } from './scene-feedback'
 import { feedback as panel } from './scene-feedback/lib/client/state'
+import type { QUESTIONS } from './scene-feedback/questions'
+
+type QuestionId = keyof typeof QUESTIONS
+
+/**
+ * The three sections a player can answer. A section is complete when every one
+ * of its questions was answered (not skipped) at one of its triggers; the
+ * server rewards each section once per hero.
+ */
+export const FEEDBACK_SECTIONS = {
+  /** Back in the hall from a fortress run, won or lost. */
+  run: { questions: ['runFit', 'runClear', 'playMore'], triggers: ['run-won', 'run-lost'] },
+  /** A mystery chest opened by this player. */
+  chest: { questions: ['chestClear'], triggers: ['chest-opened'] },
+  /** The Settings sheet's Leave feedback button. */
+  form: { questions: ['worthIt', 'anythingWrong'], triggers: ['settings'] }
+} as const satisfies Record<string, { questions: readonly QuestionId[]; triggers: readonly string[] }>
+
+export type FeedbackSection = keyof typeof FEEDBACK_SECTIONS
 
 /** Seconds between the moment and the question. */
 const AFTER_RUN_DELAY = 3
@@ -21,7 +41,7 @@ export function askAfterRun(won: boolean) {
   const trigger = won ? 'run-won' : 'run-lost'
   later(AFTER_RUN_DELAY, () => {
     void feedback.intro(trigger)
-    void feedback.ask(['runFit', 'runClear', 'playMore'], trigger)
+    void feedback.ask(FEEDBACK_SECTIONS.run.questions, trigger)
   })
 }
 
@@ -29,13 +49,13 @@ export function askAfterRun(won: boolean) {
 export function askAfterChest() {
   later(AFTER_CHEST_DELAY, () => {
     void feedback.intro('chest-opened')
-    void feedback.ask('chestClear', 'chest-opened')
+    void feedback.ask(FEEDBACK_SECTIONS.chest.questions, 'chest-opened')
   })
 }
 
 /** The Settings sheet's Leave feedback button: the verdict and anything that went wrong, whenever the player chooses. */
 export function openFeedbackForm() {
-  void feedback.leaveFeedback(['worthIt', 'anythingWrong'], 'settings')
+  void feedback.leaveFeedback(FEEDBACK_SECTIONS.form.questions, 'settings')
 }
 
 function later(seconds: number, fire: () => void) {
