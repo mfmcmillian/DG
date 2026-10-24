@@ -1,4 +1,4 @@
-import { BOG_TEXTURES, BRICK_TEXTURE, CASTLE_TEXTURES, CRYPT_TEXTURES, FLOOR_TEXTURE, FORGE_TEXTURES, KIT, KitId, PASS_TEXTURES, PIT_TEXTURES } from './kit'
+import { BOG_TEXTURES, BRICK_TEXTURE, CASTLE_TEXTURES, COAST_TEXTURES, CRYPT_TEXTURES, FLOOR_TEXTURE, FORGE_TEXTURES, KIT, KitId, PASS_TEXTURES, PIT_TEXTURES } from './kit'
 import { RoomKind } from './generator'
 
 /** The plot is 10 x 10 parcels = 160 m, base at the south-west corner. */
@@ -16,7 +16,7 @@ export const LEGACY_SPAN = 96
  * are the Dark Fortress; every later realm (Synty pack exported through
  * scripts/realms/) is one more entry here.
  */
-export type StyleId = 'tight' | 'open' | 'gauntlet' | 'hall' | 'castle' | 'forge' | 'pit' | 'pass' | 'bog' | 'crypt' | 'yard' | 'isle'
+export type StyleId = 'tight' | 'open' | 'gauntlet' | 'hall' | 'castle' | 'forge' | 'pit' | 'pass' | 'bog' | 'crypt' | 'yard' | 'isle' | 'coast'
 
 export interface DungeonStyle {
   id: StyleId
@@ -83,9 +83,11 @@ export interface DungeonStyle {
    * Platforms in the sky instead of rooms in a void: no black slab over the
    * plot; each floor rectangle stands on a rock block `depth` metres thick
    * faced with `texture`, and nothing is drawn beneath (src/backdrop.ts hangs
-   * the cliffs and clouds).
+   * the cliffs and clouds). `pier`: one-cell-wide floor rectangles (the
+   * bridges between platforms) get no rock and no floor plane; this kit piece
+   * (a 5 m length of deck on pilings, top at y = 0) stands on every cell instead.
    */
-  island?: { depth: number; texture: string }
+  island?: { depth: number; texture: string; pier?: KitId }
 }
 
 /**
@@ -183,6 +185,52 @@ const ISLE_STYLE: DungeonStyle = {
   floorTexture: FLOOR_TEXTURE,
   camera: { height: 18, pitch: 50 },
   island: { depth: 12, texture: 'models/kits/isle/rock.png' }
+}
+
+/**
+ * The Drowned Coast, drawn by hand in ./coast.ts: sea stacks in the mist
+ * joined by piers, the Admiral's flagship moored at the last of them. Synty's
+ * Pirate Realm (scripts/realms/coast.json) on the Skyhold's island plumbing:
+ * each islet is a block of rock faced with sea cliff under a sand top, every
+ * edge is a dock railing the overhead camera sees over, the piers between the
+ * islets are wooden decks on pilings with nothing under them but mist
+ * (src/seaMist.ts), and a pair of lantern pilings marks each pier's end.
+ */
+const COAST_STYLE: DungeonStyle = {
+  id: 'coast',
+  label: 'The Drowned Coast',
+  tile: 5,
+  size: 32,
+  span: SCENE_SIZE,
+  wallHeight: 1.5,
+  entranceSize: 2,
+  minLeaf: 4,
+  maxLeaf: 6,
+  minRoom: 2,
+  ceiling: false,
+  firstPerson: false,
+  walls: ['coast_fort_railing'],
+  door: 'coast_gate',
+  pillar: 'coast_post',
+  torch: 'coast_lamp',
+  torchHeight: 0,
+  torchInset: 0.9,
+  torchEvery: 3,
+  props: {
+    entrance: ['coast_crate', 'coast_barrel', 'coast_net', 'coast_sack'],
+    boss: ['coast_cannon', 'coast_chest', 'coast_barrel_b', 'coast_flag_b', 'coast_treasure', 'coast_cage'],
+    treasure: ['coast_chest', 'coast_crate_b', 'coast_treasure', 'coast_coins', 'coast_barrel'],
+    combat: ['coast_barrel_broken', 'coast_crate', 'coast_bone_pile', 'coast_wood_shard', 'coast_cannonballs'],
+    quiet: ['coast_ropes', 'coast_plank', 'coast_sack', 'coast_skull']
+  },
+  torchLightCount: 8,
+  torchLightIntensity: 700,
+  torchLightRange: 20,
+  torchLightColor: [1, 0.78, 0.5],
+  floorTexture: COAST_TEXTURES.floor,
+  floorMetres: 4,
+  camera: { height: 18, pitch: 50 },
+  island: { depth: 10, texture: COAST_TEXTURES.rock, pier: 'coast_bridge' }
 }
 
 export const STYLES: Record<StyleId, DungeonStyle> = {
@@ -557,7 +605,8 @@ export const STYLES: Record<StyleId, DungeonStyle> = {
   },
   crypt: CRYPT_STYLE,
   yard: YARD_STYLE,
-  isle: ISLE_STYLE
+  isle: ISLE_STYLE,
+  coast: COAST_STYLE
 }
 
 /** Options the generator needs from a style, including whether it plants traps. */

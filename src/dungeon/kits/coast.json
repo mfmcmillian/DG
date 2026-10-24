@@ -1,0 +1,1200 @@
+{
+  "realm": "coast",
+  "textures": {
+    "floor": "models/kits/coast/floor.png",
+    "rock": "models/kits/coast/rock.png"
+  },
+  "pieces": {
+    "coast_searock_a": {
+      "src": "models/kits/coast/coast_searock_a.gltf",
+      "size": [
+        20.933,
+        23.004,
+        14.309
+      ],
+      "tris": 460
+    },
+    "coast_searock_b": {
+      "src": "models/kits/coast/coast_searock_b.gltf",
+      "size": [
+        23.045,
+        18.909,
+        11.106
+      ],
+      "tris": 822
+    },
+    "coast_searock_c": {
+      "src": "models/kits/coast/coast_searock_c.gltf",
+      "size": [
+        26.158,
+        18.116,
+        13.857
+      ],
+      "tris": 644
+    },
+    "coast_searock_d": {
+      "src": "models/kits/coast/coast_searock_d.gltf",
+      "size": [
+        28.043,
+        29.824,
+        15.457
+      ],
+      "tris": 1818
+    },
+    "coast_railing": {
+      "src": "models/kits/coast/coast_railing.gltf",
+      "size": [
+        5,
+        1.478,
+        0.401
+      ],
+      "tris": 258
+    },
+    "coast_chain_railing": {
+      "src": "models/kits/coast/coast_chain_railing.gltf",
+      "size": [
+        5.002,
+        0.456,
+        0.161
+      ],
+      "tris": 24
+    },
+    "coast_gate": {
+      "src": "models/kits/coast/coast_gate.gltf",
+      "size": [
+        4.878,
+        4.725,
+        0.478
+      ],
+      "tris": 1666
+    },
+    "coast_post": {
+      "src": "models/kits/coast/coast_post.gltf",
+      "size": [
+        0.531,
+        3.749,
+        0.544
+      ],
+      "tris": 44
+    },
+    "coast_piling": {
+      "src": "models/kits/coast/coast_piling.gltf",
+      "size": [
+        0.442,
+        7.998,
+        0.441
+      ],
+      "tris": 56
+    },
+    "coast_lamp": {
+      "src": "models/kits/coast/coast_lamp.gltf",
+      "size": [
+        0.437,
+        3.181,
+        1.309
+      ],
+      "tris": 284
+    },
+    "coast_lamp_b": {
+      "src": "models/kits/coast/coast_lamp_b.gltf",
+      "size": [
+        0.334,
+        1.489,
+        0.278
+      ],
+      "tris": 189
+    },
+    "coast_wall_torch": {
+      "src": "models/kits/coast/coast_wall_torch.gltf",
+      "size": [
+        0.217,
+        0.436,
+        0.339
+      ],
+      "tris": 542
+    },
+    "coast_lantern": {
+      "src": "models/kits/coast/coast_lantern.gltf",
+      "size": [
+        0.302,
+        0.656,
+        0.301
+      ],
+      "tris": 777
+    },
+    "coast_pier": {
+      "src": "models/kits/coast/coast_pier.gltf",
+      "size": [
+        2.75,
+        0.1,
+        7.478
+      ],
+      "tris": 204
+    },
+    "coast_bridge": {
+      "src": "models/kits/coast/coast_bridge.gltf",
+      "size": [
+        5.5,
+        7.998,
+        5.284
+      ],
+      "tris": 520
+    },
+    "coast_pier_short": {
+      "src": "models/kits/coast/coast_pier_short.gltf",
+      "size": [
+        2.688,
+        0.1,
+        3.659
+      ],
+      "tris": 76
+    },
+    "coast_dock": {
+      "src": "models/kits/coast/coast_dock.gltf",
+      "size": [
+        2.626,
+        0.304,
+        2.599
+      ],
+      "tris": 92
+    },
+    "coast_dock_b": {
+      "src": "models/kits/coast/coast_dock_b.gltf",
+      "size": [
+        2.634,
+        0.305,
+        2.599
+      ],
+      "tris": 92
+    },
+    "coast_dock_round": {
+      "src": "models/kits/coast/coast_dock_round.gltf",
+      "size": [
+        3.412,
+        0.1,
+        7.357
+      ],
+      "tris": 228
+    },
+    "coast_dock_stairs": {
+      "src": "models/kits/coast/coast_dock_stairs.gltf",
+      "size": [
+        2.608,
+        1.343,
+        2.808
+      ],
+      "tris": 200
+    },
+    "coast_dock_damaged": {
+      "src": "models/kits/coast/coast_dock_damaged.gltf",
+      "size": [
+        3.022,
+        0.405,
+        3.566
+      ],
+      "tris": 212
+    },
+    "coast_plank": {
+      "src": "models/kits/coast/coast_plank.gltf",
+      "size": [
+        0.338,
+        0.11,
+        2.564
+      ],
+      "tris": 20,
+      "collide": false
+    },
+    "coast_ropebridge": {
+      "src": "models/kits/coast/coast_ropebridge.gltf",
+      "size": [
+        2.578,
+        1.933,
+        11.093
+      ],
+      "tris": 1868
+    },
+    "coast_ropebridge_broken": {
+      "src": "models/kits/coast/coast_ropebridge_broken.gltf",
+      "size": [
+        2.578,
+        3.83,
+        11.093
+      ],
+      "tris": 1828,
+      "collide": false
+    },
+    "coast_shed": {
+      "src": "models/kits/coast/coast_shed.gltf",
+      "size": [
+        2.951,
+        3.532,
+        2.041
+      ],
+      "tris": 972
+    },
+    "coast_awning": {
+      "src": "models/kits/coast/coast_awning.gltf",
+      "size": [
+        5.065,
+        3.047,
+        4.43
+      ],
+      "tris": 1379
+    },
+    "coast_lighthouse": {
+      "src": "models/kits/coast/coast_lighthouse.gltf",
+      "size": [
+        8.678,
+        25.104,
+        8.785
+      ],
+      "tris": 11898
+    },
+    "coast_fort_gate": {
+      "src": "models/kits/coast/coast_fort_gate.gltf",
+      "size": [
+        30,
+        29.902,
+        5.331
+      ],
+      "tris": 12632
+    },
+    "coast_fort_wall": {
+      "src": "models/kits/coast/coast_fort_wall.gltf",
+      "size": [
+        5,
+        6.011,
+        2.783
+      ],
+      "tris": 20
+    },
+    "coast_fort_tower": {
+      "src": "models/kits/coast/coast_fort_tower.gltf",
+      "size": [
+        13.698,
+        24.011,
+        13.698
+      ],
+      "tris": 320
+    },
+    "coast_cliff_a": {
+      "src": "models/kits/coast/coast_cliff_a.gltf",
+      "size": [
+        26.072,
+        12.251,
+        15.689
+      ],
+      "tris": 962
+    },
+    "coast_cliff_b": {
+      "src": "models/kits/coast/coast_cliff_b.gltf",
+      "size": [
+        21.444,
+        12.358,
+        10.178
+      ],
+      "tris": 842
+    },
+    "coast_cliff_c": {
+      "src": "models/kits/coast/coast_cliff_c.gltf",
+      "size": [
+        18.534,
+        14.647,
+        9.075
+      ],
+      "tris": 804
+    },
+    "coast_cliff_d": {
+      "src": "models/kits/coast/coast_cliff_d.gltf",
+      "size": [
+        21.416,
+        12.989,
+        16.103
+      ],
+      "tris": 926
+    },
+    "coast_cliff_e": {
+      "src": "models/kits/coast/coast_cliff_e.gltf",
+      "size": [
+        18.556,
+        15.208,
+        13.494
+      ],
+      "tris": 822
+    },
+    "coast_stack": {
+      "src": "models/kits/coast/coast_stack.gltf",
+      "size": [
+        21.949,
+        17.758,
+        20.622
+      ],
+      "tris": 1502
+    },
+    "coast_basalt_a": {
+      "src": "models/kits/coast/coast_basalt_a.gltf",
+      "size": [
+        2.919,
+        1.743,
+        2.578
+      ],
+      "tris": 514
+    },
+    "coast_basalt_b": {
+      "src": "models/kits/coast/coast_basalt_b.gltf",
+      "size": [
+        2.557,
+        3.956,
+        2.417
+      ],
+      "tris": 618
+    },
+    "coast_rock_curve_a": {
+      "src": "models/kits/coast/coast_rock_curve_a.gltf",
+      "size": [
+        23.572,
+        38.499,
+        10.255
+      ],
+      "tris": 680
+    },
+    "coast_rock_cave": {
+      "src": "models/kits/coast/coast_rock_cave.gltf",
+      "size": [
+        32.356,
+        26.707,
+        21.034
+      ],
+      "tris": 2306
+    },
+    "coast_mountain_a": {
+      "src": "models/kits/coast/coast_mountain_a.gltf",
+      "size": [
+        82.676,
+        50.56,
+        84.634
+      ],
+      "tris": 5294
+    },
+    "coast_skull_cave": {
+      "src": "models/kits/coast/coast_skull_cave.gltf",
+      "size": [
+        28.7,
+        27.001,
+        22.543
+      ],
+      "tris": 3486
+    },
+    "coast_tentacle": {
+      "src": "models/kits/coast/coast_tentacle.gltf",
+      "size": [
+        2.956,
+        27.491,
+        3.109
+      ],
+      "tris": 5554
+    },
+    "coast_cave_wall": {
+      "src": "models/kits/coast/coast_cave_wall.gltf",
+      "size": [
+        9.854,
+        9.691,
+        7.02
+      ],
+      "tris": 656
+    },
+    "coast_cave_wall_big": {
+      "src": "models/kits/coast/coast_cave_wall_big.gltf",
+      "size": [
+        18.704,
+        17.212,
+        4.172
+      ],
+      "tris": 935
+    },
+    "coast_cave_corner": {
+      "src": "models/kits/coast/coast_cave_corner.gltf",
+      "size": [
+        11.782,
+        9.579,
+        7.057
+      ],
+      "tris": 632
+    },
+    "coast_cave_spike_a": {
+      "src": "models/kits/coast/coast_cave_spike_a.gltf",
+      "size": [
+        1.631,
+        3.543,
+        1.636
+      ],
+      "tris": 326
+    },
+    "coast_cave_spike_b": {
+      "src": "models/kits/coast/coast_cave_spike_b.gltf",
+      "size": [
+        0.503,
+        1.536,
+        0.489
+      ],
+      "tris": 532
+    },
+    "coast_cave_spike_c": {
+      "src": "models/kits/coast/coast_cave_spike_c.gltf",
+      "size": [
+        1.084,
+        2.59,
+        1.085
+      ],
+      "tris": 300
+    },
+    "coast_cave_pillar": {
+      "src": "models/kits/coast/coast_cave_pillar.gltf",
+      "size": [
+        2.509,
+        7.902,
+        2.469
+      ],
+      "tris": 1744
+    },
+    "coast_stepping_stone": {
+      "src": "models/kits/coast/coast_stepping_stone.gltf",
+      "size": [
+        1.205,
+        1.751,
+        1.169
+      ],
+      "tris": 92,
+      "collide": false
+    },
+    "coast_stone_stairs": {
+      "src": "models/kits/coast/coast_stone_stairs.gltf",
+      "size": [
+        2.406,
+        1.681,
+        2.737
+      ],
+      "tris": 566
+    },
+    "coast_palm_a": {
+      "src": "models/kits/coast/coast_palm_a.gltf",
+      "size": [
+        5.725,
+        14.038,
+        5.571
+      ],
+      "tris": 1104
+    },
+    "coast_palm_b": {
+      "src": "models/kits/coast/coast_palm_b.gltf",
+      "size": [
+        5.088,
+        13.531,
+        5.236
+      ],
+      "tris": 932
+    },
+    "coast_palm_c": {
+      "src": "models/kits/coast/coast_palm_c.gltf",
+      "size": [
+        5.356,
+        6.039,
+        4.951
+      ],
+      "tris": 832
+    },
+    "coast_conifer": {
+      "src": "models/kits/coast/coast_conifer.gltf",
+      "size": [
+        1.794,
+        4.067,
+        1.805
+      ],
+      "tris": 888
+    },
+    "coast_fern": {
+      "src": "models/kits/coast/coast_fern.gltf",
+      "size": [
+        1.39,
+        0.599,
+        1.272
+      ],
+      "tris": 120,
+      "collide": false
+    },
+    "coast_shrub": {
+      "src": "models/kits/coast/coast_shrub.gltf",
+      "size": [
+        1.629,
+        1.412,
+        1.658
+      ],
+      "tris": 282,
+      "collide": false
+    },
+    "coast_kelp_dead": {
+      "src": "models/kits/coast/coast_kelp_dead.gltf",
+      "size": [
+        5.525,
+        1.229,
+        9.669
+      ],
+      "tris": 992,
+      "collide": false
+    },
+    "coast_coral_a": {
+      "src": "models/kits/coast/coast_coral_a.gltf",
+      "size": [
+        4.175,
+        1.561,
+        4.135
+      ],
+      "tris": 1816,
+      "collide": false
+    },
+    "coast_coral_b": {
+      "src": "models/kits/coast/coast_coral_b.gltf",
+      "size": [
+        6.393,
+        1.47,
+        6.785
+      ],
+      "tris": 3144,
+      "collide": false
+    },
+    "coast_barnacles": {
+      "src": "models/kits/coast/coast_barnacles.gltf",
+      "size": [
+        1.874,
+        0.102,
+        1.802
+      ],
+      "tris": 1851,
+      "collide": false
+    },
+    "coast_vines": {
+      "src": "models/kits/coast/coast_vines.gltf",
+      "size": [
+        2.774,
+        2.775,
+        0.3
+      ],
+      "tris": 74,
+      "collide": false
+    },
+    "coast_ground_cover": {
+      "src": "models/kits/coast/coast_ground_cover.gltf",
+      "size": [
+        2.386,
+        0.442,
+        1.774
+      ],
+      "tris": 68,
+      "collide": false
+    },
+    "coast_wreck_front": {
+      "src": "models/kits/coast/coast_wreck_front.gltf",
+      "size": [
+        14.5,
+        21.01,
+        29.63
+      ],
+      "tris": 27570
+    },
+    "coast_wreck_middle": {
+      "src": "models/kits/coast/coast_wreck_middle.gltf",
+      "size": [
+        13.708,
+        10.533,
+        25.685
+      ],
+      "tris": 17243
+    },
+    "coast_wreck_chunk": {
+      "src": "models/kits/coast/coast_wreck_chunk.gltf",
+      "size": [
+        13.317,
+        7.515,
+        18.357
+      ],
+      "tris": 3769
+    },
+    "coast_wreck_small_front": {
+      "src": "models/kits/coast/coast_wreck_small_front.gltf",
+      "size": [
+        8.569,
+        6.806,
+        15.978
+      ],
+      "tris": 2304
+    },
+    "coast_wreck_small_back": {
+      "src": "models/kits/coast/coast_wreck_small_back.gltf",
+      "size": [
+        8.703,
+        8.362,
+        16.343
+      ],
+      "tris": 4007
+    },
+    "coast_wreck_mast": {
+      "src": "models/kits/coast/coast_wreck_mast.gltf",
+      "size": [
+        9.927,
+        35.558,
+        13.155
+      ],
+      "tris": 5898
+    },
+    "coast_wreck_mast_small": {
+      "src": "models/kits/coast/coast_wreck_mast_small.gltf",
+      "size": [
+        14.5,
+        20.22,
+        5.924
+      ],
+      "tris": 6245
+    },
+    "coast_wreck_rowboat": {
+      "src": "models/kits/coast/coast_wreck_rowboat.gltf",
+      "size": [
+        1.91,
+        1.483,
+        4.908
+      ],
+      "tris": 1611,
+      "collide": false
+    },
+    "coast_rowboat": {
+      "src": "models/kits/coast/coast_rowboat.gltf",
+      "size": [
+        1.92,
+        1.483,
+        4.906
+      ],
+      "tris": 1394
+    },
+    "coast_buoy": {
+      "src": "models/kits/coast/coast_buoy.gltf",
+      "size": [
+        3.908,
+        5.652,
+        2.419
+      ],
+      "tris": 3603,
+      "collide": false
+    },
+    "coast_wood_shard": {
+      "src": "models/kits/coast/coast_wood_shard.gltf",
+      "size": [
+        0.219,
+        0.067,
+        0.499
+      ],
+      "tris": 28,
+      "collide": false
+    },
+    "coast_ship_l_front": {
+      "src": "models/kits/coast/coast_ship_l_front.gltf",
+      "size": [
+        10.178,
+        2.894,
+        12.148
+      ],
+      "tris": 3378
+    },
+    "coast_ship_l_middle": {
+      "src": "models/kits/coast/coast_ship_l_middle.gltf",
+      "size": [
+        10.082,
+        1.279,
+        11.072
+      ],
+      "tris": 848
+    },
+    "coast_ship_l_back": {
+      "src": "models/kits/coast/coast_ship_l_back.gltf",
+      "size": [
+        13.543,
+        17.521,
+        20.937
+      ],
+      "tris": 18673
+    },
+    "coast_ship_l_hull": {
+      "src": "models/kits/coast/coast_ship_l_hull.gltf",
+      "size": [
+        13.317,
+        7.904,
+        36.485
+      ],
+      "tris": 15944
+    },
+    "coast_ship_l_mast": {
+      "src": "models/kits/coast/coast_ship_l_mast.gltf",
+      "size": [
+        21.367,
+        42.932,
+        7.241
+      ],
+      "tris": 14048
+    },
+    "coast_ship_l_bowsprit": {
+      "src": "models/kits/coast/coast_ship_l_bowsprit.gltf",
+      "size": [
+        0.853,
+        6.353,
+        15.053
+      ],
+      "tris": 934
+    },
+    "coast_ship_l_figurehead": {
+      "src": "models/kits/coast/coast_ship_l_figurehead.gltf",
+      "size": [
+        7.436,
+        5.427,
+        7.887
+      ],
+      "tris": 3172
+    },
+    "coast_ship_m_front": {
+      "src": "models/kits/coast/coast_ship_m_front.gltf",
+      "size": [
+        6.645,
+        2.353,
+        10.134
+      ],
+      "tris": 992
+    },
+    "coast_ship_m_middle": {
+      "src": "models/kits/coast/coast_ship_m_middle.gltf",
+      "size": [
+        7.266,
+        1.831,
+        15.849
+      ],
+      "tris": 1344
+    },
+    "coast_ship_m_back": {
+      "src": "models/kits/coast/coast_ship_m_back.gltf",
+      "size": [
+        6.904,
+        6.608,
+        12.343
+      ],
+      "tris": 4428
+    },
+    "coast_ship_m_mast": {
+      "src": "models/kits/coast/coast_ship_m_mast.gltf",
+      "size": [
+        15.018,
+        22.907,
+        3.141
+      ],
+      "tris": 3014
+    },
+    "coast_helm": {
+      "src": "models/kits/coast/coast_helm.gltf",
+      "size": [
+        1.337,
+        1.655,
+        0.344
+      ],
+      "tris": 1913
+    },
+    "coast_capstan": {
+      "src": "models/kits/coast/coast_capstan.gltf",
+      "size": [
+        2.859,
+        1.163,
+        2.859
+      ],
+      "tris": 1634
+    },
+    "coast_crows_nest": {
+      "src": "models/kits/coast/coast_crows_nest.gltf",
+      "size": [
+        2.696,
+        1.247,
+        2.696
+      ],
+      "tris": 1422
+    },
+    "coast_cannon": {
+      "src": "models/kits/coast/coast_cannon.gltf",
+      "size": [
+        1.134,
+        1.121,
+        2.897
+      ],
+      "tris": 5021
+    },
+    "coast_swivel_gun": {
+      "src": "models/kits/coast/coast_swivel_gun.gltf",
+      "size": [
+        0.422,
+        1.385,
+        1.244
+      ],
+      "tris": 1272
+    },
+    "coast_cannonballs": {
+      "src": "models/kits/coast/coast_cannonballs.gltf",
+      "size": [
+        1.108,
+        0.093,
+        1.004
+      ],
+      "tris": 124,
+      "collide": false
+    },
+    "coast_crate": {
+      "src": "models/kits/coast/coast_crate.gltf",
+      "size": [
+        0.702,
+        0.676,
+        0.702
+      ],
+      "tris": 1510
+    },
+    "coast_crate_b": {
+      "src": "models/kits/coast/coast_crate_b.gltf",
+      "size": [
+        0.971,
+        0.523,
+        0.58
+      ],
+      "tris": 2294
+    },
+    "coast_barrel": {
+      "src": "models/kits/coast/coast_barrel.gltf",
+      "size": [
+        0.908,
+        1.037,
+        0.909
+      ],
+      "tris": 1142
+    },
+    "coast_barrel_b": {
+      "src": "models/kits/coast/coast_barrel_b.gltf",
+      "size": [
+        0.79,
+        0.883,
+        0.836
+      ],
+      "tris": 949
+    },
+    "coast_barrel_broken": {
+      "src": "models/kits/coast/coast_barrel_broken.gltf",
+      "size": [
+        1.385,
+        0.849,
+        1.035
+      ],
+      "tris": 1008,
+      "collide": false
+    },
+    "coast_chest": {
+      "src": "models/kits/coast/coast_chest.gltf",
+      "size": [
+        1.066,
+        1.059,
+        0.734
+      ],
+      "tris": 2923
+    },
+    "coast_chest_b": {
+      "src": "models/kits/coast/coast_chest_b.gltf",
+      "size": [
+        1.262,
+        1.128,
+        0.832
+      ],
+      "tris": 3770
+    },
+    "coast_treasure": {
+      "src": "models/kits/coast/coast_treasure.gltf",
+      "size": [
+        0.741,
+        0.337,
+        0.678
+      ],
+      "tris": 2362,
+      "collide": false
+    },
+    "coast_coins": {
+      "src": "models/kits/coast/coast_coins.gltf",
+      "size": [
+        0.119,
+        0.294,
+        0.122
+      ],
+      "tris": 28,
+      "collide": false
+    },
+    "coast_net": {
+      "src": "models/kits/coast/coast_net.gltf",
+      "size": [
+        2.373,
+        2.588,
+        0.28
+      ],
+      "tris": 2796,
+      "collide": false
+    },
+    "coast_ropes": {
+      "src": "models/kits/coast/coast_ropes.gltf",
+      "size": [
+        0.88,
+        0.054,
+        0.868
+      ],
+      "tris": 4,
+      "collide": false
+    },
+    "coast_anchor": {
+      "src": "models/kits/coast/coast_anchor.gltf",
+      "size": [
+        1.565,
+        2.574,
+        0.427
+      ],
+      "tris": 674
+    },
+    "coast_flag": {
+      "src": "models/kits/coast/coast_flag.gltf",
+      "size": [
+        2.342,
+        0.663,
+        0.396
+      ],
+      "tris": 300
+    },
+    "coast_flag_b": {
+      "src": "models/kits/coast/coast_flag_b.gltf",
+      "size": [
+        0.156,
+        2.398,
+        0.136
+      ],
+      "tris": 238
+    },
+    "coast_sign": {
+      "src": "models/kits/coast/coast_sign.gltf",
+      "size": [
+        0.796,
+        1.305,
+        0.214
+      ],
+      "tris": 292
+    },
+    "coast_table": {
+      "src": "models/kits/coast/coast_table.gltf",
+      "size": [
+        3.391,
+        0.912,
+        1.476
+      ],
+      "tris": 2282
+    },
+    "coast_bench": {
+      "src": "models/kits/coast/coast_bench.gltf",
+      "size": [
+        2.226,
+        0.472,
+        0.423
+      ],
+      "tris": 358
+    },
+    "coast_stool": {
+      "src": "models/kits/coast/coast_stool.gltf",
+      "size": [
+        0.467,
+        0.442,
+        0.45
+      ],
+      "tris": 436
+    },
+    "coast_throne": {
+      "src": "models/kits/coast/coast_throne.gltf",
+      "size": [
+        1.462,
+        1.757,
+        0.746
+      ],
+      "tris": 1840
+    },
+    "coast_bell": {
+      "src": "models/kits/coast/coast_bell.gltf",
+      "size": [
+        2.7,
+        2.888,
+        1.132
+      ],
+      "tris": 1946
+    },
+    "coast_skeleton": {
+      "src": "models/kits/coast/coast_skeleton.gltf",
+      "size": [
+        0.841,
+        0.988,
+        0.727
+      ],
+      "tris": 2690,
+      "collide": false
+    },
+    "coast_skeleton_b": {
+      "src": "models/kits/coast/coast_skeleton_b.gltf",
+      "size": [
+        0.854,
+        0.496,
+        1.838
+      ],
+      "tris": 3320,
+      "collide": false
+    },
+    "coast_bone_pile": {
+      "src": "models/kits/coast/coast_bone_pile.gltf",
+      "size": [
+        1.883,
+        0.511,
+        1.525
+      ],
+      "tris": 6788,
+      "collide": false
+    },
+    "coast_skull": {
+      "src": "models/kits/coast/coast_skull.gltf",
+      "size": [
+        0.241,
+        0.229,
+        0.307
+      ],
+      "tris": 467,
+      "collide": false
+    },
+    "coast_cage": {
+      "src": "models/kits/coast/coast_cage.gltf",
+      "size": [
+        0.551,
+        0.891,
+        0.542
+      ],
+      "tris": 1608
+    },
+    "coast_prisoner_cage": {
+      "src": "models/kits/coast/coast_prisoner_cage.gltf",
+      "size": [
+        1.165,
+        2.235,
+        1.193
+      ],
+      "tris": 1040
+    },
+    "coast_coffin": {
+      "src": "models/kits/coast/coast_coffin.gltf",
+      "size": [
+        1.158,
+        0.608,
+        2.422
+      ],
+      "tris": 2228
+    },
+    "coast_campfire": {
+      "src": "models/kits/coast/coast_campfire.gltf",
+      "size": [
+        0.975,
+        0.489,
+        1.006
+      ],
+      "tris": 1112
+    },
+    "coast_candles": {
+      "src": "models/kits/coast/coast_candles.gltf",
+      "size": [
+        0.279,
+        0.124,
+        0.272
+      ],
+      "tris": 122,
+      "collide": false
+    },
+    "coast_sack": {
+      "src": "models/kits/coast/coast_sack.gltf",
+      "size": [
+        0.541,
+        0.722,
+        0.456
+      ],
+      "tris": 474,
+      "collide": false
+    },
+    "coast_junk": {
+      "src": "models/kits/coast/coast_junk.gltf",
+      "size": [
+        2.934,
+        2.106,
+        2.275
+      ],
+      "tris": 2636,
+      "collide": false
+    },
+    "coast_fish_hanging": {
+      "src": "models/kits/coast/coast_fish_hanging.gltf",
+      "size": [
+        0.57,
+        1.413,
+        0.396
+      ],
+      "tris": 936,
+      "collide": false
+    },
+    "coast_fish_crane": {
+      "src": "models/kits/coast/coast_fish_crane.gltf",
+      "size": [
+        3.475,
+        6.097,
+        1.893
+      ],
+      "tris": 1870
+    },
+    "coast_ladder": {
+      "src": "models/kits/coast/coast_ladder.gltf",
+      "size": [
+        0.683,
+        3.094,
+        0.151
+      ],
+      "tris": 406
+    },
+    "coast_hammock": {
+      "src": "models/kits/coast/coast_hammock.gltf",
+      "size": [
+        3.298,
+        0.719,
+        0.805
+      ],
+      "tris": 486,
+      "collide": false
+    },
+    "coast_map": {
+      "src": "models/kits/coast/coast_map.gltf",
+      "size": [
+        1.771,
+        0.183,
+        1.162
+      ],
+      "tris": 436,
+      "collide": false
+    },
+    "coast_fort_railing": {
+      "src": "models/kits/coast/coast_fort_railing.gltf",
+      "size": [
+        5,
+        1.644,
+        0.599
+      ],
+      "tris": 638
+    }
+  }
+}

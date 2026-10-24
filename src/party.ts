@@ -6,6 +6,7 @@
 import { engine, InputModifier, PointerLock, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { markMilestone } from './clientInfo'
+import { devToolsOn } from './devAccess'
 import { COURTYARD } from './courtyard'
 import { getDungeonState, loadDungeon } from './dungeon'
 import { YARD_RISING_ENTRY } from './dungeon/barrowYard'
@@ -47,18 +48,19 @@ export function getLobbyPick(): { level: number; diff: number } {
   return { level: visibleLevel(browsing ? pickLevel : party.level), diff: party.diff }
 }
 
-/** A hidden level is never shown: the first page stands in for it. */
+/** A hidden level is never shown (except to a developer with the tools on): the first page stands in for it. */
 function visibleLevel(level: number): number {
-  return LEVELS[level]?.hidden ? lobbyPages()[0] : level
+  return LEVELS[level]?.hidden && !devToolsOn() ? lobbyPages()[0] : level
 }
 
 /**
- * Pages on the war table, as pick levels in order: every dungeon not hidden,
- * then the realms with no map yet
+ * Pages on the war table, as pick levels in order: every dungeon not hidden
+ * (a developer with the tools on sees the hidden ones too, to judge a map
+ * still being built), then the realms with no map yet
  * (COMING_SOON, numbered on past LEVELS), which cannot be picked for a party.
  */
 export function lobbyPages(): number[] {
-  const pages = LEVELS.filter((l) => !l.hidden).map((l) => l.id)
+  const pages = LEVELS.filter((l) => !l.hidden || devToolsOn()).map((l) => l.id)
   for (let i = 0; i < COMING_SOON.length; i++) pages.push(LEVELS.length + i)
   return pages
 }

@@ -51,11 +51,20 @@ export interface Layout {
  * south while every row of that span is still open and uncovered. Rooms come
  * out as one rectangle each, corridors as a few.
  */
-export function floorRectangles(dungeon: Dungeon): { x: number; y: number; w: number; d: number }[] {
+export function floorRectangles(dungeon: Dungeon, roomsFirst = false): { x: number; y: number; w: number; d: number }[] {
   const n = dungeon.size
   const open = (x: number, y: number) => x < n && y < n && dungeon.cells[y * n + x] !== 0
   const covered = new Uint8Array(n * n)
   const rects: { x: number; y: number; w: number; d: number }[] = []
+  // An island's platforms are its rooms, one block of rock each: cover those as
+  // drawn, so a bridge's run never carries on into the room it meets and leaves
+  // the rest of that room in strips.
+  if (roomsFirst) {
+    for (const r of dungeon.rooms) {
+      for (let yy = r.y; yy < r.y + r.h; yy++) for (let xx = r.x; xx < r.x + r.w; xx++) covered[yy * n + xx] = 1
+      rects.push({ x: r.x, y: r.y, w: r.w, d: r.h })
+    }
+  }
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       if (!open(x, y) || covered[y * n + x]) continue
@@ -139,7 +148,7 @@ export function layoutDungeon(dungeon: Dungeon, style: DungeonStyle, options: La
   // around the rooms, the way top-down dungeons fill their negative space black.
   // An island style has no void: each floor rectangle stands on its own block
   // of rock instead (the walkable collider too), and the sky shows between.
-  const rects = floorRectangles(dungeon)
+  const rects = floorRectangles(dungeon, style.island !== undefined)
   if (!style.island) {
     push({ kind: 'ground', x: SCENE_SPAN / 2, y: -0.5, z: SCENE_SPAN / 2, sx: SCENE_SPAN, sy: 1, sz: SCENE_SPAN }, PRIMITIVE_TRIS.box)
   }
@@ -152,6 +161,19 @@ export function layoutDungeon(dungeon: Dungeon, style: DungeonStyle, options: La
     const b = cellCenter(style, r.x + r.w - 1, r.y + r.d - 1)
     const x = (a.x + b.x) / 2
     const z = (a.z + b.z) / 2
+    if (style.island?.pier && (r.w === 1 || r.d === 1)) {
+      // A pier: one deck piece per cell, running the length of the rectangle, over
+      // nothing. The deck mesh is the walking surface; a thin box under it closes
+      // any seam between the planks.
+      const pier = style.island.pier
+      const yaw = r.w === 1 ? 0 : 90
+      for (let i = 0; i < r.w * r.d; i++) {
+        const c = cellCenter(style, r.x + (r.w === 1 ? 0 : i), r.y + (r.w === 1 ? i : 0))
+        kit(pier, c.x, 0, c.z, yaw)
+      }
+      push({ kind: 'box', x, y: -0.15, z, yaw: 0, sx: T * r.w, sy: 0.3, sz: T * r.d }, 0)
+      continue
+    }
     if (style.island) {
       const depth = style.island.depth
       push({ kind: 'ground', x, y: -depth / 2, z, sx: T * r.w, sy: depth, sz: T * r.d }, PRIMITIVE_TRIS.box)

@@ -14,8 +14,10 @@ import alpine from './backdrop/alpine.json'
 import { onDungeonLoaded } from './dungeon'
 import { YARD_ROOM_BOXES } from './dungeon/barrowYard'
 import { ISLE_ROOM_BOXES } from './dungeon/isle'
+import { COAST_ROOM_BOXES } from './dungeon/coast'
 import { SCENE_SIZE } from './dungeon/config'
 import { BOG_TEXTURES, CRYPT_TEXTURES, FLOOR_TEXTURE, KIT, KitId } from './dungeon/kit'
+import { buildSeaMist, clearSeaMist, SEA_MIST_ASSETS } from './seaMist'
 
 /**
  * The world outside the hall: Synty's Alpine Mountain biome (scripts/export-alpine.py)
@@ -551,10 +553,21 @@ const ISLE_LAYOUT: Put<KitId>[] = [
 
 /** Cliffs hung under every outer edge of the platforms and bridges, one per 10 m, variant by position. */
 function isleCliffs(): Put<KitId>[] {
-  const inside = (x: number, z: number) => ISLE_ROOM_BOXES.some((b) => x > b.x && x < b.x + b.w && z > b.z && z < b.z + b.d)
-  const variants: KitId[] = ['isle_cliff_a', 'isle_cliff_c', 'isle_cliff_flat']
+  return cliffsUnder(ISLE_ROOM_BOXES, ['isle_cliff_a', 'isle_cliff_c', 'isle_cliff_flat'])
+}
+
+/**
+ * Cliffs under the outer edges of `boxes` (metres), one per 7 m of edge, the
+ * variant and size by position. `topAt`: hang each so its top sits that far
+ * below the floor (the Coast's sea cliffs are tall and would stand over the
+ * sand otherwise); unset, the Skyhold's fixed 2..5 m sink.
+ */
+function cliffsUnder(boxes: Array<{ x: number; z: number; w: number; d: number; pier?: boolean }>, variants: KitId[], topAt?: number): Put<KitId>[] {
+  const inside = (x: number, z: number) => boxes.some((b) => x > b.x && x < b.x + b.w && z > b.z && z < b.z + b.d)
   const out: Put<KitId>[] = []
-  for (const b of ISLE_ROOM_BOXES) {
+  for (const b of boxes) {
+    // A pier is a deck on pilings over the mist: nothing hangs under it (but the probe above still knows it is there).
+    if (b.pier) continue
     const sides: Array<{ along: 'x' | 'z'; at: number; out: number; len: number; from: number }> = [
       { along: 'x', at: b.z, out: -1, len: b.w, from: b.x },          // north edge
       { along: 'x', at: b.z + b.d, out: 1, len: b.w, from: b.x },     // south
@@ -572,11 +585,78 @@ function isleCliffs(): Put<KitId>[] {
         const id = variants[Math.floor(h * variants.length)]
         const scale = 0.55 + h * 0.3
         const push = KIT[id].size[2] * scale * 0.25
-        out.push({ id, x: x + (s.along === 'z' ? s.out * push : 0), z: z + (s.along === 'x' ? s.out * push : 0), yaw: Math.floor(h * 4) * 90 + (s.along === 'x' ? 0 : 90), s: scale, sink: 2 + h * 3 })
+        const sink = topAt === undefined ? 2 + h * 3 : KIT[id].size[1] * scale + topAt + h * 0.6
+        out.push({ id, x: x + (s.along === 'z' ? s.out * push : 0), z: z + (s.along === 'x' ? s.out * push : 0), yaw: Math.floor(h * 4) * 90 + (s.along === 'x' ? 0 : 90), s: scale, sink })
       }
     }
   }
   return out
+}
+
+/**
+ * Around and under the Drowned Coast (src/dungeon/coast.ts). No ground and no
+ * water: the islets are blocks of rock over the sea mist (src/seaMist.ts), so
+ * the backdrop hangs the Pirate Realm's sea cliffs under their edges
+ * (coastCliffs), stands sea stacks, a skull-mouthed cave and a lighthouse
+ * rock in the mist around them, moors the Admiral's flagship along the
+ * Quay's north side, lets a wreck founder off the Wreck's east edge, and
+ * closes the Sea Cave's far sides with cave walls. Everything sits inside the
+ * plot; y is free below 0.
+ */
+const COAST_LAYOUT: Put<KitId>[] = [
+  // --- the flagship, moored broadside along the Admiral's Quay (x 85..125, z 50) ------------
+  // Hull sunk so her deck rides a little over the quay; the stern castle aft (west), the
+  // bow and bowsprit forward (east), two masts between.
+  { id: 'coast_ship_l_hull', x: 105, z: 41, yaw: 90, s: 1, sink: 4 },
+  { id: 'coast_ship_l_back', x: 93, z: 41, yaw: 90, s: 1, sink: -3.6 },
+  { id: 'coast_ship_l_middle', x: 105, z: 41, yaw: 90, s: 1, sink: -3.6 },
+  { id: 'coast_ship_l_front', x: 117, z: 41, yaw: 90, s: 1, sink: -3.6 },
+  { id: 'coast_ship_l_bowsprit', x: 128, z: 41, yaw: 90, s: 1, sink: -5 },
+  { id: 'coast_ship_l_figurehead', x: 124, z: 41, yaw: 90, s: 1, sink: -1 },
+  { id: 'coast_ship_l_mast', x: 99, z: 41, yaw: 90, s: 0.75, sink: -3.6 },
+  { id: 'coast_ship_m_mast', x: 112, z: 41, yaw: 90, s: 1, sink: -3.6 },
+  { id: 'coast_crows_nest', x: 99, z: 41, s: 1, sink: -24 },
+  // --- a brig foundered off the Wreck's east edge (x 125, z 95..120), her chunk south of it --
+  { id: 'coast_wreck_small_back', x: 134, z: 108, yaw: 20, s: 1, sink: 4 },
+  { id: 'coast_wreck_chunk', x: 108, z: 130, yaw: 250, s: 0.8, sink: 3 },
+  { id: 'coast_wreck_rowboat', x: 80, z: 124, yaw: 300, s: 1, sink: 2 },
+  { id: 'coast_wreck_mast', x: 22, z: 30, yaw: 40, s: 0.8, sink: 18 },
+  // --- the Sea Cave's far walls (x 30..70, z 50..75): the mouth is to the south -------------
+  { id: 'coast_cave_wall_big', x: 40, z: 47.5, s: [1, 0.8, 1] },
+  { id: 'coast_cave_wall_big', x: 60, z: 47.5, s: [1, 0.8, 1] },
+  { id: 'coast_cave_corner', x: 27, z: 47, yaw: 45, s: 1 },
+  { id: 'coast_cave_wall', x: 26.5, z: 58, yaw: 90, s: 1 },
+  { id: 'coast_cave_wall', x: 26.5, z: 68, yaw: 90, s: [1, 0.9, 1] },
+  { id: 'coast_cave_wall', x: 73.5, z: 56, yaw: 270, s: [1, 0.9, 1] },
+  { id: 'coast_rock_cave', x: 50, z: 36, yaw: 0, s: 0.8, sink: 6 },
+  // --- sea stacks and far rocks in the mist, each at its own height so the eye reads depth ---
+  { id: 'coast_searock_a', x: 20, z: 100, yaw: 30, s: 0.8, sink: 8 },
+  { id: 'coast_searock_b', x: 145, z: 80, yaw: 100, s: 0.9, sink: 6 },
+  { id: 'coast_searock_c', x: 60, z: 140, yaw: 200, s: 0.7, sink: 9 },
+  { id: 'coast_searock_d', x: 140, z: 20, yaw: 300, s: 0.6, sink: 14 },
+  { id: 'coast_stack', x: 18, z: 140, yaw: 60, s: 0.8, sink: 7 },
+  { id: 'coast_rock_curve_a', x: 148, z: 130, yaw: 240, s: 0.7, sink: 16 },
+  { id: 'coast_skull_cave', x: 18, z: 20, yaw: 135, s: 0.9, sink: 10 },
+  { id: 'coast_mountain_a', x: 112, z: 14, yaw: 0, s: [0.45, 0.6, 0.3], sink: 14 },
+  { id: 'coast_basalt_b', x: 78, z: 150, yaw: 0, s: 3, sink: 6 },
+  { id: 'coast_basalt_a', x: 150, z: 110, yaw: 80, s: 3.5, sink: 3 },
+  { id: 'coast_tentacle', x: 76, z: 95, yaw: 20, s: 1, sink: 14 },
+  { id: 'coast_tentacle', x: 30, z: 128, yaw: 200, s: 0.8, sink: 16 },
+  // --- the lighthouse on its rock, south-east of the Landing ---------------------------------
+  { id: 'coast_searock_b', x: 138, z: 142, yaw: 0, s: 0.7, sink: 4 },
+  { id: 'coast_lighthouse', x: 138, z: 142, yaw: 200, s: 0.9, sink: -4 },
+  // --- palms on the islets' corners, over the rails -------------------------------------------
+  { id: 'coast_palm_a', x: 86, z: 96, yaw: 20, s: 0.8, sink: 1 },
+  { id: 'coast_palm_b', x: 124, z: 119, yaw: 200, s: 0.8, sink: 1 },
+  { id: 'coast_palm_b', x: 41, z: 119, yaw: 100, s: 0.85, sink: 1 },
+  { id: 'coast_palm_a', x: 69, z: 91, yaw: 300, s: 0.7, sink: 1 },
+  { id: 'coast_palm_c', x: 124, z: 74, yaw: 0, s: 1, sink: 0.5 },
+  { id: 'coast_conifer', x: 101, z: 149, yaw: 0, s: 1.1, sink: 0.5 }
+]
+
+/** Sea cliffs under the islets' edges (not the piers: those are decks on pilings over the mist). */
+function coastCliffs(): Put<KitId>[] {
+  return cliffsUnder(COAST_ROOM_BOXES, ['coast_cliff_a', 'coast_cliff_b', 'coast_cliff_c', 'coast_cliff_d', 'coast_cliff_e'], -0.3)
 }
 
 const CLOUD_TEXTURE = 'models/kits/isle/cloud.png'
@@ -594,9 +674,12 @@ export function backdropAssets(style: string): string[] {
     case 'bog': layout = [...BOG_LAYOUT, ...BOG_BORDER]; pieces = KIT; texture = BOG_TEXTURES.grass; break
     case 'crypt': layout = [...CRYPT_LAYOUT, ...CRYPT_BORDER]; pieces = KIT; texture = CRYPT_TEXTURES.dirt; break
     case 'yard': layout = [...CRYPT_LAYOUT.filter((p) => !insideYard(p.x, p.z)), ...RISING_BORDER]; pieces = KIT; texture = CRYPT_TEXTURES.dirt; break
+    case 'isle': layout = [...isleCliffs(), ...ISLE_LAYOUT]; pieces = KIT; break
+    case 'coast': layout = [...coastCliffs(), ...COAST_LAYOUT]; pieces = KIT; break
     default: return []
   }
-  return [...new Set([...layout.map((put) => pieces[put.id]?.src).filter((src): src is string => !!src), ...(texture ? [texture] : [])])]
+  const air = style === 'isle' ? [CLOUD_TEXTURE] : style === 'coast' ? SEA_MIST_ASSETS : []
+  return [...new Set([...layout.map((put) => pieces[put.id]?.src).filter((src): src is string => !!src), ...(texture ? [texture] : []), ...air])]
 }
 
 /**
@@ -651,6 +734,10 @@ export function initializeBackdrop() {
       build([...isleCliffs(), ...ISLE_LAYOUT], 'isle', KIT, null)
       if (root !== undefined) isleClouds(root)
     }
+    else if (state.style.id === 'coast') {
+      build([...coastCliffs(), ...COAST_LAYOUT], 'coast', KIT, null)
+      buildSeaMist(0, COAST_ROOM_BOXES)
+    }
     else if (state.style.id === 'gauntlet') build(FORTRESS_BORDER, 'fortress', alpine.pieces, FLOOR_TEXTURE, 5)
     else if (state.style.id === 'pass') build([...PASS_LAYOUT, ...PASS_BORDER], 'pass')
     else if (state.style.id === 'bog') build([...BOG_LAYOUT, ...BOG_BORDER], 'bog', KIT, BOG_TEXTURES.grass, MARSH_METRES_PER_TILE)
@@ -690,6 +777,7 @@ function build<Id extends string>(
 
 function clear() {
   clouds.length = 0
+  clearSeaMist()
   if (root === undefined) return
   for (const [e] of engine.getEntitiesWith(Transform)) {
     if (Transform.get(e).parent === root) engine.removeEntity(e)

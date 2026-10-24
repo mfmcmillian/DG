@@ -1,0 +1,676 @@
+{
+  "realm": "coast",
+  "pack": "POLYGON_Pirate_Realm_SourceFiles_v2.zip",
+  "textures": {
+    "atlas": "Textures/Alts/PolygonPirateRealm_01_A.png",
+    "emissive": "Textures/Emissive/PolygonPirateRealm_01_A_Emissive.png",
+    "tiling": "Textures/Env/Rock_Wall_01.png",
+    "floor": "Textures/Terrain/Sand_01.png",
+    "extra": {
+      "rock": "Textures/Env/Rock_Wall_01.png"
+    }
+  },
+  "tilingSlots": "^(Rock|Cave|Sand|Brick|Grass)",
+  "tilingWorldSize": 5,
+  "modules": [
+    {
+      "id": "coast_searock_a",
+      "fbx": "SM_Env_Rock_Spikes_01"
+    },
+    {
+      "id": "coast_searock_b",
+      "fbx": "SM_Env_Rock_Spikes_02"
+    },
+    {
+      "id": "coast_searock_c",
+      "fbx": "SM_Env_Rock_Spikes_03"
+    },
+    {
+      "id": "coast_searock_d",
+      "fbx": "SM_Env_Rock_Spikes_Sharp_01"
+    },
+    {
+      "id": "coast_railing",
+      "fbx": "SM_Bld_Dock_Railing_01",
+      "rotate": 90,
+      "scale": [
+        1.887,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "coast_fort_railing",
+      "fbx": "SM_Bld_Fort_Railing_01"
+    },
+    {
+      "id": "coast_chain_railing",
+      "fbx": "SM_Bld_Railing_Chain_01",
+      "scale": [
+        1.9,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "coast_gate",
+      "parts": [
+        { "fbx": "SM_Bld_Dock_Pole_01",
+          "offset": [
+            -2.2,
+            4,
+            0
+          ],
+          "scale": [
+            1.3,
+            0.32,
+            1.3
+          ]
+        },
+        { "fbx": "SM_Bld_Dock_Pole_01",
+          "offset": [
+            2.2,
+            4,
+            0
+          ],
+          "scale": [
+            1.3,
+            0.32,
+            1.3
+          ]
+        },
+        { "fbx": "SM_Prop_Lantern_01",
+          "offset": [
+            -2.2,
+            4.05,
+            0
+          ],
+          "scale": 1.4
+        },
+        { "fbx": "SM_Prop_Lantern_01",
+          "offset": [
+            2.2,
+            4.05,
+            0
+          ],
+          "scale": 1.4
+        }
+      ]
+    },
+    {
+      "id": "coast_post",
+      "fbx": "SM_Bld_Dock_Pole_02",
+      "scale": [
+        1.5,
+        0.3,
+        1.5
+      ]
+    },
+    {
+      "id": "coast_piling",
+      "anchor": "top",
+      "fbx": "SM_Bld_Dock_Pole_01",
+      "scale": [
+        1.2,
+        0.64,
+        1.2
+      ]
+    },
+    {
+      "id": "coast_lamp",
+      "fbx": "SM_Prop_Lamp_Post_01"
+    },
+    {
+      "id": "coast_lamp_b",
+      "fbx": "SM_Prop_Lamp_Post_02"
+    },
+    {
+      "id": "coast_wall_torch",
+      "fbx": "SM_Prop_Wall_Torch_01"
+    },
+    {
+      "id": "coast_lantern",
+      "fbx": "SM_Prop_Lantern_01"
+    },
+    {
+      "id": "coast_pier",
+      "fbx": "SM_Bld_Dock_Long_01"
+    },
+    {
+      "id": "coast_bridge",
+      "anchor": "top",
+      "parts": [
+        { "fbx": "SM_Bld_Dock_Long_01",
+          "offset": [
+            -1.375,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            0.669
+          ]
+        },
+        { "fbx": "SM_Bld_Dock_Long_01",
+          "offset": [
+            1.375,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            0.669
+          ]
+        },
+        { "fbx": "SM_Bld_Dock_Pole_01",
+          "offset": [
+            -2.45,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            0.64,
+            1.2
+          ]
+        },
+        { "fbx": "SM_Bld_Dock_Pole_01",
+          "offset": [
+            2.45,
+            0,
+            0
+          ],
+          "scale": [
+            1.2,
+            0.64,
+            1.2
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coast_pier_short",
+      "fbx": "SM_Bld_Dock_Short_01"
+    },
+    {
+      "id": "coast_dock",
+      "fbx": "SM_Bld_Dock_01"
+    },
+    {
+      "id": "coast_dock_b",
+      "fbx": "SM_Bld_Dock_02"
+    },
+    {
+      "id": "coast_dock_round",
+      "fbx": "SM_Bld_Dock_Round_01"
+    },
+    {
+      "id": "coast_dock_stairs",
+      "fbx": "SM_Bld_Dock_Stairs_01"
+    },
+    {
+      "id": "coast_dock_damaged",
+      "fbx": "SM_Bld_Dock_Damaged_01"
+    },
+    {
+      "id": "coast_plank",
+      "fbx": "SM_Bld_Dock_Plank_01",
+      "collide": false
+    },
+    {
+      "id": "coast_ropebridge",
+      "fbx": "SM_Bld_Ropebridge_01"
+    },
+    {
+      "id": "coast_ropebridge_broken",
+      "fbx": "SM_Bld_Ropebridge_Damaged_01",
+      "collide": false
+    },
+    {
+      "id": "coast_shed",
+      "fbx": "SM_Bld_Shed_01"
+    },
+    {
+      "id": "coast_awning",
+      "fbx": "SM_Bld_Awning_01"
+    },
+    {
+      "id": "coast_lighthouse",
+      "fbx": "SM_Bld_Lighthouse_01"
+    },
+    {
+      "id": "coast_fort_gate",
+      "fbx": "SM_Bld_Gate_Fort_01"
+    },
+    {
+      "id": "coast_fort_wall",
+      "fbx": "SM_Bld_Wall_Fort_Ground_01"
+    },
+    {
+      "id": "coast_fort_tower",
+      "fbx": "SM_Bld_Wall_Fort_L_Corner_Tower_01"
+    },
+    {
+      "id": "coast_cliff_a",
+      "fbx": "SM_Env_Cliff_01"
+    },
+    {
+      "id": "coast_cliff_b",
+      "fbx": "SM_Env_Cliff_02"
+    },
+    {
+      "id": "coast_cliff_c",
+      "fbx": "SM_Env_Cliff_03"
+    },
+    {
+      "id": "coast_cliff_d",
+      "fbx": "SM_Env_Cliff_05"
+    },
+    {
+      "id": "coast_cliff_e",
+      "fbx": "SM_Env_Cliff_06"
+    },
+    {
+      "id": "coast_stack",
+      "fbx": "SM_Env_Rock_Stack_01"
+    },
+    {
+      "id": "coast_basalt_a",
+      "fbx": "SM_Env_Rock_Basalt_01"
+    },
+    {
+      "id": "coast_basalt_b",
+      "fbx": "SM_Env_Rock_Basalt_02"
+    },
+    {
+      "id": "coast_rock_curve_a",
+      "fbx": "SM_Env_Rock_Curve_01"
+    },
+    {
+      "id": "coast_rock_cave",
+      "fbx": "SM_Env_Rock_Cave_01"
+    },
+    {
+      "id": "coast_mountain_a",
+      "fbx": "SM_Env_Mountain_01"
+    },
+    {
+      "id": "coast_skull_cave",
+      "fbx": "SM_Env_Skull_Cave_01"
+    },
+    {
+      "id": "coast_tentacle",
+      "fbx": "SM_Env_Tentacle_01"
+    },
+    {
+      "id": "coast_cave_wall",
+      "fbx": "SM_Env_Cave_Wall_01"
+    },
+    {
+      "id": "coast_cave_wall_big",
+      "fbx": "SM_Env_Cave_Wall_Large_01"
+    },
+    {
+      "id": "coast_cave_corner",
+      "fbx": "SM_Env_Cave_Wall_Corner_01"
+    },
+    {
+      "id": "coast_cave_spike_a",
+      "fbx": "SM_Env_Cave_Spike_01"
+    },
+    {
+      "id": "coast_cave_spike_b",
+      "fbx": "SM_Env_Cave_Spike_03"
+    },
+    {
+      "id": "coast_cave_spike_c",
+      "fbx": "SM_Env_Cave_Spike_05"
+    },
+    {
+      "id": "coast_cave_pillar",
+      "fbx": "SM_Env_Cave_Spike_Pillar_01"
+    },
+    {
+      "id": "coast_stepping_stone",
+      "fbx": "SM_Env_Cave_SteppingStone_01",
+      "collide": false
+    },
+    {
+      "id": "coast_stone_stairs",
+      "fbx": "SM_Env_Stone_Stairs_01"
+    },
+    {
+      "id": "coast_palm_a",
+      "fbx": "SM_Env_Tree_Palm_01"
+    },
+    {
+      "id": "coast_palm_b",
+      "fbx": "SM_Env_Tree_Palm_02"
+    },
+    {
+      "id": "coast_palm_c",
+      "fbx": "SM_Env_Tree_Palm_03"
+    },
+    {
+      "id": "coast_conifer",
+      "fbx": "SM_Env_Conifer_01"
+    },
+    {
+      "id": "coast_fern",
+      "fbx": "SM_Env_Fern_01",
+      "collide": false
+    },
+    {
+      "id": "coast_shrub",
+      "fbx": "SM_Env_Shrub_01",
+      "collide": false
+    },
+    {
+      "id": "coast_kelp_dead",
+      "fbx": "SM_Env_Kelp_Dead_01",
+      "collide": false
+    },
+    {
+      "id": "coast_coral_a",
+      "fbx": "SM_Env_Coral_01",
+      "collide": false
+    },
+    {
+      "id": "coast_coral_b",
+      "fbx": "SM_Env_Coral_03",
+      "collide": false
+    },
+    {
+      "id": "coast_barnacles",
+      "fbx": "SM_Env_Barnacles_01",
+      "collide": false
+    },
+    {
+      "id": "coast_vines",
+      "fbx": "SM_Env_Vines_01",
+      "collide": false
+    },
+    {
+      "id": "coast_ground_cover",
+      "fbx": "SM_Env_Ground_Cover_01",
+      "collide": false
+    },
+    {
+      "id": "coast_wreck_front",
+      "fbx": "SM_Prop_Wreck_Large_Front_01"
+    },
+    {
+      "id": "coast_wreck_middle",
+      "fbx": "SM_Prop_Wreck_Large_Middle_01"
+    },
+    {
+      "id": "coast_wreck_chunk",
+      "fbx": "SM_Prop_Wreck_Large_Chunk_01"
+    },
+    {
+      "id": "coast_wreck_small_front",
+      "fbx": "SM_Prop_Wreck_Small_Front_01"
+    },
+    {
+      "id": "coast_wreck_small_back",
+      "fbx": "SM_Prop_Wreck_Small_Back_01"
+    },
+    {
+      "id": "coast_wreck_mast",
+      "fbx": "SM_Prop_Wreck_Mast_Large_01"
+    },
+    {
+      "id": "coast_wreck_mast_small",
+      "fbx": "SM_Prop_Wreck_Mast_Small_01"
+    },
+    {
+      "id": "coast_wreck_rowboat",
+      "fbx": "SM_Prop_Wreck_Rowboat_01",
+      "collide": false
+    },
+    {
+      "id": "coast_rowboat",
+      "fbx": "SM_Veh_Rowboat_01"
+    },
+    {
+      "id": "coast_buoy",
+      "fbx": "SM_Prop_Buoy_01",
+      "collide": false
+    },
+    {
+      "id": "coast_wood_shard",
+      "fbx": "SM_FX_Wood_Shard_01",
+      "collide": false
+    },
+    {
+      "id": "coast_ship_l_front",
+      "fbx": "SM_Veh_Ship_L_Front_01"
+    },
+    {
+      "id": "coast_ship_l_middle",
+      "fbx": "SM_Veh_Ship_L_Middle_01"
+    },
+    {
+      "id": "coast_ship_l_back",
+      "fbx": "SM_Veh_Ship_L_Back_01"
+    },
+    {
+      "id": "coast_ship_l_hull",
+      "fbx": "SM_Veh_Ship_L_Hull_01"
+    },
+    {
+      "id": "coast_ship_l_mast",
+      "fbx": "SM_Veh_Ship_L_Mast_Middle_01"
+    },
+    {
+      "id": "coast_ship_l_bowsprit",
+      "fbx": "SM_Veh_Ship_L_Bowsprit_01"
+    },
+    {
+      "id": "coast_ship_l_figurehead",
+      "fbx": "SM_Veh_Ship_L_Figurehead_01"
+    },
+    {
+      "id": "coast_ship_m_front",
+      "fbx": "SM_Veh_Ship_M_Front_01"
+    },
+    {
+      "id": "coast_ship_m_middle",
+      "fbx": "SM_Veh_Ship_M_Middle_01"
+    },
+    {
+      "id": "coast_ship_m_back",
+      "fbx": "SM_Veh_Ship_M_Back_01"
+    },
+    {
+      "id": "coast_ship_m_mast",
+      "fbx": "SM_Veh_Ship_M_Mast_Front_01"
+    },
+    {
+      "id": "coast_helm",
+      "fbx": "SM_Veh_Helm_01"
+    },
+    {
+      "id": "coast_capstan",
+      "fbx": "SM_Veh_Capstan_01"
+    },
+    {
+      "id": "coast_crows_nest",
+      "fbx": "SM_Prop_Crows_Nest_01"
+    },
+    {
+      "id": "coast_cannon",
+      "fbx": "SM_Wep_Cannon_01"
+    },
+    {
+      "id": "coast_swivel_gun",
+      "fbx": "SM_Wep_Swivel_Gun_01"
+    },
+    {
+      "id": "coast_cannonballs",
+      "fbx": "SM_Prop_Cannonball_Holder_01",
+      "collide": false
+    },
+    {
+      "id": "coast_crate",
+      "fbx": "SM_Prop_Crate_01"
+    },
+    {
+      "id": "coast_crate_b",
+      "fbx": "SM_Prop_Crate_03"
+    },
+    {
+      "id": "coast_barrel",
+      "fbx": "SM_Prop_Barrel_01"
+    },
+    {
+      "id": "coast_barrel_b",
+      "fbx": "SM_Prop_Barrel_03"
+    },
+    {
+      "id": "coast_barrel_broken",
+      "fbx": "SM_Prop_Barrel_Broken_01",
+      "collide": false
+    },
+    {
+      "id": "coast_chest",
+      "fbx": "SM_Prop_Treasure_Chest_01"
+    },
+    {
+      "id": "coast_chest_b",
+      "fbx": "SM_Prop_Treasure_Chest_03"
+    },
+    {
+      "id": "coast_treasure",
+      "fbx": "SM_Prop_Treasure_Pile_01",
+      "collide": false
+    },
+    {
+      "id": "coast_coins",
+      "fbx": "SM_Prop_Coin_Stack_01",
+      "collide": false
+    },
+    {
+      "id": "coast_net",
+      "fbx": "SM_Prop_Net_01",
+      "collide": false
+    },
+    {
+      "id": "coast_ropes",
+      "fbx": "SM_Prop_Ropes_01",
+      "collide": false
+    },
+    {
+      "id": "coast_anchor",
+      "fbx": "SM_Prop_Anchor_01"
+    },
+    {
+      "id": "coast_flag",
+      "fbx": "SM_Prop_Flag_Post_01"
+    },
+    {
+      "id": "coast_flag_b",
+      "fbx": "SM_Prop_Flag_Post_03"
+    },
+    {
+      "id": "coast_sign",
+      "fbx": "SM_Prop_Sign_Post_01"
+    },
+    {
+      "id": "coast_table",
+      "fbx": "SM_Prop_Table_01"
+    },
+    {
+      "id": "coast_bench",
+      "fbx": "SM_Prop_Bench_01"
+    },
+    {
+      "id": "coast_stool",
+      "fbx": "SM_Prop_Stool_01"
+    },
+    {
+      "id": "coast_throne",
+      "fbx": "SM_Prop_Throne_01"
+    },
+    {
+      "id": "coast_bell",
+      "fbx": "SM_Prop_Bell_01"
+    },
+    {
+      "id": "coast_skeleton",
+      "fbx": "SM_Prop_Skeleton_01",
+      "collide": false
+    },
+    {
+      "id": "coast_skeleton_b",
+      "fbx": "SM_Prop_Skeleton_03",
+      "collide": false
+    },
+    {
+      "id": "coast_bone_pile",
+      "fbx": "SM_Prop_Bone_Pile_01",
+      "collide": false
+    },
+    {
+      "id": "coast_skull",
+      "fbx": "SM_Prop_Skull_01",
+      "collide": false
+    },
+    {
+      "id": "coast_cage",
+      "fbx": "SM_Prop_Cage_01"
+    },
+    {
+      "id": "coast_prisoner_cage",
+      "fbx": "SM_Prop_Prisoner_Cage_01"
+    },
+    {
+      "id": "coast_coffin",
+      "fbx": "SM_Prop_Coffin_01"
+    },
+    {
+      "id": "coast_campfire",
+      "fbx": "SM_Prop_Campfire_01"
+    },
+    {
+      "id": "coast_candles",
+      "fbx": "SM_Prop_Candle_Blob_01",
+      "collide": false
+    },
+    {
+      "id": "coast_sack",
+      "fbx": "SM_Prop_Sack_01",
+      "collide": false
+    },
+    {
+      "id": "coast_junk",
+      "fbx": "SM_Prop_Junk_Pile_01",
+      "collide": false
+    },
+    {
+      "id": "coast_fish_hanging",
+      "fbx": "SM_Prop_Fish_Hanging_01",
+      "collide": false
+    },
+    {
+      "id": "coast_fish_crane",
+      "fbx": "SM_Prop_Fish_Crane_01"
+    },
+    {
+      "id": "coast_ladder",
+      "fbx": "SM_Prop_Ladder_01"
+    },
+    {
+      "id": "coast_hammock",
+      "fbx": "SM_Prop_Hammock_01",
+      "collide": false
+    },
+    {
+      "id": "coast_map",
+      "fbx": "SM_Prop_Map_01",
+      "collide": false
+    }
+  ]
+}

@@ -119,6 +119,11 @@ export const LEVELS: LevelDefinition[] = [
     id: 4, realm: 'fortress', name: 'The Skyhold', seed: 7077, style: 'isle',
     blurb: 'The Warlord\'s eyrie: courts and ramparts on a rock above the clouds, bridges between them, the keep gate at the top. Twelve minutes.',
     health: 2.0, damage: 1.7, coins: 3, seconds: 720, hidden: true
+  },
+  {
+    id: 5, realm: 'coast', name: 'The Drowned Coast', seed: 8088, style: 'coast',
+    blurb: 'Sea stacks in the mist: the wreck, the smugglers\' dock, the sea cave and its hoard, the Admiral at his quay with the flagship alongside. Twelve minutes.',
+    health: 2.2, damage: 1.8, coins: 3.2, seconds: 720, hidden: true
   }
 ]
 

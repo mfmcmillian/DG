@@ -719,7 +719,9 @@ function buildGate(s: Sim, stage: number, gate: [[number, number], [number, numb
     ? { albedoColor: Color4.create(0.62, 0.8, 0.95, 0.82), emissiveColor: Color3.create(0.25, 0.45, 0.7), emissiveIntensity: 0.9, metallic: 0.1, roughness: 0.15, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND }
     : s.style.id === 'bog'
       ? { albedoColor: Color4.create(0.3, 0.22, 0.12, 1), emissiveColor: Color3.create(0.25, 0.6, 0.12), emissiveIntensity: 0.8, metallic: 0.05, roughness: 0.9 }
-      : { albedoColor: Color4.create(0.16, 0.14, 0.15, 1), emissiveColor: Color3.create(0.6, 0.08, 0.03), emissiveIntensity: 1.4, metallic: 0.7, roughness: 0.55 })
+      : s.style.id === 'coast'
+        ? { albedoColor: Color4.create(0.34, 0.26, 0.16, 1), emissiveColor: Color3.create(0.1, 0.5, 0.45), emissiveIntensity: 0.7, metallic: 0.05, roughness: 0.85 }
+        : { albedoColor: Color4.create(0.16, 0.14, 0.15, 1), emissiveColor: Color3.create(0.6, 0.08, 0.03), emissiveIntensity: 1.4, metallic: 0.7, roughness: 0.55 })
   return { stage, entity, parts: [], open: false }
 }
 

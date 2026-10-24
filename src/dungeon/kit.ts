@@ -7,6 +7,7 @@
 // scripts/realms/, which writes the kit JSON merged here from src/dungeon/kits/.
 import bogKit from './kits/bog.json'
 import castleKit from './kits/castle.json'
+import coastKit from './kits/coast.json'
 import cryptKit from './kits/crypt.json'
 import forgeKit from './kits/forge.json'
 import isleKit from './kits/isle.json'
@@ -76,6 +77,7 @@ export const KIT = {
   ...DARK_FORTRESS,
   ...realmPieces(bogKit),
   ...realmPieces(castleKit),
+  ...realmPieces(coastKit),
   ...realmPieces(cryptKit),
   ...realmPieces(forgeKit),
   ...realmPieces(isleKit),
@@ -98,7 +100,9 @@ export const DOOR_OPENINGS: Partial<Record<KitId, { width: number; height: numbe
   forge_wall_arch: { width: 3.7, height: 3.55 },
   pass_arch: { width: 3.4, height: 3.2 },
   bog_gate: { width: 7.4, height: 4.9 },
-  crypt_arch: { width: 4.0, height: 4.5 }
+  crypt_arch: { width: 4.0, height: 4.5 },
+  // Two 4 m pilings with lanterns on them: the opening is the gap between the posts.
+  coast_gate: { width: 3.9, height: 4.0 }
 }
 
 /** Dark Fortress floor and brick; other realms carry their own in their kit JSON (see DungeonStyle). */
@@ -112,6 +116,7 @@ export const PASS_TEXTURES = passKit.textures
 export const BOG_TEXTURES = bogKit.textures
 export const CRYPT_TEXTURES = cryptKit.textures
 export const ISLE_TEXTURES = isleKit.textures
+export const COAST_TEXTURES = coastKit.textures
 
 /** Triangle cost of the primitive pieces the builder makes itself. */
 export const PRIMITIVE_TRIS = { plane: 4, box: 12 }

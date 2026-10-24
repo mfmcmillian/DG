@@ -96,9 +96,9 @@ function Heading({ title, scale: s }: { title: string; scale: number }) {
 /** Each dungeon's card picture: a diorama of its kit. */
 const LEVEL_PICTURES: Record<number, string> = { 0: 'images/levels/fortress.png', 1: 'images/levels/pass.png', 2: 'images/levels/bog.png', 3: 'images/levels/crypt.png', 4: 'images/levels/fortress.png' }
 
-/** The ladder is linear: a dungeon opens once the one before it has been cleared; a hidden one never does. */
+/** The ladder is linear: a dungeon opens once the one before it has been cleared; a hidden one only to a developer with the tools on. */
 export function lobbyLevelOpen(level: number): boolean {
-  return !levelById(level).hidden && (devToolsOn() || levelUnlocked(getLobbyState().progress, level))
+  return devToolsOn() || (!levelById(level).hidden && levelUnlocked(getLobbyState().progress, level))
 }
 
 /** One arrow of the dungeon switcher. */

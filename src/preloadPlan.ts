@@ -12,6 +12,7 @@ import { bogFurnitureIds } from './dungeon/bogmaw'
 import { cryptFurnitureIds } from './dungeon/crypt'
 import { yardFurnitureIds } from './dungeon/barrowYard'
 import { isleFurnitureIds } from './dungeon/isle'
+import { coastFurnitureIds } from './dungeon/coast'
 import { isCryptKit } from './dungeon/layouts'
 import { hubFurnitureIds } from './dungeon/hub'
 import { passFurnitureIds } from './dungeon/pass'
@@ -61,7 +62,7 @@ export function requestRealmPreload(style: StyleId, urgent = false) {
     return
   }
   // The pass is drawn by hand: its lake, camp and bone field are furniture on top of the style's props.
-  const furniture = style === 'pass' ? passFurnitureIds() : style === 'bog' ? bogFurnitureIds() : style === 'crypt' ? cryptFurnitureIds() : style === 'yard' ? yardFurnitureIds() : style === 'isle' ? isleFurnitureIds() : []
+  const furniture = style === 'pass' ? passFurnitureIds() : style === 'bog' ? bogFurnitureIds() : style === 'crypt' ? cryptFurnitureIds() : style === 'yard' ? yardFurnitureIds() : style === 'isle' ? isleFurnitureIds() : style === 'coast' ? coastFurnitureIds() : []
   const furnitureSrcs = furniture.map((id) => KIT[id].src)
   // The Crypt's night (src/cryptFx.ts): its bats, its moon, the ground beyond the walls, the wind.
   const air = isCryptKit(style) ? [CRYPT_TEXTURES.bat, CRYPT_TEXTURES.moon, CRYPT_TEXTURES.dirt, 'sounds/crypt_loop.wav'] : []
