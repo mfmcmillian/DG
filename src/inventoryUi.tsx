@@ -116,9 +116,10 @@ type Copy = Pick<InventoryEntry, 'item' | 'rank' | 'level' | 'affix'>
 
 const signed = (n: number, suffix = '') => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(Math.round(n * 10) / 10)}${suffix}`
 
-function weaponHits(characterId: string, copy: Copy) {
+/** The hits a copy lands; `level` overrides its forge level (0 = the weapon's base, before any upgrade). */
+function weaponHits(characterId: string, copy: Copy, level = copy.level) {
   const cls = heroClassOf(characterId)
-  const w = weaponStats(copy.item.id, true, copy.rank, copy.level, copy.affix)
+  const w = weaponStats(copy.item.id, true, copy.rank, level, copy.affix)
   const hit = (motion: HeroAttackMotion, finisher: boolean) => resolveCombatHit(motion, false, finisher, w).damage
   return {
     light: hit(cls.light[0], false),
@@ -140,23 +141,39 @@ function wornByOther(entry: InventoryEntry): string {
   return CHARACTERS.find((c) => c.id === assigned.characterId)?.name ?? assigned.characterId
 }
 
-function hoverStatLine(characterId: string, entry: InventoryEntry): { text: string; deltaText: string; better?: boolean } {
-  const worn = wornCopy(entry.item.slot)
-  const sameWorn = worn.uid === entry.uid && worn.item.id === entry.item.id
-  const diff = sameWorn ? 0 : compareScore(characterId, entry, worn)
-  const deltaText = sameWorn ? t('Equipped') : diff > 0 ? '▲ Better' : diff < 0 ? '▼ Worse' : t('Same')
-  const better = diff > 0 ? true : diff < 0 ? false : undefined
-  if (entry.item.weapon) {
-    const a = weaponHits(characterId, entry)
-    return { text: `${t('Light hit')} ${a.light}  ·  ${t('Heavy hit')} ${a.shots > 1 ? `${a.shots}×${a.heavy}` : a.heavy}`, deltaText, better }
-  }
-  const a = armorPieceStats(entry.item, () => entry.rank, () => entry.level, () => entry.affix)
+function armorLine(copy: Copy): string {
+  const a = armorPieceStats(copy.item, () => copy.rank, () => copy.level, () => copy.affix)
   const parts: string[] = []
   if (a.toughness) parts.push(`${signed(-a.toughness, '%')} ${t('Damage taken').toLowerCase()}`)
   if (a.might) parts.push(`${signed(a.might, '%')} ${t('Damage dealt').toLowerCase()}`)
   if (a.health) parts.push(`${signed(a.health)} ${t('Health').toLowerCase()}`)
   if (a.stamina) parts.push(`${signed(a.stamina)} ${t('Stamina').toLowerCase()}`)
-  return { text: parts.join(' · '), deltaText, better }
+  return parts.join(' · ')
+}
+
+/**
+ * The strip's two lines for the piece under the pointer: its stats now, and
+ * below them the base (level 0) numbers next to what is worn, so a fresh drop
+ * can be judged against an upgraded weapon on even terms.
+ */
+function hoverStatLine(characterId: string, entry: InventoryEntry): { text: string; detail: string; deltaText: string; better?: boolean } {
+  const worn = wornCopy(entry.item.slot)
+  const sameWorn = worn.uid === entry.uid && worn.item.id === entry.item.id
+  const diff = sameWorn ? 0 : compareScore(characterId, entry, worn)
+  const deltaText = sameWorn ? t('Equipped') : diff > 0 ? '▲ Better' : diff < 0 ? '▼ Worse' : t('Same')
+  const better = diff > 0 ? true : diff < 0 ? false : undefined
+  const wornShown = !sameWorn && !isEmptyItem(worn.item)
+  if (entry.item.weapon) {
+    const hits = (h: ReturnType<typeof weaponHits>) => `${h.light} · ${h.shots > 1 ? `${h.shots}×${h.heavy}` : h.heavy}`
+    const a = weaponHits(characterId, entry)
+    let detail = `${t('Base')} ${hits(weaponHits(characterId, entry, 0))}`
+    if (wornShown && worn.item.weapon) {
+      detail += `    ${t('Equipped')} Lv ${worn.level}: ${hits(weaponHits(characterId, worn))}  (${t('Base')} ${hits(weaponHits(characterId, worn, 0))})`
+    }
+    return { text: `${t('Light hit')} ${a.light}  ·  ${t('Heavy hit')} ${a.shots > 1 ? `${a.shots}×${a.heavy}` : a.heavy}`, detail, deltaText, better }
+  }
+  const detail = wornShown ? `${t('Equipped')} Lv ${worn.level}: ${armorLine(worn)}` : ''
+  return { text: armorLine(entry), detail, deltaText, better }
 }
 
 function ItemIcon({ item, size, scale: s }: { item?: EquipmentItem; size: number; scale: number }) {
@@ -436,11 +453,11 @@ export function InventoryUi() {
           </UiEntity>
 
           {/* Compact Hover Strip: shows what you're pointing at */}
-          <UiEntity uiTransform={{ width: '100%', height: 42 * s, padding: { left: 12 * s, right: 12 * s }, borderRadius: 6 * s,
+          <UiEntity uiTransform={{ width: '100%', height: 60 * s, padding: { left: 12 * s, right: 12 * s, top: 6 * s }, borderRadius: 6 * s,
             borderWidth: s, borderColor: inspect && inspectRarity && inspectRarity.rank > 0 ? inspectRarity.color : line,
-            flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}
+            flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'center', pointerFilter: 'none' }}
             uiBackground={{ color: panel }}>
-            {inspect ? <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
+            {inspect ? <UiEntity uiTransform={{ width: '100%', height: 24 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
               <Label value={`${gearDisplayName(inspect.item, inspect.affix)}  ·  Lv ${inspect.level}`}
                 color={inspectRarity?.color ?? white} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
                 uiTransform={{ width: 190 * s, height: 24 * s, pointerFilter: 'none' }} />
@@ -455,6 +472,9 @@ export function InventoryUi() {
                 uiTransform={{ width: 60 * s, height: 24 * s, pointerFilter: 'none' }} />
             </UiEntity>
               : null}
+            {/* Second line: the base (unforged) numbers, and the worn piece's own, so upgrades don't hide which weapon is better. */}
+            {inspect ? <Label value={inspectStats?.detail ?? ''} color={muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
+              uiTransform={{ width: '100%', height: 20 * s, pointerFilter: 'none' }} /> : null}
           </UiEntity>
 
           {/* Footer: Bag room · Sell · Pager */}
