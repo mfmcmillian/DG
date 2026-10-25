@@ -2,7 +2,7 @@ import { executeTask } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
 import { buildDungeon, destroyDungeon, DungeonInstance, setDungeonCutaway, setSpawnMarkers, setTorchLightTarget } from './builder'
-import { cellCenter, DungeonStyle, gridOrigin, StyleId, styleGeneratorOptions, STYLES } from './config'
+import { cellCenter, DungeonStyle, floorLift, gridOrigin, StyleId, styleGeneratorOptions, STYLES } from './config'
 import { setCrawlerBoom, setCrawlerCamera } from './crawlerCamera'
 
 import { Dungeon, generateDungeon } from './generator'
@@ -88,7 +88,7 @@ export function resumeDungeonCamera() {
 export function entrancePosition(dungeon: Dungeon, style: DungeonStyle): Vector3 {
   const r = dungeon.entrance
   const c = cellCenter(style, r.x + (r.w - 1) / 2, r.y + (r.h - 1) / 2)
-  return Vector3.create(c.x, 0.2, c.z)
+  return Vector3.create(c.x, floorLift(style) + 0.2, c.z)
 }
 
 export function loadDungeon(seed: number, styleId: StyleId = state.style.id) {

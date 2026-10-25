@@ -3,7 +3,7 @@ import {
   VisibilityComponent
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { COURTYARD } from './courtyard'
+import { floorY } from './courtyard'
 import { registerHallPromptTarget } from './hallPrompt'
 import { t } from './i18n'
 import { localAddress } from './multiplayer'
@@ -71,7 +71,7 @@ function updateViews() {
       Transform.getMutable(view.root).position = Vector3.clone(HIDDEN)
       continue
     }
-    Transform.getMutable(view.root).position = Vector3.create(chest.x, COURTYARD.characterFloorY, chest.z)
+    Transform.getMutable(view.root).position = Vector3.create(chest.x, floorY(), chest.z)
     TextShape.getMutable(view.label).text = chest.claimed ? t('CLAIMED') : t('MYSTERY CHEST')
     VisibilityComponent.createOrReplace(view.glow, { visible: !chest.claimed })
   }

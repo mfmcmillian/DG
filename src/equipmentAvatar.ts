@@ -2,7 +2,8 @@ import {
   Animator, ColliderLayer, engine, Entity, GltfContainer, GltfContainerLoadingState, GltfNodeModifiers,
   LoadingState, MaterialTransparencyMode, Transform, VisibilityComponent
 } from '@dcl/sdk/ecs'
-import { EQUIPMENT_SLOTS, EquipmentItem, EquipmentLoadout, getEquipmentItem } from './equipmentCatalog'
+import { Vector3 } from '@dcl/sdk/math'
+import { EQUIPMENT_SLOTS, EquipmentItem, EquipmentLoadout, getEquipmentItem, getEquipmentItemOrNull } from './equipmentCatalog'
 import { COMBAT_CLIPS, EQUIPMENT_CLIPS, EquipmentMotion, JumpMotion } from './combatAnimations'
 import {
   appearanceArmor, appearanceHair, appearancePart, BodyType, CharacterAppearance, getCommittedAppearance, normalizeAppearance,
@@ -19,13 +20,22 @@ export { EquipmentMotion, EQUIPMENT_CLIPS } from './combatAnimations'
 /** One-piece characters: realm enemies (body, weapon and every combat clip in a single GLTF,
  *  built by scripts/export-enemy-bodies.py) and the hall's folk (a hero outfit baked to one GLB with
  *  only its own clips, scripts/build-hall-folk.py). No hair, armor or weapon parts are assembled for them. */
-const SOLID_BODIES: Readonly<Record<string, { path: string; height: number; tris: number }>> = {
+const SOLID_BODIES: Readonly<Record<string, { path: string; height: number; tris: number; fit?: number }>> = {
   ...enemyBodies,
   ...folkBodies,
   // Bogmaw's war totem: a kit prop standing in as a body so heroes can smash it (no clips; it never moves).
   'bog-totem': { path: 'models/kits/bog/bog_totem.gltf', height: 2.34, tris: 1344 },
   // The Crypt's bone ward: the witches' standing stone, the same way.
-  'crypt-totem': { path: 'models/kits/crypt/crypt_ward.gltf', height: 3.19, tris: 2897 }
+  'crypt-totem': { path: 'models/kits/crypt/crypt_ward.gltf', height: 3.19, tris: 2897 },
+  // The Coast's Kraken tentacle: the kit's 27 m sea prop shrunk (`fit`) to an arm's height; src/dungeonEnemies.ts raises and sways it.
+  // The Kraken's arm: the kit tentacle on a bone chain with its own clips (scripts/rig-tentacle.py).
+  'coast-tentacle': { path: 'models/kits/coast/coast_tentacle_rig.gltf', height: 27.49, tris: 5554, fit: 0.22 }
+}
+
+/** The scale a one-piece body's model is placed at under its root (1 unless the body says otherwise). */
+function solidFit(src: string): number {
+  for (const body of Object.values(SOLID_BODIES)) if (body.path === src && body.fit) return body.fit
+  return 1
 }
 
 export function isSolidBody(characterId: string): boolean {
@@ -251,7 +261,7 @@ const STRIDE_CLIPS = new Set<string>([EQUIPMENT_CLIPS.walk, EQUIPMENT_CLIPS.run]
  *  current pose's own rate when this is the clip that pose plays (the same GLB
  *  clip can back two poses at different speeds, e.g. `roll` and `dodge_roll`). */
 function clipSpeed(avatar: EquipmentAvatar, clip: string): number {
-  const pose = avatar.pose
+  const pose = avatar.pose && shownMotion(avatar, avatar.pose)
   const rate = pose && EQUIPMENT_CLIPS[pose] === clip ? COMBAT_CLIPS[pose].rate ?? 1 : 1
   return avatar.timeScale * rate * (STRIDE_CLIPS.has(clip) ? avatar.stride : 1)
 }
@@ -376,9 +386,10 @@ function pruneParts(avatar: EquipmentAvatar) {
 function createPart(root: Entity, path: string, pointerCollisions: boolean): Entity {
   const child = engine.addEntity()
   owners.set(child, root)
-  Transform.create(child, { parent: root })
-  VisibilityComponent.create(child, { visible: false })
   const src = modelFile(path)
+  const fit = solidFit(src)
+  Transform.create(child, fit === 1 ? { parent: root } : { parent: root, scale: Vector3.create(fit, fit, fit) })
+  VisibilityComponent.create(child, { visible: false })
   GltfContainer.create(child, {
     src,
     visibleMeshesCollisionMask: pointerCollisions ? ColliderLayer.CL_POINTER : 0,
@@ -422,6 +433,14 @@ function assemblyPose(avatar: EquipmentAvatar, assembly: Assembly): EquipmentMot
     ? 'combat_idle' : avatar.motion
 }
 
+/** The motion whose clip and timing a pose plays on this outfit: a flintlock in hand fires `gun_shoot`
+ *  where the bow's shots would draw a string. The pose (and the swing behind it) stays `bow_shoot`. */
+function shownMotion(avatar: EquipmentAvatar, pose: EquipmentMotion): EquipmentMotion {
+  if (pose !== 'bow_shoot' && pose !== 'bow_volley') return pose
+  const assembly = avatar.current ?? avatar.pending
+  return assembly && getEquipmentItemOrNull(assembly.weaponId)?.weapon?.class === 'gun' ? 'gun_shoot' : pose
+}
+
 function loadedPart(entity: Entity) {
   return GltfContainerLoadingState.getOrNull(entity)?.currentState === LoadingState.FINISHED
 }
@@ -432,7 +451,7 @@ function failedPart(entity: Entity) {
 }
 
 function playPart(avatar: EquipmentAvatar, part: CachedPart, pose: EquipmentMotion, reset: boolean) {
-  const clip = EQUIPMENT_CLIPS[pose]
+  const clip = EQUIPMENT_CLIPS[shownMotion(avatar, pose)]
   const animator = Animator.getMutableOrNull(part.entity)
   if (animator) {
     for (const s of animator.states) s.speed = clipSpeed(avatar, s.clip)
@@ -463,8 +482,9 @@ function updateEquipmentAvatars(dt: number) {
   for (const avatar of avatars.values()) {
     let loopBoundary = false
     if (avatar.pose) {
-      const clip = COMBAT_CLIPS[avatar.pose]
-      const rate = clipSpeed(avatar, EQUIPMENT_CLIPS[avatar.pose])
+      const shown = shownMotion(avatar, avatar.pose)
+      const clip = COMBAT_CLIPS[shown]
+      const rate = clipSpeed(avatar, EQUIPMENT_CLIPS[shown])
       const elapsed = avatar.elapsed + (Number.isFinite(dt) && dt > 0 ? dt * rate : 0)
       loopBoundary = clip.loop && elapsed >= clip.duration
       avatar.elapsed = clip.loop ? elapsed % clip.duration : Math.min(elapsed, clip.duration)

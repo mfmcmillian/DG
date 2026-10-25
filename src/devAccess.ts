@@ -36,6 +36,12 @@ export function isSuperAdmin(): boolean {
   return localAddress() === SUPER_ADMIN
 }
 
+/** Running under `npm run start`: maps still being built are on the war table here. */
+export function isPreview(): boolean {
+  askRealm()
+  return preview
+}
+
 /** The developer switch is on and this player is allowed to have it. */
 export function devToolsOn(): boolean {
   return getSettings().devTools && isDeveloper()

@@ -1,8 +1,20 @@
 {
   "realm": "coast",
   "textures": {
-    "floor": "models/kits/coast/floor.png",
-    "rock": "models/kits/coast/rock.png"
+    "floor": "models/kits/coast/Wall_Stone_01.png",
+    "rock": "models/kits/coast/Rock_Wall_01.png",
+    "planks": "models/kits/coast/Ship_Planks_01.png",
+    "planks_grey": "models/kits/coast/Ship_Planks_02.png",
+    "rock_flat": "models/kits/coast/rock_flat.png",
+    "tiles": "models/kits/coast/tiles.png",
+    "pebbles": "models/kits/coast/pebbles.png",
+    "floor_n": "models/kits/coast/floor_n.png",
+    "rock_n": "models/kits/coast/rock_n.png",
+    "planks_n": "models/kits/coast/planks_n.png",
+    "planks_grey_n": "models/kits/coast/planks_grey_n.png",
+    "rock_flat_n": "models/kits/coast/rock_flat_n.png",
+    "tiles_n": "models/kits/coast/tiles_n.png",
+    "pebbles_n": "models/kits/coast/pebbles_n.png"
   },
   "pieces": {
     "coast_searock_a": {
@@ -44,11 +56,20 @@
     "coast_railing": {
       "src": "models/kits/coast/coast_railing.gltf",
       "size": [
-        5,
+        5.0,
         1.478,
         0.401
       ],
       "tris": 258
+    },
+    "coast_fort_railing": {
+      "src": "models/kits/coast/coast_fort_railing.gltf",
+      "size": [
+        5.0,
+        1.644,
+        0.599
+      ],
+      "tris": 638
     },
     "coast_chain_railing": {
       "src": "models/kits/coast/coast_chain_railing.gltf",
@@ -253,7 +274,7 @@
     "coast_fort_gate": {
       "src": "models/kits/coast/coast_fort_gate.gltf",
       "size": [
-        30,
+        30.0,
         29.902,
         5.331
       ],
@@ -262,7 +283,7 @@
     "coast_fort_wall": {
       "src": "models/kits/coast/coast_fort_wall.gltf",
       "size": [
-        5,
+        5.0,
         6.011,
         2.783
       ],
@@ -1187,14 +1208,45 @@
       "tris": 436,
       "collide": false
     },
-    "coast_fort_railing": {
-      "src": "models/kits/coast/coast_fort_railing.gltf",
+    "coast_banner": {
+      "src": "models/kits/coast/coast_banner.gltf",
       "size": [
-        5,
-        1.644,
-        0.599
+        3.781,
+        2.987,
+        0.05
       ],
-      "tris": 638
+      "tris": 40,
+      "collide": false,
+      "anim": "wave"
+    },
+    "coast_banner_b": {
+      "src": "models/kits/coast/coast_banner_b.gltf",
+      "size": [
+        3.034,
+        3.072,
+        0.05
+      ],
+      "tris": 72,
+      "collide": false,
+      "anim": "wave"
+    },
+    "coast_chest_open": {
+      "src": "models/kits/coast/coast_chest_open.gltf",
+      "size": [
+        1.066,
+        1.042,
+        1.479
+      ],
+      "tris": 5491
+    },
+    "coast_chest_b_open": {
+      "src": "models/kits/coast/coast_chest_b_open.gltf",
+      "size": [
+        1.262,
+        1.017,
+        1.723
+      ],
+      "tris": 6212
     }
   }
 }

@@ -9,7 +9,7 @@
 // then `done`: the party stands in the cleared fortress with the results up
 // briefly, after which the host returns everyone to the Hall and disbands it.
 
-import { engine } from '@dcl/sdk/ecs'
+import { engine, executeTask } from '@dcl/sdk/ecs'
 import { Storage } from '@dcl/sdk/server'
 import { getRealm } from '~system/Runtime'
 import { createRunSim, destroyRunSim, runStatus } from './dungeonEnemies'
@@ -27,6 +27,7 @@ import {
 } from './shared/levels'
 import { initializeColossusServer } from './raid/colossusServer'
 import { clearXp, killXp, levelForXp, xpForLevel, XpRecord } from './shared/progression'
+import { ClearRecords, rankName, rankRun, withClear } from './shared/ranks'
 import { prefsHaveDevTools, prefsOpenAll } from './shared/prefs'
 import { DEVELOPERS } from './shared/developers'
 import { TUTORIAL_VERSION } from './shared/tutorial'
@@ -82,6 +83,10 @@ const BROADCAST_SECONDS = 3
 const parties = new Map<string, Party>()
 const heroes = new Map<string, SavedHero>()
 const progress = new Map<string, number[]>()
+/** Best clear time and rank per level and difficulty (src/shared/ranks.ts), saved under 'records' beside the progress array. */
+const records = new Map<string, ClearRecords>()
+/** Running under `npm run start` (learned with the first hero load): hidden levels may be picked. */
+let previewRealm = false
 const tutorials = new Map<string, number>()
 /** Wallets whose experience is loaded into src/heroXp.ts; those with unsaved gains. */
 const xpLoaded = new Set<string>()
@@ -107,6 +112,13 @@ export function initializePartyServer() {
 
 function bind() {
   if (isHeadless()) setPartyLookup(phaseOf)
+  // Whether this is a local preview is wanted by clampLevel from the first party action, which can
+  // arrive before the first hero's join (where it was learnt) has finished its awaits: ask at once.
+  executeTask(async () => {
+    try {
+      previewRealm = !!(await getRealm({})).realmInfo?.isPreview
+    } catch { /* stays false; the first join asks again */ }
+  })
   // The metrics note a hero's level as they leave; only the party server knows it.
   setMetricsLevelProbe((address) => {
     const id = address.toLowerCase()
@@ -311,6 +323,15 @@ async function progressOf(id: string): Promise<number[]> {
   return p
 }
 
+async function recordsOf(id: string): Promise<ClearRecords> {
+  let r = records.get(id)
+  if (!r) {
+    r = (await fetch<ClearRecords>(id, 'records')) ?? {}
+    records.set(id, r)
+  }
+  return r
+}
+
 async function xpOf(id: string): Promise<XpRecord> {
   if (!xpLoaded.has(id)) {
     xpLoaded.add(id)
@@ -400,13 +421,15 @@ async function answerLoad(from: string) {
     if (hero) heroes.set(id, hero)
   }
   const p = await progressOf(id)
+  const recs = await recordsOf(id)
   const xp = await xpOf(id)
   const tutorial = await tutorialOf(id)
   // Local preview convenience for our test wallets. This is session-only:
   // production saves and the preview storage file are never changed.
   try {
     const realm = await getRealm({})
-    if (realm.realmInfo?.isPreview && DEVELOPERS.has(id)) {
+    previewRealm = !!realm.realmInfo?.isPreview
+    if (previewRealm && DEVELOPERS.has(id)) {
       while (p.length < LEVELS.length) p.push(0)
       p[2] = Math.max(p[2] ?? 0, 1) // Bogmaw clear opens the Crypt and Gravecaller.
       progress.set(id, p)
@@ -432,6 +455,7 @@ async function answerLoad(from: string) {
     ups: hero?.ups ?? [],
     bag: hero?.bag ?? [],
     progress: p,
+    records: JSON.stringify(recs),
     xp: JSON.stringify(xp),
     tutorial
   }, { to: [from] })
@@ -441,13 +465,17 @@ async function answerLoad(from: string) {
   console.log(`[Server] hero load for ${id}: ${hero ? `found (${hero.cid})` : 'nothing saved'}`)
 }
 
-async function recordClear(id: string, level: number, diff: number) {
+/** A clear goes on the hero's record: the progress array opens the next rung, the records keep the best time and rank at this difficulty. */
+async function recordClear(id: string, level: number, diff: number, seconds: number, rank: number) {
   const p = [...(await progressOf(id))]
   while (p.length < LEVELS.length) p.push(0)
   p[level] = Math.max(p[level] ?? 0, diff + 1)
   progress.set(id, p)
+  const r = withClear(await recordsOf(id), level, diff, seconds, rank)
+  records.set(id, r)
   await persist(id, 'progress', p)
-  sendNet('progress', { id, progress: p })
+  await persist(id, 'records', r)
+  sendNet('progress', { id, progress: p, records: JSON.stringify(r) })
 }
 
 // --- parties -------------------------------------------------------------------------
@@ -480,10 +508,15 @@ function clampLevel(id: string, level: number): number {
   if (level === BARROW_YARD.id) return BARROW_YARD.id
   const wanted = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(level) || 0))
   const prefs = heroes.get(id)?.prefs
-  // Hidden levels cannot be selected, including with developer tools.
-  if (LEVELS[wanted].hidden) return clampLevel(id, wanted - 1)
+  // A shelved level is for nobody, whoever asks.
+  if (LEVELS[wanted].shelved) return clampLevel(id, wanted - 1)
+  // Hidden levels (maps still being built) can be selected in a local preview or
+  // with developer tools, as the war table shows them there (party.ts hiddenLevelsShown).
+  if (LEVELS[wanted].hidden && !(previewRealm || prefsHaveDevTools(prefs))) return clampLevel(id, wanted - 1)
   // Developer tools (or the older open-all switch) skip the progress gate; they do not write fake clears.
   if (prefsHaveDevTools(prefs) || prefsOpenAll(prefs)) return wanted
+  // A local preview is for testing: no progress gate there either (the title's test shortcut, src/testJump.ts).
+  if (previewRealm) return wanted
   const p = progress.get(id) ?? []
   // A hidden level (still being built) is locked for players whatever their progress.
   for (let l: LevelDefinition | undefined = LEVELS[wanted]; l; l = previousLevel(l.id)) if (!l.hidden && levelUnlocked(p, l.id)) return l.id
@@ -667,8 +700,11 @@ function finishRun(party: Party, won: boolean) {
   party.won = won
   // Going deeper is a fresh pick for every member; the leader's click counts as theirs.
   party.ready = new Set()
-  console.log(`[Server] party ${party.id} ${won ? 'cleared' : 'fell in'} ${levelById(party.level).name} after ${(elapsed - party.started).toFixed(0)}s`)
-  metricsRun(won ? 'clear' : 'wipe', party.level, { seconds: elapsed - party.started })
+  const seconds = elapsed - party.started
+  // The run's rank (src/shared/ranks.ts): the clients judge the same numbers for the results screen.
+  const rank = rankRun(won, seconds, levelById(party.level).seconds, party.slain, party.total)
+  console.log(`[Server] party ${party.id} ${won ? 'cleared' : 'fell in'} ${levelById(party.level).name} after ${seconds.toFixed(0)}s, ${party.slain}/${party.total} slain: rank ${rankName(rank)}`)
+  metricsRun(won ? 'clear' : 'wipe', party.level, { seconds })
   if (won) for (const member of party.members) {
     metricsMark(member, 'clear')
     metricsHeroCount(member, 'clears')
@@ -682,7 +718,7 @@ function finishRun(party: Party, won: boolean) {
       // A first clear at this difficulty pays double; the clear itself is recorded after.
       const first = ladder && (progress.get(member)?.[party.level] ?? 0) < party.diff + 1
       awardXp(member, clearXp(level, diff, first), 'clear')
-      if (ladder) void recordClear(member, party.level, party.diff)
+      if (ladder) void recordClear(member, party.level, party.diff, seconds, rank)
     }
   }
   saveDirtyXp()

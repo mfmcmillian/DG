@@ -24,6 +24,8 @@ import {
   pickerBackToTitle, titleBegin, titleContinue, titleResumeSaved
 } from './titleScreen'
 import { getHeroSaveState, isHeroSaveUnreachable, savedHeroName } from './heroSave'
+import { LEVELS } from './shared/levels'
+import { isTestJumping, testJumpLevels, titleTestJump } from './testJump'
 import { getLobbyState } from './party'
 import { LobbyUi } from './lobbyUi'
 import { GAME_VERSION } from './version'
@@ -430,6 +432,11 @@ function TitleActions({ created, saved, unreachable, heroReady, resuming, scale:
     {created && <UiEntity uiTransform={{ margin: { top: 14 * s }, pointerFilter: 'none' }}>
       <Action id="title-enter" text={unreachable ? t('Play offline') : t('New game')} onClick={titleBegin} disabled={resuming} accent="gold" width={200} height={40} scale={s} fontSize={14} />
     </UiEntity>}
+    {/* Local preview only: straight into a map still being built, skipping the hall and the war table. */}
+    {(created || savedOnly) && testJumpLevels().map((id) => <UiEntity key={`title-test-${id}`} uiTransform={{ margin: { top: 10 * s }, pointerFilter: 'none' }}>
+      <Action id={`title-test-${id}`} text={`Test: ${LEVELS[id].name}`} onClick={() => titleTestJump(id)} disabled={resuming || preparing || isTestJumping()}
+        width={260} height={36} scale={s} fontSize={13} />
+    </UiEntity>)}
   </UiEntity>
 }
 

@@ -36,12 +36,14 @@ export type FxSound =
   | 'click' | 'cancel' | 'error' | 'notify'
   /** Loot and progress: a chest, a pickup, a rare, a legendary, the level, the run's end (same library). */
   | 'chest' | 'pickup' | 'rare' | 'legendary' | 'level_up' | 'victory' | 'defeat'
+  /** The Coast: a gull put up off its perch (scripts/build-coast-sounds.py). */
+  | 'gull_cry'
 
 const FX_SOUNDS: FxSound[] = [
   'swing_light', 'swing_heavy', 'hit_light', 'hit_heavy', 'block', 'hurt',
   'dodge', 'coin', 'heal', 'slam', 'roar', 'death', 'thunk_wood', 'thud_straw', 'fire_flare', 'reveal',
   'gong', 'explosion', 'thunder', 'bow', 'bell', 'raise_dead', 'dice', 'hop',
-  'click', 'cancel', 'error', 'notify', 'chest', 'pickup', 'rare', 'legendary', 'level_up', 'victory', 'defeat'
+  'click', 'cancel', 'error', 'notify', 'chest', 'pickup', 'rare', 'legendary', 'level_up', 'victory', 'defeat', 'gull_cry'
 ]
 
 /** Every clip `fxSound` can play, for the title-screen preloader. */

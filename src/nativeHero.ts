@@ -98,7 +98,19 @@ const EMOTES: Partial<Record<EquipmentMotion, Emote>> = {
   bow_volley: { loop: false, upperWhenMoving: false },
   bow_bash: { loop: false, upperWhenMoving: true },
   cast_bolt: { loop: false, upperWhenMoving: true },
-  cast_nova: { loop: false, upperWhenMoving: true }
+  cast_nova: { loop: false, upperWhenMoving: true },
+  // The flintlock's shot, shown for `bow_shoot`/`bow_volley` when a gun is in our hand (shownMotion).
+  gun_shoot: { loop: false, upperWhenMoving: true }
+}
+
+/** The weapon in our own hand, as playerCharacter last reported it (syncNativeWeapon). */
+let localWeaponId: string | undefined
+
+/** The clip shown for a motion: a flintlock fires `gun_shoot` where the bow's shots would draw a string.
+ *  The motion itself (and its turn to the lock-on) stays the bow's, like the swing behind it. */
+function shownMotion(motion: EquipmentMotion): EquipmentMotion {
+  if (motion !== 'bow_shoot' && motion !== 'bow_volley') return motion
+  return localWeaponId !== undefined && getEquipmentItemOrNull(localWeaponId)?.weapon?.class === 'gun' ? 'gun_shoot' : motion
 }
 
 /** The looping (or held) clip we last asked for, so it is not re-triggered every tick and is stopped when the body moves on. */
@@ -192,7 +204,8 @@ export function flushNativeMotion(turn: ((motion: EquipmentMotion) => Promise<vo
     if (activeLoop === motion) activeLoop = undefined
     return
   }
-  const clip = upper ? EMOTES[motion]?.upperAs ?? motion : motion
+  const shown = shownMotion(motion)
+  const clip = upper ? EMOTES[shown]?.upperAs ?? shown : shown
   const turning = turn?.(motion)
   if (turning) turning.then(() => play(clip, loop, upper), () => play(clip, loop, upper))
   else play(clip, loop, upper)
@@ -318,6 +331,7 @@ const held = new Map<string, HeldWeapon>()
  * copy carries its embers (legendaryAura) on the model, so they ride the hand.
  */
 export function syncNativeWeapon(id: string, avatarId: string | undefined, weaponId: string | undefined, legendary = false) {
+  if (id === 'local') localWeaponId = weaponId
   const def = weaponId ? WEAPONS[weaponId] : undefined
   const current = held.get(id)
   if (!def || !avatarId || !weaponId) {

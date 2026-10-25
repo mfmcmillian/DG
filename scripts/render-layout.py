@@ -69,6 +69,8 @@ floor_mat = tex_material("floor", floor_path, scale=max(1, round(tile / 2.5)))
 def place(obj, p):
     obj.location = (p["x"], -p["z"], p["y"])
     obj.rotation_euler = (0, 0, math.radians(p.get("yaw", 0)))
+    s = p.get("scale", 1)
+    obj.scale = (s, s, s)
 
 for p in data["placements"]:
     k = p["kind"]

@@ -7,13 +7,13 @@
 // hit-stop) lives in combatFx; loot in loot.ts.
 
 import {
-  ColliderLayer, EasingFunction, engine, Entity, InputAction, InputModifier, inputSystem, LightSource, Material, MaterialTransparencyMode, MeshCollider,
+  ColliderLayer, EasingFunction, engine, Entity, GltfContainer, InputAction, InputModifier, inputSystem, LightSource, Material, MaterialTransparencyMode, MeshCollider,
   MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_PlaybackState, pointerEventsSystem, PointerEventType, PointerLock,
   PrimaryPointerInfo, Transform, Tween, UiCanvasInformation
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
-import { COURTYARD } from './courtyard'
+import { COURTYARD, floorY } from './courtyard'
 import { ArmorRealm, DEFAULT_LOADOUTS, EquipmentLoadout, getEquipmentItemOrNull } from './equipmentCatalog'
 import { CharacterAppearance } from './appearance'
 import {
@@ -32,8 +32,9 @@ import { clearProjectiles, launchShot, ProjectileTarget, setProjectileTargets, S
 import { BOG_GONG } from './dungeon/bogmaw'
 import { CRYPT_CIRCLE, LICH_NAME } from './dungeon/crypt'
 import { risingStages, YARD_CIRCLE } from './dungeon/barrowYard'
-import { risingAddsPerRaise } from './shared/gravewatch'
+import { risingAddsPerRaise, risingAt, risingChapter } from './shared/gravewatch'
 import { BogTrapHost, buildBogTraps, clearBogTraps, createBogTrapHost, presentBogTrapFx, tickBogTraps, tickBogTrapsHost } from './bogTraps'
+import { buildCoastTraps, clearCoastTraps, CoastTrapHost, createCoastTrapHost, presentCoastTrapFx, tickCoastTraps, tickCoastTrapsHost } from './coastTraps'
 import { buildBogFx, clearBogFx, syncTotemAura, tickBogFx } from './bogFx'
 import { buildCryptFx, clearCryptFx, tickCryptFx } from './cryptFx'
 import { createRivalBrain, resetRivalBrain, RivalBrain, updateRivalBrain } from './rivalBrain'
@@ -54,14 +55,14 @@ import { applyBuff, buffMight, healHero, noteBuff, RAID_RECOVER_SECONDS, RECOVER
 import { isDungeonFloor } from './dungeon'
 import { sendNet } from './net'
 import { movePlayerToSpawn } from './playerPlacement'
-import { DungeonState, onDungeonLoaded } from './dungeon'
+import { DungeonState, getDungeonState, onDungeonLoaded } from './dungeon'
 import { cellCenter, DungeonStyle, gridOrigin, StyleId, STYLES, styleGeneratorOptions } from './dungeon/config'
-import { DOOR_OPENINGS } from './dungeon/kit'
+import { chestTag, DOOR_OPENINGS, KIT, openedChestId } from './dungeon/kit'
 import { edgeMidpoint, sideInward, sideYaw } from './dungeon/layout'
 import { Archetype, risingRoster, Roster, rosterFor } from './dungeon/rosters'
 import { Dungeon, generateDungeon, RoomKind, Side } from './dungeon/generator'
 import { authoredLayout, isCryptKit, stagesFor } from './dungeon/layouts'
-import { Stage, stageAtCell, WAVE_GAP_SECONDS, wavePlaces, WaveUnit } from './dungeon/stages'
+import { Stage, stageAtCell, StageGun, WAVE_GAP_SECONDS, wavePlaces, WaveUnit } from './dungeon/stages'
 import {
   ARMOR_DROP_REALMS, DifficultyDefinition, difficultyById, HUB_LEVEL, LevelDefinition, levelById, partyScaling, RAID_PARTY, RISING_PARTY
 } from './shared/levels'
@@ -73,7 +74,10 @@ import {
 } from './combatFx'
 import { raidBossWakeFx, raidRaiseFx, setStoneSkin, stonePhaseFx, stonePhaseOf } from './risingFx'
 import { kickCrawlerCamera } from './dungeon/crawlerCamera'
-import { playBossIntro } from './cinematics'
+import { cinematicPlaying, playBatteryIntro, playBossIntro, playDeckIntro, playKrakenIntro, playWardenIntro } from './cinematics'
+import { SEA_BELOW } from './sea'
+import { presentDeckTentacle } from './coastSet'
+import { COAST_UNGATED_FOR_TESTING } from './dungeon/coast'
 import { hudConsumedWorldPointer, tapCombatAction } from './combatControls'
 import { clearLoot, grantLootDirect, lootKindOf, spawnLoot } from './loot'
 import { rollArmorDrop, rollArmorRank, rollWeaponLoot, weaponStats } from './weapons'
@@ -113,7 +117,8 @@ type Enemy = CombatPose & {
   /** The current swing is the boss's area slam rather than a sword strike. */
   slamming: boolean
   brain: RivalBrain; engaged: boolean; returningHome: boolean; dead: boolean; deadSeconds: number
-  loading: 'loading' | 'ready' | 'error'; loadSeconds: number
+  /** `deferred`: spawned without a body yet; dressAhead gives it one as the party nears (then `loading` until its pieces are in). */
+  loading: 'deferred' | 'loading' | 'ready' | 'error'; loadSeconds: number
   ring: Decal; ritual?: Decal
   /** Persistent hostile marker, separate from attack telegraphs. */
   hostile: Decal
@@ -157,6 +162,24 @@ type Enemy = CombatPose & {
   /** Anchored boss: seconds to the next hellfire, and the one marked and burning down. */
   hellfireIn: number
   hellfire?: { at: Vector3; age: number }
+  /** Coast: the stage gun this gunner mans (an index into the stage's `guns`; -1 for everyone else). */
+  gun: number
+  /** Coast: falls left before the boss stays down (Blackbeard's three); while `holdsPost` he fights from where he stands. */
+  lives: number
+  holdsPost: boolean
+  /** A stage's warden (its `warden` unit): the mini-boss, with an intro of his own. */
+  warden: boolean
+  /** Host, a boss: when he may next answer one of his own falling (bossAvenges). */
+  avengeAt: number
+  /** Host: until when this one stands through an intro instead of fighting (a captain's, or its own as the warden), and its next beat (a captain's: when it began). */
+  cheerUntil: number
+  cheerNext: number
+  /** Coast, host: what the Kraken's tentacle is doing, for how long, how long since a hero was in reach, and the slam it has marked. */
+  tent?: { phase: 'rising' | 'up' | 'diving'; t: number; idle: number; slam?: { at: Vector3; age: number } }
+  /** Coast, client: how far up the tentacle stands (0 under the ground, 1 up) and where it is going; host: when its one-shot clip has played out. */
+  tentUp: number
+  tentTarget: number
+  tentClipUntil: number
 }
 
 /** A goblin's arrow or venom bolt in flight: where it was aimed and when it arrives. The hero dodges it by not being there. */
@@ -178,9 +201,9 @@ function archetypeLoadout(archetype: Archetype): EquipmentLoadout {
 export function enemyPreloadAssets(styleId: StyleId = 'open'): string[] {
   const roster = rosterFor(styleId)
   const archetypes = [roster.striker, roster.scout, roster.guard, roster.boss]
-  for (const extra of [roster.posted, roster.archer, roster.bomber, roster.shaman, roster.totem, roster.beast]) if (extra) archetypes.push(extra)
-  // The yard is the Rising's arena too: its Demon downloads with it.
-  if (styleId === 'yard') archetypes.push(risingRoster().boss)
+  for (const extra of [roster.posted, roster.archer, roster.bomber, roster.shaman, roster.totem, roster.beast, roster.gunner, roster.tentacle, roster.mate]) if (extra) archetypes.push(extra)
+  // The yard is the Rising's arena too: this chapter's master downloads with it.
+  if (styleId === 'yard') archetypes.push(risingRoster(risingChapter(risingAt(Date.now()).start)).boss)
   const paths: string[] = []
   for (const archetype of archetypes) {
     paths.push(...equipmentModelPaths(archetype.characterId, archetypeLoadout(archetype), archetype.role === 'boss' ? BOSS_APPEARANCE : undefined))
@@ -213,6 +236,52 @@ const LOCK_COS = 0.1
 const STEP_TO = 1.2
 /** How long a blow from beyond the leash keeps an enemy facing the shooter at its edge. */
 const PROVOKED_SECONDS = 5
+/** How far the sound of a blow carries to idle enemies (a death half as far again): the next room, not the whole level. */
+const HEAR_RANGE = 16
+/** A boss answers a man of his going down at most this often. */
+const AVENGE_EVERY = 7
+
+/**
+ * Host: a noise at `from` (a blow landing, a death). Every idle enemy within earshot
+ * that is not sworn to a post turns toward it and goes to look, the way a blow from
+ * beyond the leash provokes one (updateProvoked walks it to its territory's edge and
+ * holds it there, blade out); if the party is in its territory by then, it engages.
+ * So a fight in one room brings the next room's idlers to the door.
+ */
+function hearNoise(from: CombatPose, range: number, except?: Enemy) {
+  if (!sim || !isHost()) return
+  for (const o of sim.enemies) {
+    if (o === except || o.dead || o.asleep || o.engaged || o.provoked > 0 || o.boss || o.archetype.anchored || o.cheerUntil > 0) continue
+    if (o.archetype.kind === 'totem' || o.archetype.kind === 'tentacle') continue
+    if (combatDistance(o, from) > range) continue
+    o.provoked = PROVOKED_SECONDS
+    o.provokedFrom = { position: Vector3.clone(from.position), facing: from.facing }
+    o.returningHome = false
+  }
+}
+
+/**
+ * Host: one of the boss's own has fallen in front of him. He roars over it (a flourish,
+ * replicated) and comes on: his next attack is the leap if the hero is off, the heavy if
+ * close; on the Coast he calls his guns too, and the whole battery answers at once. The
+ * clients are told so they can shout it. Not more than every few seconds.
+ */
+function bossAvenges(fallen: Enemy) {
+  if (!sim || !isHost()) return
+  const boss = sim.enemies.find((o) => o.boss && !o.dead && !o.asleep && o.engaged && o.cheerUntil <= 0 &&
+    (fallen.stage >= 0 ? o.stage === fallen.stage : combatDistance(o, fallen) <= 30))
+  if (!boss || elapsed < boss.avengeAt) return
+  boss.avengeAt = elapsed + AVENGE_EVERY
+  if (!boss.swing && boss.stagger <= 0 && boss.rollSeconds <= 0) playMotion(boss, 'flourish', true)
+  if (boss.bossBrain) {
+    const target = boss.targetId ? currentFighters().find((f) => f.address === boss.targetId) : undefined
+    boss.bossBrain.queue.unshift(target && combatDistance(boss, target) > 3.6 ? 'leap' : 'attack_heavy')
+  }
+  const g = sim.gauntlet
+  const stage = g && boss.stage >= 0 ? g.stages[boss.stage] : undefined
+  if (g && stage?.guns) for (let k = 0; k < stage.guns.length; k++) g.gunCool[`${boss.stage}:${k}`] = 0.3 + k * 0.4
+  emitEnemyFx({ kind: 'avenge', i: enemyIndex(boss), j: enemyIndex(fallen), x: boss.position.x, y: boss.position.y, z: boss.position.z, tx: 0, ty: 0, tz: 0, r: stage?.guns ? 1 : 0 })
+}
 /** Wandering this far from home during a fight counts as having left it (heals on the way back). */
 const STRAY_DISTANCE = 1.5
 /** Grid routes are re-solved this often while walking. */
@@ -254,12 +323,27 @@ type Sim = {
   traps: Array<{ x: number; z: number; radius: number; damage: number; cool: number }>
   /** Host-owned Bogmaw traps (src/bogTraps.ts); the clients draw them from its messages. */
   bogTraps?: BogTrapHost
+  /** Host-owned Coast obstacles (src/coastTraps.ts): the breakers, the lamp, the kegs, the Hoard's roof, the bow chaser. */
+  coastTraps?: CoastTrapHost
   /** Host-owned skill zones (a slam's ring, burning ground, falling arrows) still delivering blows. */
   zones: Zone[]
   /** Host-owned Gravecaller warriors; clients reconstruct their bodies from the relayed cast. */
   summons: Summon[]
   /** The staged fights' bookkeeping when the level is hand-drawn (src/dungeon/stages.ts): its stages, the wave clock, the sealed doors. */
-  gauntlet?: { stages: readonly Stage[]; waveTimer: number; gates: Gate[]; hold?: number }
+  gauntlet?: {
+    stages: readonly Stage[]; waveTimer: number; gates: Gate[]; hold?: number
+    /** Testing a map without its gates: every stage wakes when a hero steps in, not just the first uncleared one; each then keeps its own wave clock. */
+    freeRoam?: boolean; waveTimers: Record<number, number>
+    /** Coast, host: each stage gun's clock to its next shot (`stage:gun`), the deck hazard's clock; client: stages whose arrival has been announced. */
+    gunCool: Record<string, number>; burstIn: number; introShown: Set<number>
+    /** Host: when a stage whose show runs before its first wave (`intro: 'kraken'`) lets that wave come. */
+    introAt: Record<number, number>
+  }
+  /** Coast, host: cannonballs in the air and tentacles about to burst through the deck, each resolved when its clock runs out. */
+  shells: Array<{ at: Vector3; age: number; flight: number; radius: number; damage: number }>
+  bursts: Array<{ at: Vector3; age: number; windup: number; radius: number; damage: number }>
+  /** The level's treasure chests (furniture with an opened twin in its kit), where they stand and whether a hero has had the lid up. */
+  chests: Array<{ tag: string; openSrc: string; x: number; z: number; opened: boolean }>
 }
 
 /** A zone skill the host is resolving: the ground it covers and the blows it has left. */
@@ -302,10 +386,15 @@ let sim: Sim | undefined
 /** Client: the one simulation, for our party (or the hub). */
 let clientSim: Sim | undefined
 /** Client: the run our party is in; the next dungeon load populates for it (none = hub, no enemies). */
-let clientRun: { party: string; level: number; diff: number; crowd?: number } | undefined
+let clientRun: { party: string; level: number; diff: number; crowd?: number; chapter?: number } | undefined
 /** Headless server: one simulation per running party. */
 const sims = new Map<string, Sim>()
 let elapsed = 0
+
+/** Feet height on the floor of the simulation in hand (a client's loaded dungeon when there is none). */
+function simFloorY(): number {
+  return floorY(sim?.style)
+}
 let noticeSeconds = 0
 let defeated = false
 /** The local countdown ran out and a `respawn` was sent; cleared by the revive. */
@@ -381,7 +470,7 @@ export function initializeDungeonEnemies() {
       if (isHost()) hostSkillCast(id, def, x, z, yaw)
       // Our own cast was played as it happened; another hero's plays now, if they fight beside us.
       if (!isHeadless() && (id !== localAddress() || pvpActive()) && samePhase(id)) {
-        presentSkillCast(id, def, Vector3.create(x, COURTYARD.characterFloorY, z), yaw)
+        presentSkillCast(id, def, Vector3.create(x, simFloorY(), z), yaw)
       }
     },
     buff: (id, skill, might, toughness, seconds) => {
@@ -437,13 +526,13 @@ export function retryWorldRival() {
  * level's seed, the same way every member's client builds it. A client hosting
  * its own fight (solo fallback) simulates through its one client sim instead.
  */
-export function createRunSim(party: string, levelId: number, diffId: number, crowd = 0) {
+export function createRunSim(party: string, levelId: number, diffId: number, crowd = 0, chapter = 0) {
   if (!isHeadless()) return
   destroyRunSim(party)
   const level = levelById(levelId)
   const style = STYLES[level.style]
   const dungeon = authoredLayout(style) ?? generateDungeon(level.seed, styleGeneratorOptions(style))
-  const s = createSim(party, level, difficultyById(diffId), dungeon, style, true, crowd)
+  const s = createSim(party, level, difficultyById(diffId), dungeon, style, true, crowd, chapter)
   sims.set(party, s)
   console.log(`[Server] run ${party}: level ${level.id + 1} "${level.name}" (${s.diff.name}), ${s.enemies.length} enemies`)
 }
@@ -496,7 +585,7 @@ export function runStatus(party: string): RunStatus | undefined {
 }
 
 /** Client: the run the next dungeon load is for. Undefined means the hub: the layout, no enemies. */
-export function setClientRun(run: { party: string; level: number; diff: number; crowd?: number } | undefined) {
+export function setClientRun(run: { party: string; level: number; diff: number; crowd?: number; chapter?: number } | undefined) {
   clientRun = run
 }
 
@@ -527,7 +616,7 @@ function postedDoorHome(dungeon: Dungeon, room: { x: number; y: number; w: numbe
   const m = edgeMidpoint(style, door)
   const inward = sideInward(door.side)
   return {
-    position: Vector3.create(m.x + inward.x * (style.tile * 0.38), COURTYARD.characterFloorY, m.z + inward.z * (style.tile * 0.38)),
+    position: Vector3.create(m.x + inward.x * (style.tile * 0.38), simFloorY(), m.z + inward.z * (style.tile * 0.38)),
     facing: (sideYaw(door.side) * Math.PI) / 180
   }
 }
@@ -545,6 +634,7 @@ function populate(dungeon: Readonly<DungeonState>) {
   clearProjectiles()
   clearZoneFx()
   clearBogTraps()
+  clearCoastTraps()
   clearBogFx()
   clearCryptFx()
   defeated = false
@@ -553,7 +643,7 @@ function populate(dungeon: Readonly<DungeonState>) {
   if (!dungeon.dungeon) return
   const run = clientRun
   clientSim = run
-    ? createSim(run.party, levelById(run.level), difficultyById(run.diff), dungeon.dungeon, dungeon.style, true, run.crowd ?? 0)
+    ? createSim(run.party, levelById(run.level), difficultyById(run.diff), dungeon.dungeon, dungeon.style, true, run.crowd ?? 0, run.chapter ?? 0)
     : createSim(HUB, HUB_LEVEL, difficultyById(0), dungeon.dungeon, dungeon.style, false)
   sim = clientSim
   state.total = sim.enemies.length
@@ -563,11 +653,12 @@ function populate(dungeon: Readonly<DungeonState>) {
     buildBogTraps()
     buildBogFx()
   }
+  if (run && dungeon.style.id === 'coast') buildCoastTraps(simFloorY())
   if (run && isCryptKit(dungeon.style.id)) buildCryptFx(dungeon.style.id === 'yard' ? 'yard' : 'crypt')
 }
 
 function createSim(
-  party: string, level: LevelDefinition, diff: DifficultyDefinition, dungeon: Dungeon, style: DungeonStyle, withEnemies: boolean, crowd = 0
+  party: string, level: LevelDefinition, diff: DifficultyDefinition, dungeon: Dungeon, style: DungeonStyle, withEnemies: boolean, crowd = 0, chapter = 0
 ): Sim {
   // A ladder run's `crowd` is the party that walked in; the Rising's is the server's crowd, sized its own way below.
   const rising = party === RISING_PARTY
@@ -577,17 +668,24 @@ function createSim(
     blockedEdges: new Set(), doorEdges: new Set(),
     graceSeconds: 1.2, paused: true, bossDropGiven: false, snapshotAge: 0,
     damageScale: level.damage * diff.damage * band.damage, coinScale: level.coins * diff.coins,
-    slain: 0, won: false, lost: false, traps: [], zones: [], summons: []
+    slain: 0, won: false, lost: false, traps: [], zones: [], summons: [], shells: [], bursts: [], chests: []
   }
   indexEdges(s)
   if (!withEnemies) return s
+  ;(dungeon.furniture ?? []).forEach((f, i) => {
+    const open = openedChestId(f.id)
+    if (!open) return
+    const c = cellCenter(style, f.x, f.y)
+    s.chests.push({ tag: f.tag ?? chestTag(i), openSrc: KIT[open].src, x: c.x, z: c.z, opened: false })
+  })
   if (style.id === 'bog') s.bogTraps = createBogTrapHost()
+  if (style.id === 'coast') s.coastTraps = createCoastTrapHost()
   const previous = sim
   sim = s
   const healthScale = level.health * diff.health * band.health
   // The Rising is the yard's sealed Lychgate followed by the Demon, both sized to the crowd (src/dungeon/barrowYard.ts).
-  const roster = rising ? risingRoster() : rosterFor(style.id)
-  const stages = rising ? risingStages(risingAddsPerRaise(crowd)) : stagesFor(style.id)
+  const roster = rising ? risingRoster(chapter) : rosterFor(style.id)
+  const stages = rising ? risingStages(risingAddsPerRaise(crowd)) : sizedStages(stagesFor(style.id), crowd)
   if (stages) {
     spawnGauntlet(s, stages, roster, healthScale, diff.extra + band.extra)
     sim = previous ?? s
@@ -604,7 +702,7 @@ function createSim(
         // Pairs stand a stride apart, still on floor; face the entrance (+Z) so patrols greet the player.
         const offset = j === 0 ? 0 : j === 1 ? 1.6 : -1.6
         const x = simFloor(c.x + offset, c.z) ? c.x + offset : c.x
-        let home: CombatPose = { position: Vector3.create(x, COURTYARD.characterFloorY, c.z), facing: 0 }
+        let home: CombatPose = { position: Vector3.create(x, simFloorY(), c.z), facing: 0 }
         if (archetype.posted) {
           const posted = postedDoorHome(dungeon, room, style)
           if (posted) home = posted
@@ -649,8 +747,33 @@ function unitArchetype(unit: WaveUnit, roster: Roster, stage: Stage): Archetype 
     case 'shaman': return roster.shaman ?? roster.striker
     case 'totem': return roster.totem ?? roster.scout
     case 'beast': return roster.beast ?? wardenOf(roster, stage.name.replace(/^The /, ''))
+    case 'gunner': return roster.gunner ?? roster.scout
+    case 'tentacle': return roster.tentacle ?? wardenOf(roster, stage.name.replace(/^The /, ''))
+    case 'mate': return roster.mate ?? wardenOf(roster, 'First Mate')
     default: return roster.striker
   }
+}
+
+/** Where a stage gun's gunner stands (behind the breech) and which way he faces (down the barrel); yaw 0 points north, -Z. */
+function gunnerPost(gun: StageGun): CombatPose {
+  const yaw = (gun.yaw * Math.PI) / 180
+  return { position: Vector3.create(gun.x + Math.sin(yaw) * 1.5, simFloorY(), gun.z + Math.cos(yaw) * 1.5), facing: yaw + Math.PI }
+}
+
+/** A stage gun's muzzle, a little up the barrel from where the piece stands. */
+function gunMuzzle(gun: StageGun): Vector3 {
+  const yaw = (gun.yaw * Math.PI) / 180
+  return Vector3.create(gun.x - Math.sin(yaw) * 1.2, simFloorY() + 1.0, gun.z - Math.cos(yaw) * 1.2)
+}
+
+/** A stage sized to the party (`swarm`) gets its one wave written out for this crowd; the host and every member size it from the same run record. */
+function sizedStages(stages: readonly Stage[] | undefined, crowd: number): readonly Stage[] | undefined {
+  if (!stages) return undefined
+  return stages.map((stage) => {
+    if (!stage.swarm) return stage
+    const n = Math.max(stage.swarm.min, stage.swarm.perHero * Math.max(1, crowd))
+    return { ...stage, waves: [Array.from({ length: n }, () => stage.swarm!.unit)] }
+  })
 }
 
 /** How far a gauntlet enemy will chase from where it arrived: the whole room and the corridor beyond. */
@@ -661,26 +784,42 @@ const GAUNTLET_LEASH = 30
  * is the same on the host and every member; a wave is woken when its turn comes.
  */
 function spawnGauntlet(s: Sim, stages: readonly Stage[], roster: Roster, healthScale: number, extra: number) {
-  s.gauntlet = { stages, waveTimer: 0, gates: [] }
+  s.gauntlet = {
+    stages, waveTimer: 0, gates: [], gunCool: {}, burstIn: 4, introShown: new Set(), introAt: {},
+    freeRoam: s.style.id === 'coast' && COAST_UNGATED_FOR_TESTING, waveTimers: {}
+  }
+  // The bodies of the first two fights on the path are loaded now, the rest as the party nears them (dressAhead).
+  const early = new Set<number>()
+  stages.forEach((stage, si) => { if (!stage.optional && early.size < 2) early.add(si) })
   stages.forEach((stage, si) => {
+    // The stage's gunners take its guns in order, across its waves; its tentacles the rails the same way.
+    let nextGun = 0
+    let nextRail = 0
     stage.waves.forEach((wave, wi) => {
       const units: WaveUnit[] = wave.filter((unit) => unit !== 'totem' || roster.totem)
-      // Harder settings add to every wave of grunts, never to a warden or the Warlord alone.
-      if (stage.kind === 'combat') for (let i = 0; i < extra; i++) units.push(i % 2 === 0 ? 'striker' : 'scout')
+      // Harder settings add to every wave of grunts, never to a warden or the Warlord alone, unless the stage is `crewed`.
+      if (stage.kind === 'combat' || stage.crewed) for (let i = 0; i < extra; i++) units.push(i % 2 === 0 ? 'striker' : 'scout')
       const places = wavePlaces(stage, units.length)
       units.forEach((unit, k) => {
-        const archetype = { ...unitArchetype(unit, roster, stage), leash: Math.max(GAUNTLET_LEASH, roster.boss.leash) }
-        const at = unit === 'boss' && stage.bossAt ? stage.bossAt : places[k]
+        // A tentacle's leash is the whole room: it cannot walk, so the dive has to be allowed to find anyone in it.
+        const archetype = { ...unitArchetype(unit, roster, stage), leash: Math.max(GAUNTLET_LEASH, roster.boss.leash, unit === 'tentacle' ? 70 : 0) }
+        const rail = unit === 'tentacle' && stage.rails ? stage.rails[nextRail++ % stage.rails.length] : undefined
+        const at = unit === 'boss' && stage.bossAt ? stage.bossAt : rail ?? stage.spots?.[wi]?.[k] ?? places[k]
         const c = cellCenter(s.style, at[0], at[1])
         // Face the door the party comes in by (facing 0 looks along +Z, south; PI/2 along +X).
         const entryYaw = stage.entry === 's' ? 0 : stage.entry === 'n' ? Math.PI : stage.entry === 'w' ? -Math.PI / 2 : Math.PI / 2
-        const home: CombatPose = { position: Vector3.create(c.x, COURTYARD.characterFloorY, c.z), facing: entryYaw }
-        const e = spawnEnemy(home, archetype, unit === 'boss')
+        let home: CombatPose = { position: Vector3.create(c.x, simFloorY(), c.z), facing: entryYaw }
+        const gun = unit === 'gunner' && stage.guns && nextGun < stage.guns.length ? nextGun++ : -1
+        if (gun >= 0) home = gunnerPost(stage.guns![gun])
+        const e = spawnEnemy(home, archetype, unit === 'boss', !early.has(si))
         e.maxHealth = Math.round(archetype.health * healthScale)
         e.health = e.maxHealth
         e.asleep = true
         e.stage = si
         e.wave = wi
+        e.gun = gun
+        e.warden = unit === 'warden'
+        if (unit === 'boss' && stage.lives) e.lives = stage.lives
         s.enemies.push(e)
       })
     })
@@ -703,7 +842,7 @@ function buildGate(s: Sim, stage: number, gate: [[number, number], [number, numb
   const height = opening.height * (crypt ? 1.08 : 1)
   const entity = engine.addEntity()
   Transform.create(entity, {
-    position: Vector3.create(m.x, COURTYARD.characterFloorY + height / 2, m.z),
+    position: Vector3.create(m.x, simFloorY() + height / 2, m.z),
     rotation: Quaternion.fromEulerDegrees(0, sideYaw(side), 0),
     scale: Vector3.create(width, height, 0.3)
   })
@@ -872,19 +1011,35 @@ function stageCleared(s: Sim, stage: number): boolean {
   return s.enemies.every((e) => e.stage !== stage || e.dead)
 }
 
-/** The stage the party is on: the first not yet cleared. */
+/** The stage the party is on: the first on the path not yet cleared (an optional islet's fight never holds it). */
 function currentStage(s: Sim): number {
-  const n = s.gauntlet?.stages.length ?? 0
-  for (let i = 0; i < n; i++) if (!stageCleared(s, i)) return i
-  return n
+  const stages = s.gauntlet?.stages ?? []
+  for (let i = 0; i < stages.length; i++) if (!stages[i].optional && !stageCleared(s, i)) return i
+  return stages.length
+}
+
+/** The stages the host is running: the one on the path plus any optional fight still standing; roaming a map under test, every uncleared one. */
+function liveStages(s: Sim): number[] {
+  const g = s.gauntlet
+  if (!g) return []
+  const live: number[] = []
+  const si = currentStage(s)
+  for (let i = 0; i < g.stages.length; i++) {
+    if (stageCleared(s, i)) continue
+    if (g.freeRoam || i === si || g.stages[i].optional) live.push(i)
+  }
+  return live
 }
 
 /** Host: call the waves. The first when a hero steps into the room, each next one a breath after the last falls. */
 function tickGauntlet(s: Sim, dt: number, fighters: NetFighter[]) {
   const g = s.gauntlet
   if (!g) return
-  const si = currentStage(s)
-  if (si >= g.stages.length) return
+  for (const si of liveStages(s)) tickStage(s, si, dt, fighters)
+}
+
+function tickStage(s: Sim, si: number, dt: number, fighters: NetFighter[]) {
+  const g = s.gauntlet!
   const mine = s.enemies.filter((e) => e.stage === si)
   const awake = mine.filter((e) => !e.asleep)
   if (awake.length === 0) {
@@ -894,10 +1049,20 @@ function tickGauntlet(s: Sim, dt: number, fighters: NetFighter[]) {
       return
     }
     const inside = fighters.some((f) => f.health > 0 && stageAtCell(g.stages, simCell(f.position.x, f.position.z).cx, simCell(f.position.x, f.position.z).cy) === si)
-    if (inside) {
-      wakeWave(s, si, 0)
-      g.waveTimer = 0
+    if (!inside) return
+    const stage = g.stages[si]
+    if (stage.intro === 'kraken') {
+      // The Kraken shows itself first: its arms come up all over the islet for the party to see, and only then does it fight.
+      if (g.introAt[si] === undefined) {
+        g.introAt[si] = elapsed + KRAKEN_INTRO_SECONDS
+        const c = cellCenter(s.style, stage.rect.x + (stage.rect.w - 1) / 2, stage.rect.y + (stage.rect.h - 1) / 2)
+        emitEnemyFx({ kind: 'kraken_intro', i: -1, j: -1, x: c.x, y: simFloorY(), z: c.z, tx: 0, ty: 0, tz: 0, r: KRAKEN_SHOW_RADIUS })
+        return
+      }
+      if (elapsed < g.introAt[si]) return
     }
+    wakeWave(s, si, 0)
+    g.waveTimers[si] = 0
     return
   }
   // Bogmaw's King calls his later waves himself, by the gong, as he is worn down; the Lich raises his.
@@ -906,15 +1071,15 @@ function tickGauntlet(s: Sim, dt: number, fighters: NetFighter[]) {
     return
   }
   if (awake.some((e) => !e.dead)) {
-    g.waveTimer = 0
+    g.waveTimers[si] = 0
     return
   }
   const nextWave = Math.max(...awake.map((e) => e.wave)) + 1
   if (nextWave >= g.stages[si].waves.length) return
-  g.waveTimer += dt
-  if (g.waveTimer >= WAVE_GAP_SECONDS) {
+  g.waveTimers[si] = (g.waveTimers[si] ?? 0) + dt
+  if (g.waveTimers[si] >= WAVE_GAP_SECONDS) {
     wakeWave(s, si, nextWave)
-    g.waveTimer = 0
+    g.waveTimers[si] = 0
   }
 }
 
@@ -922,6 +1087,75 @@ function wakeWave(s: Sim, stage: number, wave: number) {
   for (const e of s.enemies) if (e.stage === stage && e.wave === wave && e.asleep) wake(e)
   const st = s.gauntlet?.stages[stage]
   if (isHost() && st) console.log(`[Server] run ${s.party}: ${st.name}, wave ${wave + 1}/${st.waves.length}`)
+  if (!isHost() || !st) return
+  if (wave === 0 && st.intro === 'deck') beginCrewIntro(s, stage, DECK_INTRO_SECONDS, wave)
+  else if (wave === 0 && st.intro === 'cave') beginCrewIntro(s, stage, CAVE_INTRO_SECONDS, wave)
+  // A warden's wave stands behind him for his intro (not in the Rising, whose crowd is not held for anyone).
+  else if (st.waves[wave]?.includes('warden') && s.party !== RISING_PARTY) beginCrewIntro(s, stage, WARDEN_INTRO_SECONDS, wave)
+}
+
+/** How long a warden's intro holds his wave (src/cinematics.ts playWardenIntro runs as long). */
+const WARDEN_INTRO_SECONDS = 4.2
+
+/** How long the deck's captain and crew hold their intro before the fight (src/cinematics.ts playDeckIntro runs as long). */
+const DECK_INTRO_SECONDS = 6.2
+/** How long the battery's gun captain holds his crew while the party is shown the guns (src/cinematics.ts playBatteryIntro); the first gun fires as it ends. */
+const CAVE_INTRO_SECONDS = 6.4
+/** How long the Kraken's show runs before its arms come up to fight (src/cinematics.ts playKrakenIntro), and how far from the islet's middle its arms stand in it. */
+const KRAKEN_INTRO_SECONDS = 7.5
+const KRAKEN_SHOW_RADIUS = 8
+/** The crew's cheer: the blade swung up over the head (the sword pack's heavy flourish, 2.03 s, or the idle flourish, 1.77 s), then the gap before the next. */
+const CHEER_GAP = 0.4
+
+/**
+ * Host: a crew's intro. Every blade of the stage's first wave stands where it is for the shot (the gunners stay at their
+ * guns, which hold their fire; the Kraken's arms are not held): a captain draws himself up and flourishes, the rest
+ * swing their swords up and roar, twice; the deck's hazard waits too. All of it goes out through the motion snapshots,
+ * so the party sees the same cheer whoever hosts.
+ */
+function beginCrewIntro(s: Sim, si: number, seconds: number, wave: number) {
+  const g = s.gauntlet!
+  for (const e of s.enemies) {
+    if (e.stage !== si || e.wave !== wave || e.dead || e.gun >= 0 || e.archetype.kind === 'tentacle') continue
+    e.cheerUntil = elapsed + seconds
+    e.cheerNext = elapsed + (e.boss || e.warden ? 0 : 0.9)
+  }
+  g.burstIn = Math.max(g.burstIn, seconds + 2)
+}
+
+/** Host: one standing through the captain's intro. The crew cheer on their beats; the captain rises, flourishes, and holds his menace. */
+function tickCheer(e: Enemy, dt: number) {
+  if (e.boss || e.warden) {
+    // The captain: up (menace_enter, 1.33 s), the blade flourished (1.77 s), then held menacing through his crew's second cheer.
+    const t = elapsed - e.cheerNext
+    if (t < 1.35) playMotion(e, 'menace_enter')
+    else if (t < 3.15) playMotion(e, 'flourish', e.motion !== 'flourish')
+    else playMotion(e, 'menace')
+  } else if (e.cheerNext <= elapsed) {
+    // Every other man swings the big flourish, the rest the quick one, so the line's blades go up in a ragged cheer.
+    const cheer: EquipmentMotion = enemyIndex(e) % 2 === 0 ? 'flourish_heavy' : 'flourish'
+    const seconds = COMBAT_CLIPS[cheer].duration
+    if (e.motion === cheer) {
+      playMotion(e, 'combat_idle')
+      e.cheerNext = elapsed + CHEER_GAP
+    } else if (elapsed + seconds <= e.cheerUntil) {
+      playMotion(e, cheer, true)
+      e.cheerNext = elapsed + seconds
+    } else {
+      playMotion(e, 'combat_idle')
+      e.cheerNext = Infinity
+    }
+  }
+  if (elapsed >= e.cheerUntil) {
+    e.cheerUntil = 0
+    // The captain has had his flourish on camera: his brain skips the one it would strike as he engages.
+    if (e.bossBrain) {
+      e.bossBrain.mode = 'approach'
+      e.bossBrain.introStep = 4
+    }
+  }
+  hideDecals(e)
+  syncTransform(e, dt)
 }
 
 /** An enemy arrives: seen, armed, and looking for the party. */
@@ -931,18 +1165,45 @@ function wake(e: Enemy) {
   if (isHeadless()) return
   if (e.loading === 'ready') {
     show(e, true)
-    playMotion(e, e.boss ? 'menace_enter' : 'combat_idle', true)
+    playMotion(e, e.boss || e.archetype.kind === 'tentacle' ? 'menace_enter' : 'combat_idle', true)
     syncTransform(e)
   }
+  const stage = e.stage >= 0 ? sim?.gauntlet?.stages[e.stage] : undefined
+  const announced = sim?.gauntlet?.introShown
   if (e.archetype.raidBoss) raidBossWakeFx(e.position, e.archetype.scale)
-  else {
+  else if (e.archetype.kind === 'tentacle') {
+    // The arm comes up through the rock in a burst of spray (tickTentacleBodies raises the body).
+    e.tentTarget = 1
+    fxSlam(e.position, 1.6)
+    fxMagicBurst(Vector3.create(e.position.x, e.position.y + 0.5, e.position.z), Color4.create(0.6, 0.95, 0.9, 1), 0.9)
+    fxSound('slam', 0.55)
+    if (e.wave === 0 && announced && !announced.has(e.stage)) {
+      announced.add(e.stage)
+      // (Its show, `intro: 'kraken'`, has already announced it.)
+      if (stage?.intro !== 'kraken') showNotice('The Kraken rises!', 2.5)
+      fxSound('roar', 0.8)
+    }
+  } else {
     fxMagicBurst(Vector3.create(e.position.x, e.position.y + 0.9, e.position.z), Color4.create(0.85, 0.2, 0.1, 1), e.boss ? 1.1 : 0.55)
     if (e.boss || e.archetype.role === 'elite') fxSound('roar', 0.5)
   }
   if (e.boss) showNotice(`${e.archetype.name}!`, 2)
-  // The boss takes the room: a few seconds on him as he rises, then back to the party.
-  if (e.boss) playBossIntro(e.position, e.facing)
-  else if (e.archetype.role === 'elite' && e.stage >= 0 && sim?.gauntlet?.stages[e.stage]?.kind === 'warden') showNotice(`${e.archetype.name}!`, 2)
+  // The boss takes the room: a few seconds on him as he rises, then back to the party (the deck's captain with his crew cheering behind him).
+  if (e.boss) stage?.intro === 'deck' ? playDeckIntro(e.position, e.facing, DECK_INTRO_SECONDS) : playBossIntro(e.position, e.facing)
+  else if (e.warden && sim?.party !== RISING_PARTY) {
+    // The warden takes his room the same way, his wave held behind him (wakeWave beginCrewIntro).
+    showNotice(`${e.archetype.name}!`, 2)
+    playWardenIntro(e.position, e.facing, WARDEN_INTRO_SECONDS)
+  }
+  else if (e.archetype.role === 'elite' && stage?.kind === 'warden' && e.archetype.kind !== 'tentacle') showNotice(`${e.archetype.name}!`, 2)
+  // The battery spots the party: one shot along the guns as their crews come up, the first time its wave arrives.
+  if (e.wave === 0 && stage?.intro === 'cave' && stage.guns && announced && !announced.has(e.stage)) {
+    announced.add(e.stage)
+    const local = getPlayerCombatPose()
+    const captain = sim?.enemies.find((o) => o.stage === e.stage && o.wave === 0 && o.gun < 0 && o.archetype.role === 'elite')
+    playBatteryIntro(stage.guns.map(gunMuzzle), local?.position ?? e.position, captain?.position, CAVE_INTRO_SECONDS)
+    showNotice('The battery has spotted you! Take the guns!', 3.5)
+  }
 }
 
 /** Client: lift the gates of cleared stages. */
@@ -962,7 +1223,9 @@ export type GauntletProgress = { stage: number; stages: number; name: string; wa
 export function gauntletProgress(): GauntletProgress | undefined {
   const s = clientSim
   if (!s?.gauntlet) return undefined
-  const si = currentStage(s)
+  // Roaming a map under test, the HUD follows whichever fight is up (the first awake uncleared stage), else the next one.
+  const live = liveStages(s)
+  const si = live.find((i) => s.enemies.some((e) => e.stage === i && !e.asleep && !e.dead)) ?? live[0] ?? s.gauntlet.stages.length
   if (si >= s.gauntlet.stages.length) return undefined
   const stage = s.gauntlet.stages[si]
   const mine = s.enemies.filter((e) => e.stage === si && !e.asleep)
@@ -1000,7 +1263,53 @@ function simCell(x: number, z: number): { cx: number; cy: number } {
   return { cx: Math.floor((x - o.x) / style.tile), cy: Math.floor((z - o.z) / style.tile) }
 }
 
-function spawnEnemy(home: CombatPose, archetype: Archetype, boss: boolean): Enemy {
+/** Client: give an enemy its body, the Sidekick pieces and the blade, hidden until they are in and it is awake. */
+function dressEnemy(e: Enemy) {
+  const { body, archetype, boss } = e
+  setEquipmentAvatar(body, archetype.characterId, archetypeLoadout(archetype), false, boss ? { appearance: BOSS_APPEARANCE } : undefined)
+  setEquipmentVisible(body, false)
+  setEquipmentMotion(body, boss ? 'menace' : 'combat_idle', true)
+  // Enemies advance at a fixed pace; play the walk cycle (authored for ~1.5 m/s) to match it.
+  setEquipmentStride(body, Math.min(1.35, Math.max(0.7, (COMBAT_RULES.rivalSpeed * archetype.speed) / 1.5)))
+  e.loading = 'loading'
+  e.loadSeconds = 0
+}
+
+/** How far ahead of the party a sleeping enemy is given its body (metres from any hero to where it stands). */
+const DRESS_RANGE = 55
+/** At most this many bodies begin loading in one pass, so a stage's whole crew does not land as one hitch. */
+const DRESS_PER_PASS = 4
+/** Seconds between passes. */
+const DRESS_EVERY = 0.25
+let dressIn = 0
+
+/**
+ * Client: give sleeping enemies their bodies as the party nears them. Every wave of every stage is spawned up front
+ * (spawnGauntlet, so the snapshot index agrees everywhere), but on a map the size of the Coast that is hundreds of
+ * Sidekick bodies, so the pieces are only loaded for the stage the party is on and the next along the path, for
+ * anything a hero is within DRESS_RANGE of (an optional islet, a map roamed under test), and at once for anything
+ * already awake.
+ */
+function dressAhead(s: Sim, dt: number, fighters: NetFighter[]) {
+  if (isHeadless() || !s.gauntlet) return
+  dressIn -= dt
+  if (dressIn > 0) return
+  dressIn = DRESS_EVERY
+  const ahead = new Set<number>()
+  for (let i = currentStage(s); i < s.gauntlet.stages.length && ahead.size < 2; i++) if (!s.gauntlet.stages[i].optional) ahead.add(i)
+  let begun = 0
+  for (const e of s.enemies) {
+    if (e.loading !== 'deferred') continue
+    const near = !e.asleep || ahead.has(e.stage) ||
+      fighters.some((f) => (f.position.x - e.home.position.x) ** 2 + (f.position.z - e.home.position.z) ** 2 < DRESS_RANGE * DRESS_RANGE)
+    if (!near) continue
+    dressEnemy(e)
+    if (++begun >= DRESS_PER_PASS) return
+  }
+}
+
+/** `deferred`: no body yet; dressAhead gives it one as the party nears (a gauntlet's later stages). */
+function spawnEnemy(home: CombatPose, archetype: Archetype, boss: boolean, deferred = false): Enemy {
   const root = engine.addEntity()
   Transform.create(root, { position: { ...home.position } })
   const body = engine.addEntity()
@@ -1009,23 +1318,17 @@ function spawnEnemy(home: CombatPose, archetype: Archetype, boss: boolean): Enem
     rotation: Quaternion.fromEulerDegrees(0, (home.facing * 180) / Math.PI, 0),
     scale: Vector3.create(archetype.scale, archetype.scale, archetype.scale)
   })
-  if (!isHeadless()) {
-    setEquipmentAvatar(body, archetype.characterId, archetypeLoadout(archetype), false, boss ? { appearance: BOSS_APPEARANCE } : undefined)
-    setEquipmentVisible(body, false)
-    setEquipmentMotion(body, boss ? 'menace' : 'combat_idle', true)
-    // Enemies advance at a fixed pace; play the walk cycle (authored for ~1.5 m/s) to match it.
-    setEquipmentStride(body, Math.min(1.35, Math.max(0.7, (COMBAT_RULES.rivalSpeed * archetype.speed) / 1.5)))
-  }
   const enemy: Enemy = {
     root, body, pointerActive: false, archetype, boss, maxHealth: archetype.health, home, position: { ...home.position }, facing: home.facing, lastFacing: home.facing,
     health: archetype.health, recovery: 0, stagger: 0, blocking: false, visible: false,
     motion: 'combat_idle', healthBar: createEnemyHealthBar(body), brain: createRivalBrain(), slamming: false,
-    engaged: false, returningHome: false, dead: false, deadSeconds: 0, loading: isHeadless() ? 'ready' : 'loading', loadSeconds: 0,
+    engaged: false, returningHome: false, dead: false, deadSeconds: 0, loading: isHeadless() ? 'ready' : 'deferred', loadSeconds: 0,
     ring: createDecal('ring'), ritual: boss ? createDecal('ritual') : undefined, hostile: createDecal('ring'),
     hitStop: 0, announced: false, stillSeconds: 0,
     bossBrain: boss ? createBossBrain() : undefined, hyperArmor: false, interruptReady: 0, rollSeconds: 0, rollDir: 1,
     provoked: 0, strayed: false, asleep: false, stage: -1, wave: -1,
-    shots: [], castTimer: 0, fuse: -1, exploded: false, hellfireIn: HELLFIRE_EVERY * 0.6
+    shots: [], castTimer: 0, fuse: -1, exploded: false, hellfireIn: HELLFIRE_EVERY * 0.6,
+    gun: -1, lives: 1, holdsPost: false, warden: false, avengeAt: 0, cheerUntil: 0, cheerNext: 0, tentUp: 0, tentTarget: 0, tentClipUntil: 0
   }
   if (!isHeadless()) {
     Transform.getMutable(enemy.hostile.entity).parent = root
@@ -1050,6 +1353,7 @@ function spawnEnemy(home: CombatPose, archetype: Archetype, boss: boolean): Enem
     }, () => {
       if (heldEnemy === enemy) heldEnemy = undefined
     })
+    if (!deferred) dressEnemy(enemy)
   }
   return enemy
 }
@@ -1144,6 +1448,7 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
     tickBogTraps(dt)
     tickBogFx(dt)
   }
+  if (!isHeadless() && sim.coastTraps) tickCoastTraps(dt)
   if (!isHeadless()) {
     tickCryptFx(dt)
     if (sim.style.id === 'bog' || isCryptKit(sim.style.id)) {
@@ -1194,13 +1499,18 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
 
   if (isHost() && sim.zones.length) tickZones(dt)
   if (isHost() && sim.summons.length) tickSummons(sim, dt)
-  if (isHost() && sim.gauntlet) tickGauntlet(sim, dt, fighters)
+  if (isHost() && sim.gauntlet) {
+    tickGauntlet(sim, dt, fighters)
+    if (sim.style.id === 'coast') tickCoastHost(sim, dt, fighters)
+  }
+  if (isHost() && sim.chests.length) tickChests(sim, fighters)
   if (!isHeadless()) {
     tickZoneFx(dt)
     tickHellfireFx(dt)
     tickAuraRings(dt)
     tickBuffAuras(dt)
     if (sim.gauntlet) tickGates(sim)
+    if (sim.style.id === 'coast') tickCoastFx(dt)
   }
 
   if (isHost() && sim.traps.length && sim.graceSeconds === 0) {
@@ -1212,7 +1522,7 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
         const dx = fighter.position.x - trap.x
         const dz = fighter.position.z - trap.z
         if (dx * dx + dz * dz > trap.radius * trap.radius) continue
-        if (Math.abs(fighter.position.y - COURTYARD.characterFloorY) > 1.2) continue
+        if (Math.abs(fighter.position.y - simFloorY()) > 1.2) continue
         strikeFighter(fighter, trap.damage, 0.35, fighter.facing)
         trap.cool = 1.6
         break
@@ -1231,12 +1541,43 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
     })
   }
 
+  if (isHost() && sim.coastTraps && sim.graceSeconds === 0) {
+    const s = sim
+    const stages = s.gauntlet?.stages ?? []
+    const live = new Set(liveStages(s).map((i) => stages[i].name))
+    tickCoastTrapsHost(sim.coastTraps, {
+      dt, elapsed, fighters, damageScale: s.damageScale, floorY: simFloorY(),
+      stageLive: (name) => live.has(name),
+      strike: strikeFighter,
+      strikeAround: (at, radius, damage, stagger) => strikeAround(at, radius, damage, stagger, fighters),
+      hurtAround: (at, radius, share) => {
+        for (const e of s.enemies) {
+          if (e.dead || e.asleep || e.boss) continue
+          if (Math.hypot(e.position.x - at.x, e.position.z - at.z) > radius) continue
+          hurtEnemy(e, Math.max(1, Math.round(e.maxHealth * share)))
+        }
+      },
+      // The same ball as a stage gun's (tickCannons), with nobody at the gun: the clients draw it from the muzzle given.
+      shell: (at, muzzle, flight, radius, damage, gun) => {
+        s.shells.push({ at, age: 0, flight, radius, damage })
+        emitEnemyFx({ kind: 'cannon', i: -1, j: gun, x: at.x, y: at.y, z: at.z, tx: muzzle.x, ty: muzzle.y, tz: muzzle.z, r: radius })
+      },
+      emit: emitEnemyFx
+    })
+  }
+
+  dressAhead(sim, dt, fighters)
   let anyLoading = false
   let anyError = false
   let engagedEnemy: Enemy | undefined
   let engagedDistance = Infinity
   for (const e of enemies) {
     tickEnemyPresentation(e, dt)
+    if (e.loading === 'deferred') {
+      // No body yet (dressAhead brings one as the party nears); nothing to load or show.
+      updateBar(e)
+      continue
+    }
     if (e.loading !== 'ready') {
       e.loadSeconds += dt
       const loading = getEquipmentLoading(e.body)
@@ -1265,6 +1606,13 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
       landShots(e, fighters)
       if (e.archetype.kind === 'totem') {
         updateTotem(e, fighters)
+        updateBar(e)
+        continue
+      }
+      if (e.cheerUntil > 0) {
+        // Standing through the captain's intro: no target, no step; a blow still lands and still staggers.
+        e.stagger = Math.max(0, e.stagger - dt)
+        tickCheer(e, dt)
         updateBar(e)
         continue
       }
@@ -1306,6 +1654,9 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
     }
   }
 
+  // After the enemies' own transforms: the tentacles' bodies rise, sway and sink over the yaw the sim set.
+  if (!isHeadless() && sim.style.id === 'coast') tickTentacleBodies(sim, dt)
+
   if (isHost()) {
     sim.snapshotAge += dt
     if (sim.snapshotAge >= 0.12) {
@@ -1335,7 +1686,10 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
     state.maxHealth = hudEnemy.maxHealth
     if (hudEnemy.boss && hudEnemy.bossBrain) {
       state.bossPhase = hudEnemy.bossBrain.phase
-      state.bossLabel = bossPhaseLabel(hudEnemy.bossBrain.phase)
+      // A boss with falls left to him shows them: Blackbeard's three lives.
+      const lives = hudEnemy.lives > 1 ? `${hudEnemy.lives} lives` : hudEnemy.stage >= 0 && (sim.gauntlet?.stages[hudEnemy.stage]?.lives ?? 1) > 1 ? 'last stand' : ''
+      const phase = bossPhaseLabel(hudEnemy.bossBrain.phase)
+      state.bossLabel = lives && phase ? `${lives} · ${phase}` : lives || phase
     } else {
       state.bossPhase = 0
       state.bossLabel = ''
@@ -1478,7 +1832,8 @@ function updateBoss(e: Enemy, dt: number, target: NetFighter, fighters: NetFight
       kickCrawlerCamera(Vector3.create(0, -0.22, 0.12))
     }
   }
-  if (decision.advance && !e.swing && e.stagger <= 0) {
+  // Holding his post (Blackbeard at the helm while his guns fire), he does not come to the party; they come to him.
+  if (decision.advance && !e.swing && e.stagger <= 0 && !e.holdsPost) {
     const pace = (brain.phase === 3 ? 1.25 : 1) * (e.recovery > 0 ? 0.5 : 1)
     walkToward(e, dt, target, stride * pace, COMBAT_RULES.approachStop)
   }
@@ -1530,14 +1885,15 @@ function updateBoss(e: Enemy, dt: number, target: NetFighter, fighters: NetFight
     }
   }
 
-  if (e.swing?.motion === 'leap') moveToward(e, target, stride * 3.6, 1.1)
+  if (e.swing?.motion === 'leap' && !e.holdsPost) moveToward(e, target, stride * 3.6, 1.1)
   if (!e.swing && e.stagger <= 0) faceTarget(e, target)
   separate(e, target)
   advanceSwing(e, dt, target, fighters)
   if (e.health > 0 && !e.swing && e.rollSeconds <= 0 && e.stagger <= 0 && !decision.pose) {
-    e.stillSeconds = decision.advance ? 0 : e.stillSeconds + dt
-    const walking = decision.advance || (e.motion === 'walk' && e.stillSeconds < 0.15)
-    playMotion(e, e.blocking ? 'block' : walking ? 'walk' : 'combat_idle')
+    const advancing = decision.advance && !e.holdsPost
+    e.stillSeconds = advancing ? 0 : e.stillSeconds + dt
+    const walking = advancing || (e.motion === 'walk' && e.stillSeconds < 0.15)
+    playMotion(e, e.blocking ? 'block' : walking ? 'walk' : e.holdsPost ? 'menace' : 'combat_idle')
   }
   syncTransform(e, dt)
 }
@@ -1600,13 +1956,35 @@ function updateEnemy(e: Enemy, dt: number, target: NetFighter, fighters: NetFigh
     updateBomber(e, dt, target, fighters, stride)
     return
   }
+  if (kind === 'gunner') {
+    updateGunner(e, dt, target, fighters)
+    return
+  }
+  if (kind === 'tentacle') {
+    updateTentacle(e, dt, target, fighters)
+    return
+  }
 
   if (!e.swing && e.stagger <= 0) faceTarget(e, target)
   const decision = updateRivalBrain(e.brain, dt, combatDistance(e, target), canStartAttack(e), e.archetype.profile)
   e.blocking = decision.block
   if (decision.telegraph) state.telegraph = decision.telegraph
   if (decision.advance) walkToward(e, dt, target, stride, COMBAT_RULES.approachStop)
+  meleeDecision(e, decision)
+  separate(e, target)
+  advanceSwing(e, dt, target, fighters)
+  if (e.health > 0 && !e.swing && e.stagger <= 0) {
+    // At the edge of reach the advance flag can flip every tick as the player
+    // shuffles; hold the walk briefly so the gait does not pop in and out.
+    e.stillSeconds = decision.advance ? 0 : e.stillSeconds + dt
+    const walking = decision.advance || (e.motion === 'walk' && e.stillSeconds < 0.15)
+    playMotion(e, e.blocking ? 'block' : walking ? 'walk' : 'combat_idle')
+  }
+  syncTransform(e, dt)
+}
 
+/** The melee brain's verdict made visible and acted on: the telegraph ring for the coming blow, then the swing itself. */
+function meleeDecision(e: Enemy, decision: ReturnType<typeof updateRivalBrain>) {
   // Telegraph decals: a red ring the size of the coming swing, or the boss's slam circle.
   if (decision.telegraphAttack) {
     const slam = decision.telegraphAttack === 'slam'
@@ -1642,16 +2020,6 @@ function updateEnemy(e: Enemy, dt: number, target: NetFighter, fighters: NetFigh
       fxSound(motion === 'attack_heavy' ? 'swing_heavy' : 'swing_light', 0.45)
     }
   }
-  separate(e, target)
-  advanceSwing(e, dt, target, fighters)
-  if (e.health > 0 && !e.swing && e.stagger <= 0) {
-    // At the edge of reach the advance flag can flip every tick as the player
-    // shuffles; hold the walk briefly so the gait does not pop in and out.
-    e.stillSeconds = decision.advance ? 0 : e.stillSeconds + dt
-    const walking = decision.advance || (e.motion === 'walk' && e.stillSeconds < 0.15)
-    playMotion(e, e.blocking ? 'block' : walking ? 'walk' : 'combat_idle')
-  }
-  syncTransform(e, dt)
 }
 
 // --- Bogmaw's goblins ----------------------------------------------------------------
@@ -1841,7 +2209,7 @@ function hurtEnemy(e: Enemy, damage: number) {
     kill(e)
     return
   }
-  if (e.archetype.kind === 'totem' || e.boss) return
+  if (e.archetype.kind === 'totem' || e.archetype.kind === 'tentacle' || e.boss) return
   e.swing = undefined
   e.slamming = false
   e.blocking = false
@@ -1935,11 +2303,11 @@ function tickGong(s: Sim, si: number, mine: Enemy[], awake: Enemy[], dt: number)
     // The Lich raises from his circle in the Vault; the yard's wardens and the Demon from the circle in the barrow.
     const circle = s.style.id === 'yard' ? YARD_CIRCLE : CRYPT_CIRCLE
     showNotice(`${king.archetype.name} raises the dead!`, 2.5)
-    emitEnemyFx({ kind: 'raise', i: enemyIndex(king), j: -1, x: circle.x, y: COURTYARD.characterFloorY + 0.2, z: circle.z, tx: 0, ty: 0, tz: 0, r: 3 })
+    emitEnemyFx({ kind: 'raise', i: enemyIndex(king), j: -1, x: circle.x, y: simFloorY() + 0.2, z: circle.z, tx: 0, ty: 0, tz: 0, r: 3 })
     return
   }
   showNotice('The Goblin King sounds the gong!', 2.5)
-  emitEnemyFx({ kind: 'gong', i: enemyIndex(king), j: -1, x: BOG_GONG.x, y: COURTYARD.characterFloorY + 1.6, z: BOG_GONG.z, tx: 0, ty: 0, tz: 0, r: 0 })
+  emitEnemyFx({ kind: 'gong', i: enemyIndex(king), j: -1, x: BOG_GONG.x, y: simFloorY() + 1.6, z: BOG_GONG.z, tx: 0, ty: 0, tz: 0, r: 0 })
 }
 
 /** Client (and solo host): show what a goblin did. */
@@ -1962,7 +2330,7 @@ function presentEnemyFx(fx: EnemyFxNet) {
       return
     }
     case 'blast': {
-      const floor = Vector3.create(fx.x, COURTYARD.characterFloorY, fx.z)
+      const floor = Vector3.create(fx.x, simFloorY(), fx.z)
       fxSlam(floor, fx.r)
       fxExplosion(floor, fx.r)
       fxSound('explosion', 0.9)
@@ -1994,8 +2362,8 @@ function presentEnemyFx(fx: EnemyFxNet) {
       const caster = sim?.enemies[fx.i]
       const from = caster
         ? Vector3.create(caster.position.x, caster.position.y + 2.15 * caster.archetype.scale, caster.position.z)
-        : Vector3.create(fx.x, COURTYARD.characterFloorY + 3, fx.z)
-      hellfires.push(createHellfireFx(from, Vector3.create(fx.x, COURTYARD.characterFloorY, fx.z)))
+        : Vector3.create(fx.x, simFloorY() + 3, fx.z)
+      hellfires.push(createHellfireFx(from, Vector3.create(fx.x, simFloorY(), fx.z)))
       fxSound('roar', 0.5)
       return
     }
@@ -2009,8 +2377,78 @@ function presentEnemyFx(fx: EnemyFxNet) {
       if (noticeSeconds === 0) showNotice(`${(fx.i >= 0 && sim?.enemies[fx.i]?.archetype.name) || LICH_NAME} raises the dead!`, 2.5)
       return
     }
+    case 'cannon': {
+      // A gun fires: its report and smoke at the muzzle, the ball in the air, the ring where it will land.
+      const muzzle = Vector3.create(fx.tx, fx.ty, fx.tz)
+      fxExplosion(muzzle, 0.5)
+      fxMagicBurst(muzzle, Color4.create(1, 0.75, 0.35, 1), 0.5)
+      fxSound('thunder', 0.6)
+      shells.push({ from: muzzle, at: Vector3.create(fx.x, simFloorY(), fx.z), radius: fx.r, age: 0, ball: ironBall(muzzle), decal: createDecal('ring') })
+      const gunner = sim?.enemies[fx.i]
+      if (gunner && gunner.loading === 'ready' && !gunner.dead) playMotion(gunner, 'menace_enter', true)
+      return
+    }
+    case 'tentacle_slam': {
+      slams.push({ at: Vector3.create(fx.x, simFloorY(), fx.z), radius: fx.r, age: 0, decal: createDecal('ring') })
+      return
+    }
+    case 'tentacle_dive': {
+      const arm = sim?.enemies[fx.i]
+      if (arm) arm.tentTarget = 0
+      fxSlam(Vector3.create(fx.x, simFloorY(), fx.z), 1.4)
+      fxSound('dodge', 0.6)
+      return
+    }
+    case 'tentacle_rise': {
+      const arm = sim?.enemies[fx.i]
+      if (arm) {
+        // The snapshot carries the new spot a beat later; the arm is put there now so it comes up where the spray is.
+        arm.position = Vector3.create(fx.x, simFloorY(), fx.z)
+        arm.home = { position: Vector3.create(fx.x, simFloorY(), fx.z), facing: arm.facing }
+        if (arm.loading === 'ready') syncTransform(arm)
+        arm.tentTarget = 1
+      }
+      fxSlam(Vector3.create(fx.x, simFloorY(), fx.z), 1.6)
+      fxMagicBurst(Vector3.create(fx.x, simFloorY() + 0.5, fx.z), Color4.create(0.6, 0.95, 0.9, 1), 0.9)
+      fxSound('slam', 0.55)
+      return
+    }
+    case 'rally': {
+      // The boss is back on his feet with a fall to spare: a notice for which, a roar, and the camera jolted.
+      const boss = sim?.enemies[fx.i]
+      if (boss) boss.lives = fx.j
+      const name = boss?.archetype.name ?? 'The captain'
+      // Smoke where he went down, and the flare where he stands again (his post).
+      fxDeathPuff(Vector3.create(fx.tx, fx.ty, fx.tz))
+      fxMagicBurst(Vector3.create(fx.x, fx.y + 1.2, fx.z), Color4.create(1, 0.78, 0.3, 1), 1.4)
+      fxGlitter(Vector3.create(fx.x, fx.y + 1.6, fx.z), Color4.create(1, 0.85, 0.4, 1))
+      fxSound('roar', 1)
+      kickCrawlerCamera(Vector3.create(0, -0.3, 0.15))
+      showNotice(fx.j === 2 ? `${name} rallies! "Run out the guns!"` : fx.j === 1 ? `${name} calls his first mates!` : `${name} rallies!`, 3)
+      return
+    }
+    case 'chest':
+      presentChestOpen(fx.i, at)
+      return
+    case 'avenge': {
+      // The boss over one of his own: a roar, an ember burst, and the word (with the guns, on the Coast).
+      const boss = sim?.enemies[fx.i]
+      if (boss) showNotice(fx.r ? `${boss.archetype.name}: "Give them the guns!"` : `${boss.archetype.name} roars over the fallen!`, 2.2)
+      fxMagicBurst(Vector3.create(fx.x, fx.y + 1.2, fx.z), Color4.create(0.85, 0.2, 0.1, 1), 0.9)
+      fxSound('roar', 0.9)
+      return
+    }
+    case 'kraken_intro':
+      // The Kraken shows itself: its arms up all over the islet, smashing the wreckage, before the ones it fights with come.
+      showNotice('The Kraken rises!', 2.5)
+      playKrakenIntro(at, fx.r, KRAKEN_INTRO_SECONDS)
+      return
+    case 'burst':
+      // The Kraken under the deck: the planks marked where its arm will come through (src/coastSet.ts).
+      presentDeckTentacle(at, fx.r, BURST_WINDUP)
+      return
     default:
-      presentBogTrapFx(fx)
+      if (!presentCoastTrapFx(fx)) presentBogTrapFx(fx)
       return
   }
 }
@@ -2552,7 +2990,7 @@ function hitEnemies(motion: HeroAttackMotion, context: AttackContext) {
     return
   }
   if (isPlayerDemonForm() && motion === 'heavy_combo_c') {
-    fxSlam(Vector3.create(attacker.position.x, COURTYARD.characterFloorY, attacker.position.z), 2.8)
+    fxSlam(Vector3.create(attacker.position.x, simFloorY(), attacker.position.z), 2.8)
     kickCrawlerCamera(Vector3.create(0, -0.3, 0))
   }
   // Everyone the swing can reach, nearest first. The nearest takes the blow in
@@ -2759,6 +3197,8 @@ function applyPlayerHit(
   const warded = e.archetype.kind !== 'totem' && nearestTotem(e) !== undefined
   const damage = armored ? Math.max(1, Math.round(dealt * 0.55)) : warded ? Math.max(1, Math.round(dealt * TOTEM_WARD)) : dealt
   e.health = Math.max(0, e.health - damage)
+  // The clash carries: anyone idle within earshot turns toward it (the heavy blows further).
+  hearNoise(attacker, heavy || context.finisher ? HEAR_RANGE * 1.3 : HEAR_RANGE, e)
   if (e.health === 0) {
     kill(e)
     return
@@ -2786,11 +3226,18 @@ function applyPlayerHit(
   e.blocking = false
   hideDecals(e)
   resetRivalBrain(e.brain, 0.1, false)
-  // A totem neither reels nor gives ground; it only splinters a little.
+  // A totem neither reels nor gives ground; it only splinters a little. A tentacle is rooted the same, but shudders unless mid-slam.
   if (e.archetype.kind === 'totem') return
+  if (e.archetype.kind === 'tentacle') {
+    if (e.motion !== 'attack_heavy' && e.tent?.phase === 'up') {
+      playMotion(e, 'hit', true)
+      e.tentClipUntil = elapsed + 0.85
+    }
+    return
+  }
   e.stagger = hit.stagger
   playMotion(e, 'hit', true)
-  if (!e.archetype.raidBoss) move(e, Math.sin(attacker.facing) * hit.knockback, Math.cos(attacker.facing) * hit.knockback)
+  if (!e.archetype.raidBoss && !e.archetype.anchored) move(e, Math.sin(attacker.facing) * hit.knockback, Math.cos(attacker.facing) * hit.knockback)
   syncTransform(e)
 }
 
@@ -2890,7 +3337,7 @@ function castSkill(def: SkillDef, attacker: CombatPose) {
       strikeWithSkill(def, e, attacker)
       break
     case 'zone': {
-      const at = e.at === 'self' ? Vector3.create(attacker.position.x, COURTYARD.characterFloorY, attacker.position.z) : zoneAim(attacker, e.aimRange)
+      const at = e.at === 'self' ? Vector3.create(attacker.position.x, simFloorY(), attacker.position.z) : zoneAim(attacker, e.aimRange)
       publishSkillCast(def.id, at.x, at.z, attacker.facing)
       presentZone(def, at, true)
       break
@@ -2927,12 +3374,12 @@ function castSkill(def: SkillDef, attacker: CombatPose) {
 /** Where an aimed zone lands: on the locked target, else `range` ahead, pulled back onto the floor. */
 function zoneAim(attacker: CombatPose, range: number): Vector3 {
   const target = pickHeroTarget(attacker, range + LOCK_MARGIN, aimCos(), 1.5, true)
-  if (target) return Vector3.create(target.e.position.x, COURTYARD.characterFloorY, target.e.position.z)
+  if (target) return Vector3.create(target.e.position.x, simFloorY(), target.e.position.z)
   const sx = Math.sin(attacker.facing)
   const sz = Math.cos(attacker.facing)
   let d = range
   while (d > 0.5 && !isDungeonFloor(attacker.position.x + sx * d, attacker.position.z + sz * d)) d -= 0.5
-  return Vector3.create(attacker.position.x + sx * d, COURTYARD.characterFloorY, attacker.position.z + sz * d)
+  return Vector3.create(attacker.position.x + sx * d, simFloorY(), attacker.position.z + sz * d)
 }
 
 /** A strike skill: every body in the arc (or the nearest), enemies and training targets alike. */
@@ -2971,7 +3418,7 @@ function strikeWithSkill(def: SkillDef, e: Extract<SkillDef['effect'], { kind: '
     else publishHitSkill(h.index, def.id)
   }
   if (e.all && hits.length) {
-    fxSlam(Vector3.create(attacker.position.x, COURTYARD.characterFloorY, attacker.position.z), e.range * 0.6)
+    fxSlam(Vector3.create(attacker.position.x, simFloorY(), attacker.position.z), e.range * 0.6)
   }
 }
 
@@ -3196,7 +3643,7 @@ function hostLineCast(id: string, def: SkillDef, x: number, z: number, yaw: numb
   if (!s || !here || Math.hypot(x - here.x, z - here.z) > 3) return
   sim = s
   const e = def.effect
-  const origin = Vector3.create(here.x, COURTYARD.characterFloorY, here.z)
+  const origin = Vector3.create(here.x, simFloorY(), here.z)
   const sx = Math.sin(yaw)
   const sz = Math.cos(yaw)
   const weapon = weaponStats(heroWeapon(id), true, heroWeaponRank(id), heroWeaponLevel(id), heroWeaponAffix(id))
@@ -3300,7 +3747,7 @@ function zoneTick(z: Zone) {
     const dx = e.position.x - z.x
     const dz = e.position.z - z.z
     if (Math.sqrt(dx * dx + dz * dz) > radius + 0.45 * e.archetype.scale) continue
-    if (Math.abs(e.position.y - COURTYARD.characterFloorY) > 1.5) continue
+    if (Math.abs(e.position.y - simFloorY()) > 1.5) continue
     const before = e.health
     applySkillHit(poseToward(Vector3.create(z.x, e.position.y, z.z), e.position), e, z.def, { weapon: z.weapon, might: z.might })
     const dealt = before - e.health
@@ -3384,7 +3831,7 @@ const lineFx: LineFx[] = []
 
 function presentLine(def: SkillDef, at: Vector3, yaw: number) {
   if (def.effect.kind !== 'line') return
-  lineFx.push({ def, at: Vector3.create(at.x, COURTYARD.characterFloorY, at.z), yaw, age: 0, next: 0 })
+  lineFx.push({ def, at: Vector3.create(at.x, simFloorY(), at.z), yaw, age: 0, next: 0 })
 }
 
 function tickLineFx(dt: number) {
@@ -3430,14 +3877,14 @@ function presentSummons(def: SkillDef, owner: string) {
     const angle = (slot / def.effect.count) * Math.PI * 2
     const entity = engine.addEntity()
     Transform.create(entity, {
-      position: Vector3.create(at.x + Math.sin(angle) * 1.2, COURTYARD.characterFloorY, at.z + Math.cos(angle) * 1.2),
+      position: Vector3.create(at.x + Math.sin(angle) * 1.2, simFloorY(), at.z + Math.cos(angle) * 1.2),
       rotation: Quaternion.fromEulerDegrees(0, angle * 180 / Math.PI, 0),
       scale: Vector3.create(0.05, 0.05, 0.05)
     })
     setEquipmentAvatar(entity, 'dk-skeleton', { ...DEFAULT_LOADOUTS.vanguard, weapon: 'dk-sword-03' }, false)
     setEquipmentMotion(entity, 'idle')
     summonFx.push({ owner, entity, left: def.effect.seconds, age: 0, slot, attackIn: 0.5 + slot * 0.2, motion: 'idle' })
-    fxMagicBurst(Vector3.create(at.x + Math.sin(angle) * 1.2, COURTYARD.characterFloorY + 0.2, at.z + Math.cos(angle) * 1.2), skillColor(def), 0.7)
+    fxMagicBurst(Vector3.create(at.x + Math.sin(angle) * 1.2, simFloorY() + 0.2, at.z + Math.cos(angle) * 1.2), skillColor(def), 0.7)
   }
   fxSound('roar', 0.45)
 }
@@ -3486,13 +3933,13 @@ function tickSummonFx(dt: number) {
       }
     }
     const angle = (summon.slot / 3) * Math.PI * 2
-    const goal = target?.position ?? Vector3.create(owner.x + Math.sin(angle) * 1.4, COURTYARD.characterFloorY, owner.z + Math.cos(angle) * 1.4)
+    const goal = target?.position ?? Vector3.create(owner.x + Math.sin(angle) * 1.4, simFloorY(), owner.z + Math.cos(angle) * 1.4)
     const dx = goal.x - transform.position.x
     const dz = goal.z - transform.position.z
     const distance = Math.hypot(dx, dz)
     if (distance > (target ? 1.45 : 0.3)) {
       const step = Math.min(distance, 3.4 * dt)
-      transform.position = Vector3.create(transform.position.x + dx / distance * step, COURTYARD.characterFloorY, transform.position.z + dz / distance * step)
+      transform.position = Vector3.create(transform.position.x + dx / distance * step, simFloorY(), transform.position.z + dz / distance * step)
       transform.rotation = Quaternion.fromEulerDegrees(0, Math.atan2(dx, dz) * 180 / Math.PI, 0)
       summonMotion(summon, 'run')
     } else if (target && summon.attackIn <= 0) {
@@ -3508,7 +3955,7 @@ function presentTransformation(def: SkillDef, id: string, at: Vector3) {
   const e = def.effect
   const seconds = pvpActive() ? Math.min(12, e.seconds) : e.seconds
   fxMagicBurst(Vector3.create(at.x, at.y + 1, at.z), skillColor(def), 1.8)
-  fxSlam(Vector3.create(at.x, COURTYARD.characterFloorY, at.z), 2.2)
+  fxSlam(Vector3.create(at.x, simFloorY(), at.z), 2.2)
   fxSound('roar', 0.9)
   if (id === localAddress()) beginPlayerDemonForm(seconds, e.scale)
   else presentRemoteDemonForm(id, seconds, e.scale)
@@ -3567,7 +4014,7 @@ function zoneTickFx(z: ZoneFx) {
       for (let n = 0; n < 5 && profile; n++) {
         const a = Math.random() * Math.PI * 2
         const r = Math.random() * e.radius * 0.9
-        const from = Vector3.create(z.at.x + Math.sin(a) * r, Math.min(COURTYARD.wallHeight - 0.2, z.at.y + 5), z.at.z + Math.cos(a) * r)
+        const from = Vector3.create(z.at.x + Math.sin(a) * r, z.at.y + Math.min(COURTYARD.wallHeight - 0.25, 5), z.at.z + Math.cos(a) * r)
         launchShot({ origin: from, yaw: a, pitch: -Math.PI / 2 + 0.02, profile: { ...profile, range: 6, speed: 24 }, motion: 'bow_shoot', finisher: false })
       }
       break
@@ -3607,7 +4054,7 @@ function presentAura(def: SkillDef, at: Vector3) {
   fxSound(def.effect.heal > 0 ? 'heal' : 'roar', def.effect.heal > 0 ? 0.8 : 0.5)
   if (def.effect.target === 'party') {
     const ring = createDecal('ring')
-    const z: ZoneFx = { def, at: Vector3.create(at.x, COURTYARD.characterFloorY, at.z), decal: ring, age: 0, ticked: 1, mine: false }
+    const z: ZoneFx = { def, at: Vector3.create(at.x, simFloorY(), at.z), decal: ring, age: 0, ticked: 1, mine: false }
     auraRings.push(z)
   }
 }
@@ -3660,7 +4107,7 @@ function tickBuffAuras(dt: number) {
       continue
     }
     const pulse = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(elapsed * 7))
-    updateDecal(aura.decal, true, Vector3.create(at.x, COURTYARD.characterFloorY, at.z), 1.15, pulse, Color3.create(1, 0.18, 0.04))
+    updateDecal(aura.decal, true, Vector3.create(at.x, simFloorY(), at.z), 1.15, pulse, Color3.create(1, 0.18, 0.04))
   }
 }
 
@@ -3684,11 +4131,19 @@ function asHeroAttack(motion: string): HeroAttackMotion | undefined {
 }
 
 function kill(e: Enemy) {
+  // A boss with falls left in him (Blackbeard) is not slain: he rallies, and his next wave answers.
+  if (e.boss && e.lives > 1 && isHost()) {
+    rally(e)
+    return
+  }
   // A bomber that dies with its bomb still in hand drops it: a smaller blast, everyone near included.
   if (e.archetype.kind === 'bomber' && !e.exploded && isHost()) detonate(e, BOMB_RADIUS * 0.75, currentFighters())
   presentDeath(e)
   if (!isHost() || !sim) return
   sim.slain++
+  // A death is heard further than a blow; and a boss who sees one of his own go down answers it.
+  hearNoise(e, HEAR_RANGE * 1.5, e)
+  if (!e.boss) bossAvenges(e)
   const coin = Math.round((e.boss ? 10 : 2 + Math.floor(Math.random() * 3)) * sim.coinScale)
   const heart = e.boss ? 2 : Math.random() < 0.35 ? 1 : 0
   const source = e.boss ? 'boss' : e.archetype.role === 'elite' ? 'elite' : 'grunt'
@@ -3721,7 +4176,7 @@ function kill(e: Enemy) {
 
 function grantLoot(party: string, x: number, z: number, coin: number, heart: number, item: string, boss: boolean, up: number, uid: string) {
   if (!clientSim || party !== clientSim.party) return
-  const origin = Vector3.create(x, COURTYARD.characterFloorY, z)
+  const origin = Vector3.create(x, simFloorY(), z)
   if (heart > 0) spawnLoot(origin, 'heart', heart)
   const gear = item ? getEquipmentItemOrNull(item) : undefined
   if (boss) {
@@ -3747,6 +4202,16 @@ function presentDeath(e: Enemy) {
     fxMagicBurst(Vector3.create(e.position.x, e.position.y + 1.2, e.position.z), Color4.create(0.4, 1, 0.3, 1), 1.1)
     Tween.setMove(e.root, { ...e.position }, Vector3.create(e.position.x, e.position.y - 2.6, e.position.z), CORPSE_SECONDS * 900, EasingFunction.EF_EASEINQUAD)
     showNotice(`${e.archetype.name} smashed`)
+    return
+  }
+  if (e.archetype.kind === 'tentacle') {
+    // The arm slumps and sinks back into the rock (tickTentacleBodies) in a last burst of spray.
+    playMotion(e, 'death', true)
+    e.tentTarget = 0
+    fxSound('slam', 0.7)
+    fxMagicBurst(Vector3.create(e.position.x, e.position.y + 1.2, e.position.z), Color4.create(0.6, 0.95, 0.9, 1), 1.1)
+    fxDeathPuff(e.position)
+    showNotice('A tentacle is cut down')
     return
   }
   playMotion(e, 'death', true)
@@ -3975,6 +4440,501 @@ function clearHellfireFx() {
   hellfires.length = 0
   for (const s of scorches) destroyDecal(s.decal)
   scorches.length = 0
+  clearCoastFx()
+}
+
+// --- the Drowned Coast ---------------------------------------------------------------------
+//
+// Three set-piece fights (src/dungeon/coast.ts COAST_STAGES), all on the host,
+// relayed to the clients as `enemyFx` like the goblins' deeds:
+//   the battery   a stage's `guns` fire while their gunners live (tickCannons):
+//                 a ball lobbed at a hero's feet, a ring where it will land,
+//                 the blast a breath later (shells). A gunner stands to his gun
+//                 and only draws his blade on whoever comes to him (updateGunner).
+//   the Kraken    tentacles (updateTentacle): rooted where they rise, they slam
+//                 the ground under a hero in reach after a marked wind-up, and
+//                 when nobody has been in reach for a while they dive and come
+//                 up again beside the nearest hero. Their bodies are the kit's
+//                 sea prop with no clips: the client raises, sways and sinks
+//                 them itself (tickTentacleBodies).
+//   Blackbeard    a boss with `lives` (rally): each fall but the last stands
+//                 him back up at his post and calls his next wave; the second
+//                 round he holds the helm while his gunners work the guns, the
+//                 last he fights beside his first mates. Under his deck the
+//                 Kraken's arms burst up through the planks (tickDeckHazard;
+//                 drawn by src/coastSet.ts).
+
+/** A gun fires this often (plus a little), its ball flies this long, bursts this wide and hits this hard; the battery holds this long after spotting the party. */
+const CANNON_EVERY = 5.5
+const CANNON_FLIGHT = 1.25
+const CANNON_RADIUS = 2.1
+const CANNON_DAMAGE = 26
+/** Boarders this close draw the gunner's blade. */
+const GUNNER_DRAW = 2.5
+/** The tentacle: how long it takes to rise, how far it reaches, its slam's ring, wind-up and clock, how long idle before it dives, and the dive. */
+const TENT_RISE = 1.3
+const TENT_REACH = 4.4
+const TENT_RAIL_REACH = 6.5
+const TENT_SLAM_RADIUS = 1.9
+const TENT_SLAM_WINDUP = 0.9
+const TENT_SLAM_EVERY = 2.6
+const TENT_IDLE_DIVE = 4.5
+const TENT_DIVE = 0.8
+const TENT_DAMAGE = 24
+/** The tentacle body's height at archetype scale 1: the kit prop (27.49 m) at the fit SOLID_BODIES gives it. */
+const TENT_BODY_HEIGHT = 27.49 * 0.22
+/** An arm over a rail (tickTentacleBodies): how much bigger than one on the ground, how far outboard of its spot its base stands in the sea, its lean in over the rail, and how far off straight-in it may turn toward its mark. */
+const TENT_RAIL_SCALE = 1.5
+const TENT_RAIL_OUT = 1.6
+const TENT_RAIL_LEAN = 18
+const TENT_RAIL_TURN = Math.PI * 0.3
+/** The deck hazard: an arm through the planks this often, marked this long ahead, this wide, this hard. */
+const BURST_EVERY = 7
+const BURST_WINDUP = 1.1
+const BURST_RADIUS = 1.8
+const BURST_DAMAGE = 22
+
+/** Host: the Coast's clocks for the stage the party is on, and the blows whose time has come. */
+function tickCoastHost(s: Sim, dt: number, fighters: NetFighter[]) {
+  const g = s.gauntlet
+  if (!g || s.graceSeconds > 0) return
+  for (const si of liveStages(s)) {
+    const stage = g.stages[si]
+    if (stage.guns) tickCannons(s, si, stage, dt, fighters)
+    if (stage.hazard === 'tentacles') tickDeckHazard(s, si, dt, fighters)
+  }
+  for (let i = s.shells.length - 1; i >= 0; i--) {
+    const shell = s.shells[i]
+    shell.age += dt
+    if (shell.age < shell.flight) continue
+    strikeAround(shell.at, shell.radius, shell.damage, 0.9, fighters)
+    s.shells.splice(i, 1)
+  }
+  for (let i = s.bursts.length - 1; i >= 0; i--) {
+    const burst = s.bursts[i]
+    burst.age += dt
+    if (burst.age < burst.windup) continue
+    strikeAround(burst.at, burst.radius, burst.damage, 0.9, fighters)
+    s.bursts.splice(i, 1)
+  }
+}
+
+/** How close a hero walks to a chest to throw its lid. */
+const CHEST_REACH = 1.7
+
+/**
+ * Chests also roll gear for the opener as over an elite's body (a weapon their class wields, else a piece of the
+ * realm's armor) when this is on. Off for now: chests pay coins and a heart only.
+ */
+const CHEST_GEAR = false
+
+/** Host: a hero at a chest opens it, once: the party's coins and a heart spill at its foot, and everyone sees the lid go up. */
+function tickChests(s: Sim, fighters: NetFighter[]) {
+  for (let i = 0; i < s.chests.length; i++) {
+    const chest = s.chests[i]
+    if (chest.opened) continue
+    const opener = fighters.find((f) => f.health > 0 && Math.hypot(f.position.x - chest.x, f.position.z - chest.z) <= CHEST_REACH)
+    if (!opener) continue
+    chest.opened = true
+    // A chest is worth a handful of kills: twelve to twenty coins at the level's rate, and a heart.
+    const coin = Math.round((12 + Math.floor(Math.random() * 9)) * s.coinScale)
+    publishLoot(s.party, chest.x, chest.z, coin, 1, '', false, 0)
+    const cid = CHEST_GEAR ? heroMembers((id) => id === opener.address)[0]?.cid ?? (opener.address === localAddress() ? getPlayerCharacterState().characterId : undefined) : undefined
+    if (cid) {
+      const loot = rollWeaponLoot('elite', s.level.id, s.diff.id, Math.random, weaponPoolFor([cid]))
+      if (loot.id) publishLoot(s.party, chest.x, chest.z, 0, 0, loot.id, false, loot.up, opener.address, newGearUid())
+      else {
+        const armor = rollArmorDrop('elite', ARMOR_DROP_REALMS[s.level.realm] as ArmorRealm[], Math.random, (piece) => classAllowsArmor(cid, piece.hero))
+        if (armor) publishLoot(s.party, chest.x + 0.4, chest.z - 0.4, 0, 0, armor, false, rollArmorRank('elite', s.diff.id), opener.address, newGearUid())
+      }
+    }
+    emitEnemyFx({ kind: 'chest', i, j: -1, x: chest.x, y: simFloorY(), z: chest.z, tx: 0, ty: 0, tz: 0, r: 0 })
+  }
+}
+
+/** Client (and solo host): the lid goes up: the closed chest is swapped for its opened twin, gold glitters out of it. */
+function presentChestOpen(i: number, at: Vector3) {
+  const chest = sim?.chests[i]
+  if (chest) {
+    chest.opened = true
+    const entity = getDungeonState().instance?.tagged[chest.tag]
+    if (entity !== undefined && GltfContainer.has(entity)) GltfContainer.getMutable(entity).src = chest.openSrc
+  }
+  fxMagicBurst(Vector3.create(at.x, at.y + 0.6, at.z), Color4.create(1, 0.85, 0.35, 1), 0.7)
+  fxGlitter(Vector3.create(at.x, at.y + 0.8, at.z), Color4.create(1, 0.85, 0.4, 1))
+  fxSound('chest', 0.9)
+}
+
+/** Everyone standing in the circle takes the blow, knocked away from its centre. */
+function strikeAround(at: Vector3, radius: number, damage: number, stagger: number, fighters: NetFighter[]) {
+  for (const fighter of fighters) {
+    if (fighter.health <= 0) continue
+    const dx = fighter.position.x - at.x
+    const dz = fighter.position.z - at.z
+    if (Math.sqrt(dx * dx + dz * dz) > radius || Math.abs(fighter.position.y - at.y) > COMBAT_RULES.maximumVerticalReach) continue
+    strikeFighter(fighter, damage, stagger, Math.atan2(dx, dz))
+  }
+}
+
+/** The heroes standing in a stage's room. */
+function fightersInStage(s: Sim, si: number, fighters: NetFighter[]): NetFighter[] {
+  const stages = s.gauntlet?.stages ?? []
+  return fighters.filter((f) => {
+    if (f.health <= 0) return false
+    const c = simCell(f.position.x, f.position.z)
+    return stageAtCell(stages, c.cx, c.cy) === si
+  })
+}
+
+/** Host: each gun with a living gunner fires on its own clock at a hero in the room. */
+function tickCannons(s: Sim, si: number, stage: Stage, dt: number, fighters: NetFighter[]) {
+  const g = s.gauntlet!
+  const guns = stage.guns!
+  for (let k = 0; k < guns.length; k++) {
+    const gunner = s.enemies.find((e) => e.stage === si && e.gun === k)
+    if (!gunner || gunner.dead || gunner.asleep) continue
+    const key = `${si}:${k}`
+    // The first shot waits on the battery's reveal (or a beat), the guns staggered so they never fire as one.
+    // The first shot waits on the stage's show (the battery's first gun fires as the camera comes back; the deck's a beat after), the guns staggered so they never fire as one.
+    let cool = g.gunCool[key] ?? (stage.intro === 'deck' ? DECK_INTRO_SECONDS + 0.8 : stage.intro === 'cave' ? CAVE_INTRO_SECONDS - 0.5 : 1.5) + k * 1.2
+    cool -= dt
+    if (cool > 0) {
+      g.gunCool[key] = cool
+      continue
+    }
+    const pool = fightersInStage(s, si, fighters)
+    if (pool.length === 0) {
+      g.gunCool[key] = 1
+      continue
+    }
+    const mark = pool[Math.floor(Math.random() * pool.length)]
+    // Laid at the hero's feet, a little off: a hero who keeps moving is a hero the ball misses.
+    const at = Vector3.create(mark.position.x + (Math.random() - 0.5) * 1.6, simFloorY(), mark.position.z + (Math.random() - 0.5) * 1.6)
+    const muzzle = gunMuzzle(guns[k])
+    s.shells.push({ at, age: 0, flight: CANNON_FLIGHT, radius: CANNON_RADIUS, damage: Math.round(CANNON_DAMAGE * s.damageScale) })
+    emitEnemyFx({ kind: 'cannon', i: enemyIndex(gunner), j: k, x: at.x, y: at.y, z: at.z, tx: muzzle.x, ty: muzzle.y, tz: muzzle.z, r: CANNON_RADIUS })
+    gunner.castTimer = elapsed
+    if (!gunner.swing && gunner.stagger <= 0) playMotion(gunner, 'menace_enter', true)
+    g.gunCool[key] = CANNON_EVERY + Math.random() * 1.5
+  }
+}
+
+/** Host: while the deck's boss stands, the Kraken under the ship reaches up through the planks near a hero. */
+function tickDeckHazard(s: Sim, si: number, dt: number, fighters: NetFighter[]) {
+  const g = s.gauntlet!
+  if (!s.enemies.some((e) => e.stage === si && e.boss && !e.asleep && !e.dead)) return
+  g.burstIn -= dt
+  if (g.burstIn > 0) return
+  const pool = fightersInStage(s, si, fighters)
+  if (pool.length === 0) {
+    g.burstIn = 1
+    return
+  }
+  const mark = pool[Math.floor(Math.random() * pool.length)]
+  let at = Vector3.create(mark.position.x, simFloorY(), mark.position.z)
+  for (let tries = 0; tries < 6; tries++) {
+    const a = Math.random() * Math.PI * 2
+    const r = 1.3 + Math.random() * 1.1
+    const x = mark.position.x + Math.sin(a) * r
+    const z = mark.position.z + Math.cos(a) * r
+    if (canStand(x, z)) {
+      at = Vector3.create(x, simFloorY(), z)
+      break
+    }
+  }
+  s.bursts.push({ at, age: 0, windup: BURST_WINDUP, radius: BURST_RADIUS, damage: Math.round(BURST_DAMAGE * s.damageScale) })
+  emitEnemyFx({ kind: 'burst', i: -1, j: -1, x: at.x, y: at.y, z: at.z, tx: 0, ty: 0, tz: 0, r: BURST_RADIUS })
+  g.burstIn = BURST_EVERY + Math.random() * 3
+}
+
+/** The gunner: stands to his gun (tickCannons fires it); boarders at arm's length get his blade. */
+function updateGunner(e: Enemy, dt: number, target: NetFighter, fighters: NetFighter[]) {
+  const d = combatDistance(e, target)
+  if (!e.swing && e.stagger <= 0) faceTarget(e, target)
+  if (d <= GUNNER_DRAW || e.swing) {
+    const decision = updateRivalBrain(e.brain, dt, d, canStartAttack(e), e.archetype.profile)
+    e.blocking = decision.block
+    if (decision.telegraph) state.telegraph = decision.telegraph
+    meleeDecision(e, decision)
+    advanceSwing(e, dt, target, fighters)
+    if (e.health > 0 && !e.swing && e.stagger <= 0) playMotion(e, e.blocking ? 'block' : 'combat_idle')
+  } else {
+    e.blocking = false
+    e.announced = false
+    hideDecals(e)
+    resetRivalBrain(e.brain)
+    // The firing gesture plays out before he settles back to his piece.
+    if (e.health > 0 && e.stagger <= 0 && elapsed - e.castTimer > 1.2) playMotion(e, 'combat_idle')
+  }
+  syncTransform(e, dt)
+}
+
+/** The Kraken's arm: up, slamming whoever stands in reach; diving and coming up beside the nearest hero when nobody does. */
+function updateTentacle(e: Enemy, dt: number, target: NetFighter, fighters: NetFighter[]) {
+  const t = e.tent ?? (e.tent = { phase: 'rising', t: 0, idle: 0 })
+  t.t += dt
+  switch (t.phase) {
+    case 'rising':
+      // Uncurling as it comes up (menace_enter, set by wake or the rise fx).
+      if (t.t >= TENT_RISE) {
+        t.phase = 'up'
+        t.t = 0
+        t.idle = 0
+        e.castTimer = TENT_SLAM_EVERY * 0.5
+        playMotion(e, 'menace')
+      }
+      break
+    case 'up': {
+      faceTarget(e, target)
+      if (t.slam) {
+        t.slam.age += dt
+        if (t.slam.age >= TENT_SLAM_WINDUP) {
+          strikeAround(t.slam.at, TENT_SLAM_RADIUS, Math.round(TENT_DAMAGE * e.archetype.damageScale * (sim?.damageScale ?? 1)), 0.8, fighters)
+          t.slam = undefined
+          e.castTimer = 0
+          // The whip clip (attack_heavy) lands at the wind-up and takes this long to recover.
+          e.tentClipUntil = elapsed + 0.6
+        }
+        break
+      }
+      // Back to hunting once a slam's recovery or a shudder has played out.
+      if (e.motion !== 'menace' && elapsed >= e.tentClipUntil) playMotion(e, 'menace')
+      e.castTimer += dt
+      // An arm over the ship's side leans in further than one standing on the rock.
+      const reach = sim?.gauntlet?.stages[e.stage]?.rails ? TENT_RAIL_REACH : TENT_REACH
+      const near = fighters.filter((f) => f.health > 0 && combatDistance(e, f) <= reach)
+      if (near.length) {
+        t.idle = 0
+        if (e.castTimer >= TENT_SLAM_EVERY) {
+          const mark = near[Math.floor(Math.random() * near.length)]
+          const at = Vector3.create(mark.position.x, simFloorY(), mark.position.z)
+          t.slam = { at, age: 0 }
+          playMotion(e, 'attack_heavy', true)
+          emitEnemyFx({ kind: 'tentacle_slam', i: enemyIndex(e), j: -1, x: at.x, y: at.y, z: at.z, tx: 0, ty: 0, tz: 0, r: TENT_SLAM_RADIUS })
+        }
+      } else {
+        t.idle += dt
+        if (t.idle >= TENT_IDLE_DIVE) {
+          t.phase = 'diving'
+          t.t = 0
+          playMotion(e, 'stun', true)
+          emitEnemyFx({ kind: 'tentacle_dive', i: enemyIndex(e), j: -1, x: e.position.x, y: e.position.y, z: e.position.z, tx: 0, ty: 0, tz: 0, r: 0 })
+        }
+      }
+      break
+    }
+    case 'diving':
+      if (t.t >= TENT_DIVE) {
+        const spot = tentacleSpot(e, target)
+        if (spot) {
+          e.position = spot
+          e.home = { position: Vector3.clone(spot), facing: e.facing }
+        }
+        t.phase = 'rising'
+        t.t = 0
+        playMotion(e, 'menace_enter', true)
+        emitEnemyFx({ kind: 'tentacle_rise', i: enemyIndex(e), j: -1, x: e.position.x, y: e.position.y, z: e.position.z, tx: 0, ty: 0, tz: 0, r: 0 })
+      }
+      break
+  }
+  syncTransform(e, dt)
+}
+
+/** Ground beside the hero for the arm to come up through: in the stage's room, standable, clear of the other arms. */
+function tentacleSpot(e: Enemy, target: NetFighter): Vector3 | undefined {
+  if (!sim?.gauntlet) return undefined
+  const stages = sim.gauntlet.stages
+  const rails = stages[e.stage]?.rails
+  if (rails) {
+    // Over the side: the free rail nearest the mark on the arm's own side of the ship, so it works its way along after
+    // the party but never crosses over; the arms laid on the far side stay there, and the deck is pressed from both.
+    const stage = stages[e.stage]
+    const own = simCell(e.position.x, e.position.z)
+    const side = railInboardAt(stage, own.cx, own.cy)
+    let best: Vector3 | undefined
+    let bestD = Infinity
+    for (const [cx, cy] of rails) {
+      const there = railInboardAt(stage, cx, cy)
+      if (side && there && (side.x !== there.x || side.z !== there.z)) continue
+      const c = cellCenter(sim.style, cx, cy)
+      const spot = Vector3.create(c.x, simFloorY(), c.z)
+      if (Vector3.distance(spot, e.position) < 1) continue
+      if (sim.enemies.some((o) => o !== e && !o.dead && !o.asleep && o.archetype.kind === 'tentacle' && Vector3.distance(o.position, spot) < 2)) continue
+      const d = Math.hypot(target.position.x - spot.x, target.position.z - spot.z)
+      if (d < bestD) {
+        bestD = d
+        best = spot
+      }
+    }
+    return best
+  }
+  const start = Math.random() * Math.PI * 2
+  for (let i = 0; i < 10; i++) {
+    const a = start + (i / 10) * Math.PI * 2
+    const r = 2.8 + (i % 3) * 0.4
+    const x = target.position.x + Math.sin(a) * r
+    const z = target.position.z + Math.cos(a) * r
+    if (!canStand(x, z)) continue
+    const c = simCell(x, z)
+    if (stageAtCell(stages, c.cx, c.cy) !== e.stage) continue
+    const spot = Vector3.create(x, simFloorY(), z)
+    if (sim.enemies.some((o) => o !== e && !o.dead && !o.asleep && o.archetype.kind === 'tentacle' && Vector3.distance(o.position, spot) < 2)) continue
+    return spot
+  }
+  return undefined
+}
+
+/** Host: the boss has a fall to spare. Back to his post at full health, his next wave called, the room told. */
+function rally(e: Enemy) {
+  if (!sim) return
+  e.lives--
+  e.health = e.maxHealth
+  e.swing = undefined
+  e.slamming = false
+  e.blocking = false
+  e.stagger = 0
+  e.recovery = 0
+  e.rollSeconds = 0
+  e.hyperArmor = false
+  hideDecals(e)
+  if (e.bossBrain) resetBossBrain(e.bossBrain)
+  const fell = Vector3.clone(e.position)
+  e.position = Vector3.clone(e.home.position)
+  e.facing = e.home.facing
+  e.engaged = true
+  e.returningHome = false
+  e.strayed = false
+  // The second round is fought from the helm with the guns doing the work; the last on his feet beside his mates.
+  e.holdsPost = e.lives === 2
+  const g = sim.gauntlet
+  if (g && e.stage >= 0) {
+    const awake = sim.enemies.filter((o) => o.stage === e.stage && !o.asleep)
+    const nextWave = Math.max(...awake.map((o) => o.wave)) + 1
+    if (nextWave < g.stages[e.stage].waves.length) wakeWave(sim, e.stage, nextWave)
+  }
+  e.swing = createSwing('roar', elapsed)
+  playMotion(e, 'roar', true)
+  emitEnemyFx({ kind: 'rally', i: enemyIndex(e), j: e.lives, x: e.position.x, y: e.position.y, z: e.position.z, tx: fell.x, ty: fell.y, tz: fell.z, r: 0 })
+  syncTransform(e)
+  console.log(`[Server] run ${sim.party}: ${e.archetype.name} rallies, ${e.lives} live(s) left`)
+}
+
+/** Client: a cannonball in the air and the ring where it lands; a tentacle's slam marked on the ground. */
+type Shell = { from: Vector3; at: Vector3; radius: number; age: number; ball: Entity; decal: Decal }
+type SlamMark = { at: Vector3; radius: number; age: number; decal: Decal }
+const shells: Shell[] = []
+const slams: SlamMark[] = []
+const SEA_GREEN = Color3.create(0.25, 0.95, 0.8)
+
+function ironBall(at: Vector3): Entity {
+  const entity = engine.addEntity()
+  Transform.create(entity, { position: at, scale: Vector3.create(0.34, 0.34, 0.34) })
+  MeshRenderer.setSphere(entity)
+  Material.setPbrMaterial(entity, { albedoColor: Color4.create(0.08, 0.08, 0.09, 1), metallic: 0.8, roughness: 0.45, castShadows: false })
+  return entity
+}
+
+function tickCoastFx(dt: number) {
+  for (let i = shells.length - 1; i >= 0; i--) {
+    const sh = shells[i]
+    sh.age += dt
+    const k = Math.min(1, sh.age / CANNON_FLIGHT)
+    // A lob: straight between the two in plan, an arc of a few metres in height.
+    const p = Vector3.lerp(sh.from, sh.at, k)
+    p.y += 4 * k * (1 - k) * 3.5
+    Transform.getMutable(sh.ball).position = p
+    updateDecal(sh.decal, true, sh.at, sh.radius, k, Color3.create(1, 0.45, 0.1))
+    if (k < 1) continue
+    fxSlam(sh.at, sh.radius)
+    fxExplosion(sh.at, sh.radius)
+    fxSound('explosion', 0.9)
+    const local = getPlayerCombatPose()
+    if (local) {
+      const d = Vector3.distance(local.position, sh.at)
+      if (d < 12) kickCrawlerCamera(Vector3.create(0, -Math.max(0.15, 0.5 - d * 0.035), 0.2))
+    }
+    engine.removeEntity(sh.ball)
+    destroyDecal(sh.decal)
+    shells.splice(i, 1)
+  }
+  for (let i = slams.length - 1; i >= 0; i--) {
+    const sl = slams[i]
+    sl.age += dt
+    updateDecal(sl.decal, true, sl.at, sl.radius, Math.min(1, sl.age / TENT_SLAM_WINDUP), SEA_GREEN)
+    if (sl.age < TENT_SLAM_WINDUP) continue
+    fxSlam(sl.at, sl.radius)
+    fxMagicBurst(Vector3.create(sl.at.x, sl.at.y + 0.3, sl.at.z), Color4.create(0.6, 0.95, 0.9, 1), 0.7)
+    fxSound('slam', 0.8)
+    const local = getPlayerCombatPose()
+    if (local) {
+      const d = Vector3.distance(local.position, sl.at)
+      if (d < 10) kickCrawlerCamera(Vector3.create(0, -Math.max(0.12, 0.42 - d * 0.035), 0.15))
+    }
+    destroyDecal(sl.decal)
+    slams.splice(i, 1)
+  }
+}
+
+/** Client: the tentacles' bodies, up out of the ground or back into it. */
+function tickTentacleBodies(s: Sim, dt: number) {
+  for (const e of s.enemies) {
+    if (e.archetype.kind !== 'tentacle' || e.loading !== 'ready') continue
+    const step = dt / TENT_RISE
+    e.tentUp = e.tentTarget > e.tentUp ? Math.min(e.tentTarget, e.tentUp + step) : Math.max(e.tentTarget, e.tentUp - step)
+    const k = e.tentUp
+    const up = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2
+    // The arm's writhing, slam and coil are its clips (scripts/rig-tentacle.py); the root only rises and faces its mark.
+    const body = Transform.getMutable(e.body)
+    const inboard = railInboard(s, e)
+    if (inboard) {
+      // Over a rail the arm stands in the sea, not on the air at deck height: its base a little further out and the
+      // water's drop down, bigger for the height it has to make up, leaning in over the rail toward its mark (within
+      // reason: never along the ship). The sim's reach and slams are still judged from the rail spot on deck.
+      const scale = e.archetype.scale * TENT_RAIL_SCALE
+      const height = TENT_BODY_HEIGHT * scale
+      const inYaw = Math.atan2(inboard.x, inboard.z)
+      let turn = e.facing - inYaw
+      while (turn > Math.PI) turn -= Math.PI * 2
+      while (turn < -Math.PI) turn += Math.PI * 2
+      const yaw = inYaw + Math.max(-TENT_RAIL_TURN, Math.min(TENT_RAIL_TURN, turn))
+      body.position = Vector3.create(-inboard.x * TENT_RAIL_OUT, -SEA_BELOW - height * (1 - up), -inboard.z * TENT_RAIL_OUT)
+      body.rotation = Quaternion.fromEulerDegrees(TENT_RAIL_LEAN, (yaw * 180) / Math.PI, 0)
+      body.scale = Vector3.create(scale, scale, scale)
+      // Its bar up where the fight is, over the rail, not down at its base in the water.
+      Transform.getMutable(e.healthBar.root).position = Vector3.create(0, (SEA_BELOW + 2.4) / scale, 0)
+      continue
+    }
+    const height = TENT_BODY_HEIGHT * e.archetype.scale
+    body.position = Vector3.create(0, -height * (1 - up), 0)
+    body.rotation = Quaternion.fromEulerDegrees(0, (e.facing * 180) / Math.PI, 0)
+  }
+}
+
+/** A rail arm's way in over the side: the unit step from its spot (just outboard of the stage's deck) toward the deck, or nothing for an arm on the ground. */
+function railInboard(s: Sim, e: Enemy): Vector3 | undefined {
+  const stage = e.stage >= 0 ? s.gauntlet?.stages[e.stage] : undefined
+  if (!stage?.rails) return undefined
+  const { cx, cy } = simCell(e.position.x, e.position.z)
+  return railInboardAt(stage, cx, cy)
+}
+
+function railInboardAt(stage: Stage, cx: number, cy: number): Vector3 | undefined {
+  const r = stage.rect
+  if (cy < r.y) return Vector3.create(0, 0, 1)
+  if (cy >= r.y + r.h) return Vector3.create(0, 0, -1)
+  if (cx < r.x) return Vector3.create(1, 0, 0)
+  if (cx >= r.x + r.w) return Vector3.create(-1, 0, 0)
+  return undefined
+}
+
+function clearCoastFx() {
+  for (const sh of shells) {
+    engine.removeEntity(sh.ball)
+    destroyDecal(sh.decal)
+  }
+  shells.length = 0
+  for (const sl of slams) destroyDecal(sl.decal)
+  slams.length = 0
 }
 
 function slam(e: Enemy, fighters: NetFighter[]) {
@@ -4038,7 +4998,8 @@ function applyHeroHit(hit: HeroHit) {
     return
   }
   if (hit.dodged) {
-    playerDodgedHit()
+    // (A blow that passed through during a shot is nothing to show: the hero was held, not rolling.)
+    if (!cinematicPlaying()) playerDodgedHit()
     return
   }
   const pose = getPlayerCombatPose()
@@ -4081,7 +5042,7 @@ function applyEnemySnapshots(party: string, list: EnemySnap[]) {
   for (const snap of list) {
     const e = clientSim.enemies[snap.i]
     if (!e) continue
-    e.position = Vector3.create(snap.x, COURTYARD.characterFloorY, snap.z)
+    e.position = Vector3.create(snap.x, simFloorY(), snap.z)
     e.facing = snap.f
     e.health = snap.h
     e.engaged = snap.engaged
@@ -4304,7 +5265,7 @@ function move(e: Enemy, x: number, z: number) {
     const nx = from.x + dx
     const nz = from.z + dz
     if (!canStand(nx, nz) || !canCross(from.x, from.z, nx, nz)) return false
-    e.position = Vector3.create(nx, COURTYARD.characterFloorY, nz)
+    e.position = Vector3.create(nx, simFloorY(), nz)
     return true
   }
   if (attempt(x, z)) return

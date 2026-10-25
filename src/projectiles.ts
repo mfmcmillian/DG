@@ -17,7 +17,7 @@ import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { BladeTint, bladeTintFor, HOSTILE_TINT } from './bladeTrail'
 import { HeroAttackMotion } from './combatActions'
 import { fxBladeFlecks, fxImpact, fxMagicBurst, fxSlam, fxSound } from './combatFx'
-import { COURTYARD } from './courtyard'
+import { COURTYARD, floorY } from './courtyard'
 import { isDungeonFloor } from './dungeon'
 import { ProjectileKind, ShotProfile } from './heroClasses'
 
@@ -302,7 +302,7 @@ function updateProjectiles(dt: number) {
         break
       }
       // Off the dungeon floor: into rock or a wall. Into the ground or the ceiling too.
-      if (!isDungeonFloor(at.x, at.z) || at.y < COURTYARD.characterFloorY || at.y > COURTYARD.wallHeight) {
+      if (!isDungeonFloor(at.x, at.z) || at.y < floorY() || at.y > floorY() + COURTYARD.wallHeight) {
         strike(p, at)
         stopped = true
         break
@@ -350,7 +350,7 @@ function land(p: Projectile, at: Vector3, hit: ProjectileTarget, targets: Projec
     fxImpact(at, p.finisher || !!p.burst, false)
     // An explosive arrow: the blast, dust and all.
     if (p.burst) {
-      fxSlam(Vector3.create(at.x, Math.max(COURTYARD.characterFloorY, at.y - 1), at.z), p.burst)
+      fxSlam(Vector3.create(at.x, Math.max(floorY(), at.y - 1), at.z), p.burst)
       fxMagicBurst(at, Color4.create(1, 0.6, 0.25, 1), p.burst)
       fxSound('slam', 0.6)
     }

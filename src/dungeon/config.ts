@@ -1,8 +1,26 @@
 import { BOG_TEXTURES, BRICK_TEXTURE, CASTLE_TEXTURES, COAST_TEXTURES, CRYPT_TEXTURES, FLOOR_TEXTURE, FORGE_TEXTURES, KIT, KitId, PASS_TEXTURES, PIT_TEXTURES } from './kit'
 import { RoomKind } from './generator'
+import scene from '../../scene.json'
 
-/** The plot is 10 x 10 parcels = 160 m, base at the south-west corner. */
+/**
+ * The realms' square: 160 m, its south-west corner at the scene origin (the
+ * base parcel). Every realm but the Coast lays out inside it.
+ */
 export const SCENE_SIZE = 160
+/**
+ * The plot itself, in metres from the origin: every parcel in scene.json. It
+ * runs well past the realms' square on every side so the Drowned Coast's sea
+ * (src/sea.ts) can go on to where the overhead camera stops seeing it instead
+ * of ending in a line of sky; the Explorer clips anything outside the parcels.
+ */
+export const PLOT = plotBounds()
+
+function plotBounds(): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  const parcels = scene.scene.parcels.map((p) => p.split(',').map(Number))
+  const xs = parcels.map(([x]) => x)
+  const zs = parcels.map(([, y]) => y)
+  return { minX: Math.min(...xs) * 16, maxX: (Math.max(...xs) + 1) * 16, minZ: Math.min(...zs) * 16, maxZ: (Math.max(...zs) + 1) * 16 }
+}
 /**
  * The hall, the Pit and the generated styles were laid out when the scene was
  * 6 x 6 and are centred in that 96 m square still (their furniture, folk and
@@ -72,6 +90,14 @@ export interface DungeonStyle {
   floorTexture: string
   floorMetres?: number
   ceilingTexture?: string
+  /** Floor textures an authored layout gives its own rooms (Room.floor), so the preloader fetches them with the realm. */
+  roomTextures?: string[]
+  /**
+   * Normal maps by colour texture (floor, room floors, the island rock): the
+   * overhead light then picks out planks, flagstone joints and pebbles that
+   * a flat colour map leaves looking like painted card.
+   */
+  normals?: Record<string, string>
   /** Combat-room floor trap mesh; the generator plants one cell per combat room. */
   trap?: KitId
   /**
@@ -88,6 +114,19 @@ export interface DungeonStyle {
    * (a 5 m length of deck on pilings, top at y = 0) stands on every cell instead.
    */
   island?: { depth: number; texture: string; pier?: KitId }
+  /**
+   * Height of the floor above the scene origin (default 0). The Explorer's
+   * scene shader discards everything under y = 0, so a realm that wants
+   * cliffs and mist to show beneath its floor must stand that high: the
+   * dungeon root, the backdrop, spawns and every floor-level pose move up by
+   * this much (src/courtyard.ts floorY()).
+   */
+  floorY?: number
+}
+
+/** How far a style's floor stands above the scene origin. */
+export function floorLift(style: DungeonStyle): number {
+  return style.floorY ?? 0
 }
 
 /**
@@ -188,20 +227,23 @@ const ISLE_STYLE: DungeonStyle = {
 }
 
 /**
- * The Drowned Coast, drawn by hand in ./coast.ts: sea stacks in the mist
- * joined by piers, the Admiral's flagship moored at the last of them. Synty's
+ * The Drowned Coast, drawn by hand in ./coast.ts: sea stacks and tide-washed
+ * rock joined by piers and rope bridges, from the bare Teeth far out to the
+ * Admiral's flagship aground on the shelf, her deck the last fight. Synty's
  * Pirate Realm (scripts/realms/coast.json) on the Skyhold's island plumbing:
- * each islet is a block of rock faced with sea cliff under a sand top, every
- * edge is a dock railing the overhead camera sees over, the piers between the
- * islets are wooden decks on pilings with nothing under them but mist
- * (src/seaMist.ts), and a pair of lantern pilings marks each pier's end.
+ * each islet is a block of rock faced with sea cliff under its own ground
+ * (rock, flagstones, shingle, planks, sand: Room.floor), every edge is a
+ * railing the overhead camera sees over, the piers between the islets are
+ * wooden decks on pilings standing in the sea (src/sea.ts, 5 m below the
+ * decks), and a pair of lantern pilings marks each pier's end. The only realm
+ * laid out past the 160 m square: 240 m of islets, the plot's sea all round.
  */
 const COAST_STYLE: DungeonStyle = {
   id: 'coast',
   label: 'The Drowned Coast',
   tile: 5,
-  size: 32,
-  span: SCENE_SIZE,
+  size: 48,
+  span: 240,
   wallHeight: 1.5,
   entranceSize: 2,
   minLeaf: 4,
@@ -229,8 +271,22 @@ const COAST_STYLE: DungeonStyle = {
   torchLightColor: [1, 0.78, 0.5],
   floorTexture: COAST_TEXTURES.floor,
   floorMetres: 4,
+  // Each islet has its own ground (./coast.ts): bare rock, the lighthouse's flags, the cave's shingle, dock and deck planks.
+  roomTextures: [COAST_TEXTURES.rock_flat, COAST_TEXTURES.tiles, COAST_TEXTURES.pebbles, COAST_TEXTURES.planks_grey, COAST_TEXTURES.planks],
+  normals: {
+    [COAST_TEXTURES.floor]: COAST_TEXTURES.floor_n,
+    [COAST_TEXTURES.rock]: COAST_TEXTURES.rock_n,
+    [COAST_TEXTURES.rock_flat]: COAST_TEXTURES.rock_flat_n,
+    [COAST_TEXTURES.tiles]: COAST_TEXTURES.tiles_n,
+    [COAST_TEXTURES.pebbles]: COAST_TEXTURES.pebbles_n,
+    [COAST_TEXTURES.planks_grey]: COAST_TEXTURES.planks_grey_n,
+    [COAST_TEXTURES.planks]: COAST_TEXTURES.planks_n
+  },
   camera: { height: 18, pitch: 50 },
-  island: { depth: 10, texture: COAST_TEXTURES.rock, pier: 'coast_bridge' }
+  island: { depth: 10, texture: COAST_TEXTURES.rock, pier: 'coast_bridge' },
+  // Over the water, not in it: the cliffs and the sea lie below the decks,
+  // and the Explorer draws nothing under y = 0.
+  floorY: 8
 }
 
 export const STYLES: Record<StyleId, DungeonStyle> = {
@@ -625,7 +681,7 @@ export function styleGeneratorOptions(style: DungeonStyle) {
 
 /** Floor (and ceiling) textures one style actually draws. */
 export function styleTexturesFor(style: DungeonStyle): string[] {
-  const out = [style.floorTexture]
+  const out = [style.floorTexture, ...(style.roomTextures ?? [])]
   if (style.ceilingTexture) out.push(style.ceilingTexture)
   return out
 }

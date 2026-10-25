@@ -60,7 +60,7 @@ export const REALMS: RealmDefinition[] = [
     blurb: 'A shrine fortress beyond the eastern sea. Lacquered plate and very sharp steel.'
   },
   {
-    id: 'coast', name: 'The Drowned Coast', style: 'open', packs: 'Pirate Captains', comingSoon: true,
+    id: 'coast', name: 'The Drowned Coast', style: 'open', packs: 'Pirate Captains',
     blurb: 'A smugglers\' harbour of wrecks and sea caves. Cutlasses, powder and the Admiral\'s flag.'
   },
   {
@@ -92,6 +92,12 @@ export type LevelDefinition = {
    * and the ladder steps over it, so a clear below never lands a party here.
    */
   hidden?: boolean
+  /**
+   * Put away: shown to nobody, not in a preview nor with developer tools, not
+   * preloaded, never picked (set `hidden` as well so the ladder steps over it).
+   * It keeps its id so saved progress arrays stay aligned.
+   */
+  shelved?: boolean
 }
 
 export const LEVELS: LevelDefinition[] = [
@@ -118,12 +124,13 @@ export const LEVELS: LevelDefinition[] = [
   {
     id: 4, realm: 'fortress', name: 'The Skyhold', seed: 7077, style: 'isle',
     blurb: 'The Warlord\'s eyrie: courts and ramparts on a rock above the clouds, bridges between them, the keep gate at the top. Twelve minutes.',
-    health: 2.0, damage: 1.7, coins: 3, seconds: 720, hidden: true
+    health: 2.0, damage: 1.7, coins: 3, seconds: 720, hidden: true, shelved: true
   },
   {
     id: 5, realm: 'coast', name: 'The Drowned Coast', seed: 8088, style: 'coast',
-    blurb: 'Sea stacks in the mist: the wreck, the smugglers\' dock, the sea cave and its hoard, the Admiral at his quay with the flagship alongside. Twelve minutes.',
-    health: 2.2, damage: 1.8, coins: 3.2, seconds: 720, hidden: true
+    // Drawn for a party of eight: ten fights, every one growing with the setting and the party (src/dungeon/coast.ts).
+    blurb: 'Sea stacks in the mist: the wreck, the smugglers\' dock, the sea cave and its hoard, the Admiral at his quay with the flagship alongside. For a full party. Twenty minutes.',
+    health: 2.2, damage: 1.8, coins: 3.2, seconds: 1200
   }
 ]
 
@@ -246,9 +253,10 @@ export function nextLevel(level: number): LevelDefinition | undefined {
   return LEVELS.find((l) => l.id > level && !l.hidden)
 }
 
-/** The level before this one on the linear ladder, or undefined for the first. */
+/** The level before this one on the linear ladder (hidden ones skipped, as nextLevel skips them), or undefined for the first. */
 export function previousLevel(level: number): LevelDefinition | undefined {
-  return level > 0 && level < LEVELS.length ? LEVELS[level - 1] : undefined
+  for (let i = Math.min(level, LEVELS.length) - 1; i >= 0; i--) if (!LEVELS[i].hidden) return LEVELS[i]
+  return undefined
 }
 
 export const MAX_PARTY = 8
@@ -285,9 +293,12 @@ export function difficultyById(id: number): DifficultyDefinition {
 /**
  * Progress is one number per level id: 0 = never cleared, n = cleared up to
  * difficulty n-1. One linear ladder: each later level opens once the one
- * before it has been cleared. Developer tools skip this gate without writing clears.
+ * before it has been cleared; a hidden level (a map still being built) is not
+ * a rung, so the one after it opens on the clear below it (the Coast on the
+ * Crypt's, while the Skyhold is hidden). Developer tools skip this gate without writing clears.
  */
 export function levelUnlocked(progress: readonly number[], level: number): boolean {
   if (level <= 0) return true
-  return (progress[level - 1] ?? 0) > 0
+  const before = previousLevel(level)
+  return !before || (progress[before.id] ?? 0) > 0
 }

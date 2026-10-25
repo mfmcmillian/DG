@@ -31,8 +31,8 @@ export type Archetype = {
   posted?: boolean
   /** Armor to wear instead of the character's current default outfit (fortress looks are pinned to the Starter sets). */
   armor?: Omit<EquipmentLoadout, 'weapon'>
-  /** Bogmaw's specialists (src/dungeonEnemies.ts, goblin section); melee when absent. */
-  kind?: 'archer' | 'bomber' | 'shaman' | 'totem'
+  /** Bogmaw's specialists (src/dungeonEnemies.ts, goblin section) and the Coast's gunner and Kraken tentacle; melee when absent. */
+  kind?: 'archer' | 'bomber' | 'shaman' | 'totem' | 'gunner' | 'tentacle'
   /** Never leaves its post or yields to body separation. */
   anchored?: boolean
   /** Public-event rules: crowd poise, wide slam, hellfire, and timed add waves. */
@@ -68,6 +68,10 @@ export type Roster = {
   totem?: Archetype
   /** A warden room's big body (the Crypt's Gargoyle); the grown guard stands in where a roster has none. */
   beast?: Archetype
+  /** The Coast's: the man at a stage's gun, the Kraken's arm, a boss's lieutenant. */
+  gunner?: Archetype
+  tentacle?: Archetype
+  mate?: Archetype
 }
 
 const FORTRESS: Roster = {
@@ -295,7 +299,77 @@ export const RISING_GARGOYLE: Archetype = {
   profile: { blockChance: 0.12, pace: 0.75, pattern: ['slam', 'attack_heavy', 'attack_light', 'slam', 'attack_heavy', 'slam'], slamRange: 6 },
   role: 'boss', raidBoss: true
 }
-const RISING: Roster = { ...CRYPT, boss: RISING_GARGOYLE }
+/**
+ * Chapter III (Oct 24): Morvane the Lich out of his Vault, the master who
+ * raises the dead himself, at the raid's scale. Quicker on his feet than the
+ * stone was and the heaviest hand of the three, with less health than the
+ * Gargoyle to pay for it.
+ */
+export const RISING_LICH: Archetype = {
+  name: 'Morvane the Lich', characterId: 'dk-darklord', weapon: 'dk-scythe-01', health: 4400, scale: 2.6, damageScale: 2.8,
+  aggro: 20, leash: 45, speed: 0.95,
+  profile: { blockChance: 0.1, pace: 0.8, pattern: ['attack_light', 'attack_heavy', 'slam', 'attack_light2', 'slam'], slamRange: 5.5 },
+  role: 'boss', raidBoss: true
+}
+/** The Rising's masters by chapter (src/shared/gravewatch.ts risingChapter): index 0 is Chapter I. */
+export const RISING_BOSSES: readonly Archetype[] = [RISING_DEMON, RISING_GARGOYLE, RISING_LICH]
+
+// The Drowned Coast's pirates: Sidekick characters in the wardrobe's Pirate
+// Realm sets (Freebooter, Corsair, Buccaneer, Admiral) with the pack's cutlass
+// in hand. Blackbeard (`boss`) is beaten three times on his deck
+// (src/dungeon/coast.ts COAST_STAGES, `lives`); his first mates (`mate`) come
+// up for the last of them. Gunners hold a stage's guns and fire them
+// (src/dungeonEnemies.ts, Coast section); the Kraken's tentacle is a kit prop
+// standing in as a body (src/equipmentAvatar.ts SOLID_BODIES), scaled there,
+// which rises, slams, dives and comes up again nearer the party.
+const FREEBOOTER: Omit<EquipmentLoadout, 'weapon'> = {
+  head: 'freebooter-head', chest: 'freebooter-chest', shoulders: 'freebooter-shoulders', hands: 'freebooter-hands', legs: 'freebooter-legs', boots: 'freebooter-boots'
+}
+const CORSAIR: Omit<EquipmentLoadout, 'weapon'> = {
+  head: 'corsair-head', chest: 'corsair-chest', shoulders: 'corsair-shoulders', hands: 'corsair-hands', legs: 'corsair-legs', boots: 'corsair-boots'
+}
+const BUCCANEER: Omit<EquipmentLoadout, 'weapon'> = {
+  head: 'buccaneer-head', chest: 'buccaneer-chest', shoulders: 'buccaneer-shoulders', hands: 'buccaneer-hands', legs: 'buccaneer-legs', boots: 'buccaneer-boots'
+}
+const ADMIRAL: Omit<EquipmentLoadout, 'weapon'> = {
+  head: 'admiral-head', chest: 'admiral-chest', shoulders: 'none-shoulders', hands: 'admiral-hands', legs: 'admiral-legs', boots: 'admiral-boots'
+}
+
+const COAST: Roster = {
+  striker: {
+    name: 'Corsair', characterId: 'striker', weapon: 'pi-sword-01', health: 110, scale: 1.02, damageScale: 1.15,
+    aggro: 7, leash: 12, speed: 1.18, profile: { blockChance: 0.15, pace: 0.8 }, role: 'grunt', armor: CORSAIR
+  },
+  scout: {
+    name: 'Freebooter', characterId: 'scout', weapon: 'pi-sword-01', health: 88, scale: 0.97, damageScale: 0.92,
+    aggro: 8, leash: 12, speed: 1.28, profile: { blockChance: 0.18, pace: 0.88 }, role: 'grunt', armor: FREEBOOTER
+  },
+  guard: {
+    name: 'Bosun', characterId: 'vanguard', weapon: 'fk-hammer-04', health: 185, scale: 1.1, damageScale: 1.28,
+    aggro: 5.5, leash: 11, speed: 0.9, profile: { blockChance: 0.5, pace: 1.1 }, role: 'elite', armor: BUCCANEER
+  },
+  boss: {
+    name: 'Blackbeard', characterId: 'brute', weapon: 'pi-sword-01', health: 520, scale: 1.42,
+    damageScale: 1.85, aggro: 12, leash: 30, speed: 1.08,
+    profile: { blockChance: 0.12, pace: 0.8, pattern: ['attack_light', 'attack_light2', 'attack_heavy', 'slam'], slamRange: 3.8 },
+    role: 'boss', armor: ADMIRAL
+  },
+  // He stands at his gun and fires it; he only draws his blade on whoever comes to him.
+  gunner: {
+    name: 'Gunner', characterId: 'scout', weapon: 'pi-sword-01', health: 95, scale: 0.98, damageScale: 1.0,
+    aggro: 30, leash: 30, speed: 0, profile: { blockChance: 0.1, pace: 0.9 }, role: 'grunt', armor: FREEBOOTER, kind: 'gunner', anchored: true
+  },
+  tentacle: {
+    name: 'Kraken Tentacle', characterId: 'coast-tentacle', weapon: 'gb-club-02', health: 240, scale: 1.4, damageScale: 1.3,
+    aggro: 30, leash: 30, speed: 0, profile: { blockChance: 0, pace: 1 }, role: 'elite', kind: 'tentacle', anchored: true
+  },
+  mate: {
+    name: 'First Mate', characterId: 'vanguard', weapon: 'fk-axe-06', health: 300, scale: 1.18, damageScale: 1.45,
+    aggro: 12, leash: 30, speed: 1.0,
+    profile: { blockChance: 0.3, pace: 0.95, pattern: ['attack_light', 'attack_heavy', 'slam', 'attack_light2'], slamRange: 3.2 },
+    role: 'elite', armor: BUCCANEER
+  }
+}
 
 const BY_STYLE: Partial<Record<StyleId, Roster>> = {
   castle: CASTLE,
@@ -303,21 +377,23 @@ const BY_STYLE: Partial<Record<StyleId, Roster>> = {
   pass: PASS,
   bog: BOG,
   crypt: CRYPT,
-  yard: YARD
+  yard: YARD,
+  coast: COAST
 }
 
 export function rosterFor(style: StyleId): Roster {
   return BY_STYLE[style] ?? FORTRESS
 }
 
-/** The Rising's cast: the yard's dead under this chapter's master (RISING_GARGOYLE). */
-export function risingRoster(): Roster {
-  return RISING
+/** The Rising's cast: the yard's dead under the chapter's master (1 the Demon, 2 the Gargoyle, 3 the Lich; past the last, the last). */
+export function risingRoster(chapter: number): Roster {
+  const boss = RISING_BOSSES[Math.max(0, Math.min(RISING_BOSSES.length - 1, chapter - 1))]
+  return { ...CRYPT, boss }
 }
 
 export function allRosterArchetypes(): Archetype[] {
   const seen = new Set<Archetype>()
-  for (const roster of [FORTRESS, CASTLE, FORGE, PASS, BOG, CRYPT, YARD, RISING]) {
+  for (const roster of [FORTRESS, CASTLE, FORGE, PASS, BOG, CRYPT, YARD, ...RISING_BOSSES.map((_b, i) => risingRoster(i + 1)), COAST]) {
     seen.add(roster.striker)
     seen.add(roster.scout)
     seen.add(roster.guard)
@@ -328,6 +404,9 @@ export function allRosterArchetypes(): Archetype[] {
     if (roster.shaman) seen.add(roster.shaman)
     if (roster.totem) seen.add(roster.totem)
     if (roster.beast) seen.add(roster.beast)
+    if (roster.gunner) seen.add(roster.gunner)
+    if (roster.tentacle) seen.add(roster.tentacle)
+    if (roster.mate) seen.add(roster.mate)
   }
   return [...seen]
 }

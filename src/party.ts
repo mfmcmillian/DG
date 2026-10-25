@@ -6,7 +6,7 @@
 import { engine, InputModifier, PointerLock, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { markMilestone } from './clientInfo'
-import { devToolsOn } from './devAccess'
+import { devToolsOn, isPreview } from './devAccess'
 import { COURTYARD } from './courtyard'
 import { getDungeonState, loadDungeon } from './dungeon'
 import { YARD_RISING_ENTRY } from './dungeon/barrowYard'
@@ -24,6 +24,7 @@ import { t } from './i18n'
 import { getPickerState, setCharacterProgress } from './characterPicker'
 import { getPlayerCharacterState } from './playerCharacter'
 import { COMING_SOON, DIFFICULTIES, difficultyById, HUB_LEVEL, levelById, LEVELS, MAX_PARTY, RAID_PARTY, RealmDefinition, RISING_PARTY } from './shared/levels'
+import { ClearRecord, ClearRecords, mergeRecords, parseRecords, rankRun, recordKey } from './shared/ranks'
 import { fxSound } from './combatFx'
 import { beginSceneTransition } from './sceneTransitionUi'
 import { isTitleOpen } from './titleScreen'
@@ -48,19 +49,24 @@ export function getLobbyPick(): { level: number; diff: number } {
   return { level: visibleLevel(browsing ? pickLevel : party.level), diff: party.diff }
 }
 
-/** A hidden level is never shown (except to a developer with the tools on): the first page stands in for it. */
+/** Hidden levels (maps still being built) are on the war table in a local preview and for a developer with the tools on. */
+export function hiddenLevelsShown(): boolean {
+  return isPreview() || devToolsOn()
+}
+
+/** A hidden level is never shown (see hiddenLevelsShown), a shelved one nowhere: the first page stands in for it. */
 function visibleLevel(level: number): number {
-  return LEVELS[level]?.hidden && !devToolsOn() ? lobbyPages()[0] : level
+  const l = LEVELS[level]
+  return l && (l.shelved || (l.hidden && !hiddenLevelsShown())) ? lobbyPages()[0] : level
 }
 
 /**
  * Pages on the war table, as pick levels in order: every dungeon not hidden
- * (a developer with the tools on sees the hidden ones too, to judge a map
- * still being built), then the realms with no map yet
- * (COMING_SOON, numbered on past LEVELS), which cannot be picked for a party.
+ * (plus the hidden ones where hiddenLevelsShown), then the realms with no map
+ * yet (COMING_SOON, numbered on past LEVELS), which cannot be picked for a party.
  */
 export function lobbyPages(): number[] {
-  const pages = LEVELS.filter((l) => !l.hidden || devToolsOn()).map((l) => l.id)
+  const pages = LEVELS.filter((l) => !l.shelved && (!l.hidden || hiddenLevelsShown())).map((l) => l.id)
   for (let i = 0; i < COMING_SOON.length; i++) pages.push(LEVELS.length + i)
   return pages
 }
@@ -120,6 +126,10 @@ export type RunResult = {
   time: number
   slain: number
   total: number
+  /** The run's rank, an index into RANKS (src/shared/ranks.ts), judged from the same numbers the server saves. */
+  rank: number
+  /** The best at this level and difficulty before this run (undefined: first clear), to say when the run beat it. */
+  before: ClearRecord | undefined
   coins: number
   /** Weapon ids this hero unlocked during the run, in the order they were picked up. */
   found: string[]
@@ -140,6 +150,8 @@ type LobbyState = {
   silence: number
   /** Our level progress: one number per level, 0 = never cleared, n = cleared up to difficulty n-1. */
   progress: number[]
+  /** Our best clear time and rank per level and difficulty (src/shared/ranks.ts). */
+  records: ClearRecords
   /** The verdict of the run we just finished, while the party shows results. */
   result: RunResult | undefined
   /** The level the player is standing in (HUB_LEVEL.id in the hall). */
@@ -231,6 +243,8 @@ export function initializeParty() {
         state.gravecallerNew = true
       }
       state.progress = [...msg.progress]
+      // Merged, not replaced: a solo host (no Storage) judges from an empty slate and must not blank what the server sent.
+      state.records = mergeRecords(state.records, parseRecords(msg.records))
       setCharacterProgress(msg.progress)
     }
   })
@@ -321,9 +335,15 @@ export function getLobbyState(): Readonly<LobbyState> {
   return state
 }
 
-export function setProgress(progress: readonly number[]) {
+export function setProgress(progress: readonly number[], records?: ClearRecords) {
   state.progress = [...progress]
+  if (records) state.records = mergeRecords(state.records, records)
   setCharacterProgress(progress)
+}
+
+/** Our best at a level and difficulty, if we have cleared it. */
+export function bestClear(level: number, diff: number): ClearRecord | undefined {
+  return state.records[recordKey(level, diff)]
 }
 
 export function dismissGravecallerReveal() {
@@ -567,7 +587,9 @@ function update(dt: number) {
     fxSound(party.won ? 'victory' : 'defeat', 0.7)
     state.result = {
       won: party.won, level: party.level, diff: party.diff, time: party.time,
-      slain: party.slain, total: party.total, coins: getLootState().coins - coinsAtStart,
+      slain: party.slain, total: party.total,
+      rank: rankRun(party.won, party.time, levelById(party.level).seconds, party.slain, party.total),
+      before: recordAtStart, coins: getLootState().coins - coinsAtStart,
       found: [...getRunLoot().found], salvaged: getRunLoot().salvaged
     }
   }

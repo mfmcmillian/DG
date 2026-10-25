@@ -87,7 +87,7 @@ export const HERO_CLASSES: Record<HeroClass, HeroClassDefinition> = {
     id: 'bow',
     label: 'Bow',
     blurb: 'Arrows from range; a leaping volley for the heavy, the bow itself when they close in.',
-    weaponClasses: ['bow'],
+    weaponClasses: ['bow', 'gun'],
     starterWeapon: 'bw-longbow-01',
     light: ['bow_shoot', 'bow_shoot', 'bow_shoot'],
     heavy: 'bow_volley',

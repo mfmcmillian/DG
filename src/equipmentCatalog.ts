@@ -10,7 +10,7 @@ export type EquipmentLoadout = Record<EquipmentSlot, string>
 
 /** Loot weapons (scripts/build-weapons.py writes src/weaponCatalog.json from the manifest). */
 export type WeaponInfo = {
-  class: 'sword' | 'dagger' | 'axe' | 'mace' | 'hammer' | 'club' | 'great' | 'bow' | 'staff' | 'sceptre' | 'scythe'
+  class: 'sword' | 'dagger' | 'axe' | 'mace' | 'hammer' | 'club' | 'great' | 'bow' | 'gun' | 'staff' | 'sceptre' | 'scythe'
   rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
   /** Which Synty pack the mesh came from, for the inventory line. */
   pack: string
@@ -22,6 +22,8 @@ export type WeaponInfo = {
   temper?: 'balanced' | 'keen' | 'weighted' | 'brutal' | 'fine'
   /** Held by enemies and NPCs only (src/dungeon/rosters.ts): never loot, never in a hero's wardrobe. */
   npc?: boolean
+  /** Falls only in this realm's dungeons (the Coast's pirate steel); unset, anywhere. */
+  realm?: RealmId
 }
 
 /** Where a set's pieces are found: a realm's dungeons, the Pit, or nowhere because it is the class's starter. */

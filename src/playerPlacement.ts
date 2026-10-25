@@ -2,12 +2,20 @@ import { ColliderLayer, engine, executeTask, MeshCollider, Transform } from '@dc
 import { Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
 import { rearmAvatarHiding } from './avatarHiding'
-import { COURTYARD, courtyardSpawnCameraTarget, courtyardSpawnPosition, isInCourtyard } from './courtyard'
+import { COURTYARD, courtyardSpawnCameraTarget, courtyardSpawnPosition, floorY, isInCourtyard } from './courtyard'
 import { isCrawlerCameraOn } from './dungeon/crawlerCamera'
 
 const CHECK_INTERVAL = 0.25
 const RETRY_INTERVAL = 1
-const RECOVERY_Y = COURTYARD.supportTopY - 0.05
+/**
+ * Below this the player is off the floor and gets put back at the entrance.
+ * A lifted floor (the Drowned Coast's islets, 8 m over the mist) lifts the
+ * line with it: stepping off an edge is a fall back to the start, and the
+ * support slab under the whole grid stays at the origin as the landing.
+ */
+function recoveryY(): number {
+  return COURTYARD.supportTopY + floorY() - COURTYARD.characterFloorY - 0.05
+}
 let initialized = false
 let placed = false
 let movement: Promise<boolean> | undefined
@@ -127,7 +135,7 @@ function updatePlayerPlacement(dt: number) {
     // The height window is loose on top: clients differ in where on the body
     // they report the player, and a teleport may settle from a little above.
     if (arrival.requested && player && Math.abs(player.x - target.x) < 0.35 && Math.abs(player.z - target.z) < 0.35 &&
-      player.y >= RECOVERY_Y && player.y <= target.y + 1.5) {
+      player.y >= recoveryY() && player.y <= target.y + 1.5) {
       const ready = arrival
       arrival = undefined
       placed = true
@@ -146,14 +154,17 @@ function updatePlayerPlacement(dt: number) {
   const position = Transform.getOrNull(engine.PlayerEntity)?.position
   if (!position || !Number.isFinite(position.x) || !Number.isFinite(position.y) || !Number.isFinite(position.z)) return
   // A scene must not pull a player back after they leave its parcels.
-  if (position.x < 0 || position.x >= COURTYARD.sceneSize || position.z < 0 || position.z >= COURTYARD.sceneSize) return
+  const plot = COURTYARD.plot
+  if (position.x < plot.minX || position.x >= plot.maxX || position.z < plot.minZ || position.z >= plot.maxZ) return
 
   const inside = isInCourtyard(position)
-  if (inside && position.y >= RECOVERY_Y) {
+  if (inside && position.y >= recoveryY()) {
     placed = true
     return
   }
-  if (placed && !inside) return
+  // Off the grid is fine at floor height (wall tops, the yard's verges); a
+  // body well under a lifted floor has fallen off it and goes back.
+  if (placed && !inside && position.y >= recoveryY() - 1.5) return
 
   executeTask(async () => {
     try {

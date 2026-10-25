@@ -269,13 +269,15 @@ export const Messages = {
     /** The bag as saved; empty for a save from before it, which the client converts from `unlocks` and `ups`. */
     bag: Schemas.Array(Schemas.String),
     progress: Schemas.Array(Schemas.Int),
+    /** Best clear time and rank per level and difficulty as JSON (src/shared/ranks.ts ClearRecords). */
+    records: Schemas.String,
     /** Experience per champion as JSON ({ cid: xp }); the server owns and awards it. */
     xp: Schemas.String,
     /** Highest onboarding version completed or skipped by this wallet. */
     tutorial: Schemas.Int
   }),
-  /** Server -> all: a hero's level progress changed (a run was cleared). */
-  progress: Schemas.Map({ id: Schemas.String, progress: Schemas.Array(Schemas.Int) }),
+  /** Server -> all: a hero's level progress changed (a run was cleared), with the clear records as JSON (src/shared/ranks.ts). */
+  progress: Schemas.Map({ id: Schemas.String, progress: Schemas.Array(Schemas.Int), records: Schemas.String }),
   /**
    * Server -> all: a champion's experience. `gained` is what this message
    * added (0 when only telling the room where someone stands), `why` is

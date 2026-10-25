@@ -74,6 +74,7 @@ CLIPS = {
     'bow_block': ('bow_block', 1.0, 0),
     'cast_bolt': ('cast_bolt', 1.2, 0),
     'cast_nova': ('cast_nova', 1.2, 0),
+    'gun_shoot': ('gun_shoot', 1.15, 0),
 }
 
 # Decentraland deform bone -> Sidekick bone. Twist bones, attach points and the
@@ -83,7 +84,7 @@ CLIPS = {
 UPPER = {
     'attack_light', 'attack_light2', 'attack_light3', 'attack_heavy', 'stab', 'flourish_heavy',
     'heavy_combo_a', 'heavy_combo_b', 'heavy_combo_c', 'leap', 'fencing', 'flourish', 'menace_enter',
-    'hit', 'bow_shoot', 'bow_volley', 'bow_bash', 'cast_bolt', 'cast_nova'
+    'hit', 'bow_shoot', 'bow_volley', 'bow_bash', 'cast_bolt', 'cast_nova', 'gun_shoot'
 }
 
 BONES = {

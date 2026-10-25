@@ -20,9 +20,11 @@
 // prompt ask cinematicPlaying() and stand aside; a press of E, a click or a
 // tap skips a shot that allows it.
 
-import { engine, Entity, InputAction, InputModifier, inputSystem, MainCamera, PointerEventType, Transform, VirtualCamera } from '@dcl/sdk/ecs'
+import {
+  Animator, ColliderLayer, engine, Entity, GltfContainer, InputAction, InputModifier, inputSystem, MainCamera, PointerEventType, Transform, VirtualCamera
+} from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { fxGlitter, fxLootBeam, fxMagicBurst, fxNumber, fxSound } from './combatFx'
+import { fxGlitter, fxLootBeam, fxMagicBurst, fxNumber, fxSlam, fxSound, fxWoodHit } from './combatFx'
 import { isDungeonFloor, resumeDungeonCamera, suspendDungeonCamera } from './dungeon'
 import { isGodotClient } from './explorerAgent'
 import { showGear } from './gearShow'
@@ -31,6 +33,7 @@ import { heroPosition, isHeadless, publishPitEvent } from './multiplayer'
 import { pitCinematicPlaying } from './pitCinematic'
 import { getPlayerCombatPose, playScriptedMotion } from './playerCharacter'
 import { isSceneCameraOpen } from './sceneCamera'
+import { SEA_BELOW } from './sea'
 
 /** Where the camera is and what it looks at, `at` seconds into the shot. */
 type Key = { at: number; position: Vector3; focus: Vector3 }
@@ -208,6 +211,360 @@ export function playBossIntro(at: Vector3, facing: number) {
     skippable: true
   })
   if (started) fxMagicBurst(Vector3.create(at.x, at.y + 0.3, at.z), EMBER, 1.6)
+}
+
+// --- the warden takes his room ----------------------------------------------------------------
+
+/**
+ * A stage's warden has arrived with his wave (src/dungeonEnemies.ts wake; the
+ * host holds the wave behind him, cheering, for `seconds`): the camera drops
+ * in low off his shoulder as he draws himself up, pulls back and across to
+ * take in the men behind him as his blade goes up, and climbs out over the
+ * room. Shorter than the boss's; a press skips it.
+ */
+export function playWardenIntro(at: Vector3, facing: number, seconds: number) {
+  if (!canStart()) return
+  const { forward, right } = facingAxes(facing)
+  const feet = Vector3.create(at.x, at.y, at.z)
+  const spot = (ahead: number, side: number, up: number) =>
+    onFloor(Vector3.create(at.x + forward.x * ahead + right.x * side, at.y + up, at.z + forward.z * ahead + right.z * side), feet)
+  const chest = Vector3.create(at.x, at.y + 1.5, at.z)
+  // His men stand a few paces behind him: the pull-back looks past him at them.
+  const crew = Vector3.create(at.x - forward.x * 2, at.y + 1.2, at.z - forward.z * 2)
+  let roared = false
+  const started = start({
+    keys: [
+      { at: 0, position: spot(3.2, 1.4, 1.1), focus: chest },
+      { at: seconds * 0.55, position: spot(5.5, -2.4, 2.3), focus: crew },
+      { at: seconds, position: spot(7.5, -0.8, 3.8), focus: Vector3.create(at.x, at.y + 1.2, at.z) }
+    ],
+    skippable: true,
+    onTick: (s) => {
+      // His blade goes up at 1.35 s (tickCheer): his roar, and his men's with it.
+      if (!roared && s >= 1.45) { roared = true; fxSound('roar', 0.9); fxSound('roar', 0.6) }
+    }
+  })
+  if (started) fxMagicBurst(Vector3.create(at.x, at.y + 0.3, at.z), EMBER, 1.2)
+}
+
+// --- the captain and his crew -----------------------------------------------------------------
+
+/**
+ * The Coast's flagship (src/dungeonEnemies.ts wake, a stage with `intro: 'deck'`):
+ * the captain stands before his helm with the crew drawn up behind him. The
+ * host holds them there for `seconds` (beginDeckIntro): he rises and
+ * flourishes his blade, they throw their swords up and roar, twice. The camera
+ * comes in low from the bow, pushes in on him as the blade goes up, swings
+ * across to the cheering crew behind him, and cranes up and back over the
+ * deck. The crew's shouts are laid here, on the beats the host cheers on.
+ */
+export function playDeckIntro(at: Vector3, facing: number, seconds: number) {
+  if (!canStart()) return
+  const { forward, right } = facingAxes(facing)
+  const feet = Vector3.create(at.x, at.y, at.z)
+  const spot = (ahead: number, side: number, up: number) =>
+    onFloor(Vector3.create(at.x + forward.x * ahead + right.x * side, at.y + up, at.z + forward.z * ahead + right.z * side), feet)
+  const chest = Vector3.create(at.x, at.y + 1.5, at.z)
+  // The crew stand a few paces behind him: the swing looks past his shoulder at them.
+  const crew = Vector3.create(at.x - forward.x * 2.6, at.y + 1.3, at.z - forward.z * 2.6)
+  const beats = [false, false, false]
+  const shout = (volume: number) => {
+    fxSound('roar', volume)
+    fxSound('roar', volume * 0.7)
+  }
+  // Behind it all, the Kraken: two arms out of the sea off the stern, over the crew's heads in frame, gone under again before the camera comes home.
+  const arms = sternArms(at, forward, right, at.y - SEA_BELOW)
+  const sinkAt = seconds - ARM_SINK - 0.3
+  const started = start({
+    keys: [
+      { at: 0, position: spot(8.5, 1.8, 1.2), focus: chest },
+      { at: seconds * 0.4, position: spot(4.4, 0.9, 1.6), focus: chest },
+      { at: seconds * 0.68, position: spot(3.6, -2.7, 2.2), focus: crew },
+      { at: seconds, position: spot(11, -0.6, 5.6), focus: Vector3.create(at.x, at.y + 1, at.z) }
+    ],
+    skippable: true,
+    onTick: (s, dt) => {
+      // The captain's blade goes up at 1.35 s; the crew's first cheer starts at 0.9 s and their second at 3.3 s (CHEER beats, dungeonEnemies).
+      if (!beats[0] && s >= 1.0) { beats[0] = true; shout(0.8) }
+      if (!beats[1] && s >= 1.5) { beats[1] = true; fxSound('roar', 1); fxMagicBurst(Vector3.create(at.x, at.y + 1.2, at.z), EMBER, 0.9) }
+      if (!beats[2] && s >= 3.4) { beats[2] = true; shout(0.9) }
+      tickSternArms(arms, s, dt, sinkAt)
+    },
+    onEnd: () => {
+      for (const arm of arms) engine.removeEntityWithChildren(arm.root)
+    }
+  })
+  if (started) fxMagicBurst(Vector3.create(at.x, at.y + 0.3, at.z), EMBER, 1.6)
+  else for (const arm of arms) engine.removeEntityWithChildren(arm.root)
+}
+
+// --- the Kraken shows itself ------------------------------------------------------------------
+
+/** The arm in the show: the kit's rigged tentacle (scripts/rig-tentacle.py) at the fighting arm's scale and a little over, and the crate it breaks. */
+const SHOW_ARM_SRC = 'models/kits/coast/coast_tentacle_rig.gltf'
+const SHOW_CRATE_SRC = 'models/kits/coast/coast_crate.gltf'
+const SHOW_ARM_SCALE = 0.22 * 1.6
+const SHOW_ARM_HEIGHT = 27.49 * SHOW_ARM_SCALE
+const SHOW_ARMS = 8
+/** The arm's clips: up out of the rock (1.33 s), the slam (1.37 s, landing at 0.55), the coil down (0.9 s). */
+const ARM_RISE = 1.3
+const ARM_SLAM_CONTACT = 0.55
+const ARM_SLAM = 1.37
+const ARM_SINK = 0.9
+const SEA = Color4.create(0.6, 0.95, 0.9, 1)
+
+type ShowArm = {
+  root: Entity; body: Entity; crate: Entity | undefined
+  at: Vector3; crateAt: Vector3
+  riseAt: number; slamAt: number
+  up: number; target: number
+  rose: boolean; slammed: boolean; broke: boolean; coiled: boolean; sinking: boolean
+}
+
+/**
+ * The Teeth (src/dungeonEnemies.ts tickStage, a stage with `intro: 'kraken'`):
+ * before the Kraken's fighting arms come up, eight of them burst out of the
+ * rock all round the islet, one after another, each slamming down on the
+ * wreckage in front of it, and coil back under as the camera comes home. The
+ * camera opens high over the party's shoulder, drops in low beside one arm
+ * for its slam, swings across the islet past the others, and climbs back out.
+ * Only a show: nothing here is an enemy, and every client stages its own.
+ */
+export function playKrakenIntro(center: Vector3, radius: number, seconds: number) {
+  const player = Transform.getOrNull(engine.PlayerEntity)?.position
+  if (!player || !canStart()) return
+  const floor = center.y
+  const toParty = Vector3.normalize(Vector3.create(player.x - center.x, 0, player.z - center.z))
+  const bearing = Math.atan2(toParty.x, toParty.z)
+  const arms: ShowArm[] = []
+  for (let k = 0; k < SHOW_ARMS; k++) {
+    // The ring starts half a step off the party's bearing, so the two nearest arms stand either side of them, not on them.
+    const a = bearing + Math.PI / SHOW_ARMS + (k / SHOW_ARMS) * Math.PI * 2
+    let at = Vector3.create(center.x + Math.sin(a) * radius, floor, center.z + Math.cos(a) * radius)
+    at = onFloor(at, Vector3.create(center.x, floor, center.z))
+    if (Vector3.distance(at, Vector3.create(player.x, floor, player.z)) < 3.5) continue
+    // Facing the middle of the islet; the crate lies at arm's reach in front, where the slam lands.
+    const facing = Math.atan2(center.x - at.x, center.z - at.z)
+    const crateAt = Vector3.create(at.x + Math.sin(facing) * 3.2, floor, at.z + Math.cos(facing) * 3.2)
+    const { root, body } = buildShowArm(at, facing, SHOW_ARM_SCALE)
+    const crate = engine.addEntity()
+    Transform.create(crate, { position: Vector3.clone(crateAt), rotation: Quaternion.fromEulerDegrees(0, (k * 47) % 360, 0) })
+    GltfContainer.create(crate, { src: SHOW_CRATE_SRC, visibleMeshesCollisionMask: ColliderLayer.CL_NONE, invisibleMeshesCollisionMask: ColliderLayer.CL_NONE })
+    const riseAt = 0.3 + arms.length * 0.28
+    arms.push({
+      root, body, crate, at, crateAt, riseAt, slamAt: riseAt + ARM_RISE + 0.5 + (arms.length % 3) * 0.35,
+      up: 0, target: 0, rose: false, slammed: false, broke: false, coiled: false, sinking: false
+    })
+  }
+  if (arms.length < 2) {
+    for (const arm of arms) removeArm(arm)
+    return
+  }
+  const sinkAt = seconds - ARM_SINK - 0.3
+  // The arm the camera drops in on: the third up, whose slam lands as the camera reaches it.
+  const star = arms[Math.min(2, arms.length - 1)]
+  const starFacing = Math.atan2(center.x - star.at.x, center.z - star.at.z)
+  const side = Vector3.create(Math.cos(starFacing), 0, -Math.sin(starFacing))
+  const partyEye = onFloor(Vector3.create(player.x - toParty.x * 1.5, floor + 6.5, player.z - toParty.z * 1.5), Vector3.create(center.x, floor, center.z))
+  const low = onFloor(Vector3.create(star.crateAt.x + side.x * 5.2 - Math.sin(starFacing) * 1.5, floor + 1.7, star.crateAt.z + side.z * 5.2 - Math.cos(starFacing) * 1.5), star.crateAt)
+  const across = onFloor(Vector3.create(center.x - toParty.x * (radius + 4), floor + 4.5, center.z - toParty.z * (radius + 4)), Vector3.create(center.x, floor, center.z))
+  const middle = Vector3.create(center.x, floor + 1.2, center.z)
+  const started = start({
+    keys: [
+      { at: 0, position: partyEye, focus: middle },
+      { at: seconds * 0.3, position: low, focus: Vector3.create(star.crateAt.x, floor + 1.4, star.crateAt.z) },
+      { at: seconds * 0.5, position: Vector3.create(low.x + side.x * 0.6, low.y + 0.3, low.z + side.z * 0.6), focus: Vector3.create(star.at.x, floor + 3, star.at.z) },
+      { at: seconds * 0.8, position: across, focus: middle },
+      { at: seconds, position: Vector3.create(partyEye.x, partyEye.y - 1.5, partyEye.z), focus: Vector3.create(player.x, floor + 1, player.z) }
+    ],
+    skippable: true,
+    onTick: (s, dt) => {
+      for (const arm of arms) {
+        if (!arm.rose && s >= arm.riseAt) {
+          arm.rose = true
+          arm.target = 1
+          Animator.playSingleAnimation(arm.body, 'menace_enter', true)
+          fxSlam(arm.at, 1.8)
+          fxMagicBurst(Vector3.create(arm.at.x, floor + 0.5, arm.at.z), SEA, 1.0)
+          fxSound('slam', 0.5)
+        }
+        if (arm.rose && !arm.slammed && s >= arm.slamAt) {
+          arm.slammed = true
+          Animator.playSingleAnimation(arm.body, 'attack_heavy', true)
+        }
+        if (arm.slammed && !arm.broke && s >= arm.slamAt + ARM_SLAM_CONTACT) {
+          arm.broke = true
+          if (arm.crate !== undefined) engine.removeEntity(arm.crate)
+          arm.crate = undefined
+          fxWoodHit(Vector3.create(arm.crateAt.x, floor + 0.6, arm.crateAt.z), true, false)
+          fxSlam(arm.crateAt, 1.6)
+          fxSound('thunk_wood', 0.9)
+          fxSound('slam', 0.45)
+        }
+        if (arm.broke && !arm.coiled && s >= arm.slamAt + ARM_SLAM) {
+          arm.coiled = true
+          Animator.playSingleAnimation(arm.body, 'menace', false)
+        }
+        if (arm.rose && !arm.sinking && s >= sinkAt) {
+          arm.sinking = true
+          arm.target = 0
+          Animator.playSingleAnimation(arm.body, 'stun', true)
+          fxSlam(arm.at, 1.4)
+        }
+        // The root only rises and sinks (as src/dungeonEnemies.ts tickTentacleBodies does); the writhing is the clips'.
+        const step = dt / ARM_RISE
+        arm.up = arm.target > arm.up ? Math.min(arm.target, arm.up + step) : Math.max(arm.target, arm.up - step)
+        Transform.getMutable(arm.body).position.y = -SHOW_ARM_HEIGHT * (1 - ease(arm.up))
+      }
+    },
+    onEnd: () => {
+      for (const arm of arms) removeArm(arm)
+    }
+  })
+  if (!started) for (const arm of arms) removeArm(arm)
+  else fxSound('roar', 0.8)
+}
+
+function removeArm(arm: ShowArm) {
+  engine.removeEntityWithChildren(arm.root)
+  if (arm.crate !== undefined) engine.removeEntity(arm.crate)
+  arm.crate = undefined
+}
+
+/**
+ * A show arm's entities: the root at `at` (the ground it comes up through), the rigged
+ * body hung `height` under it so it starts out of sight, facing `facing`, leaning its
+ * top `lean` degrees that way (an arm out of the sea leans in over a rail). Nothing collides.
+ */
+function buildShowArm(at: Vector3, facing: number, scale: number, lean = 0): { root: Entity; body: Entity; height: number } {
+  const height = 27.49 * scale
+  const root = engine.addEntity()
+  Transform.create(root, { position: Vector3.clone(at) })
+  const body = engine.addEntity()
+  Transform.create(body, {
+    parent: root, position: Vector3.create(0, -height, 0),
+    rotation: Quaternion.fromEulerDegrees(lean, (facing * 180) / Math.PI, 0), scale: Vector3.create(scale, scale, scale)
+  })
+  GltfContainer.create(body, { src: SHOW_ARM_SRC, visibleMeshesCollisionMask: ColliderLayer.CL_NONE, invisibleMeshesCollisionMask: ColliderLayer.CL_NONE })
+  Animator.create(body, {
+    states: [
+      { clip: 'menace_enter', playing: false, loop: false },
+      { clip: 'menace', playing: false, loop: true },
+      { clip: 'attack_heavy', playing: false, loop: false },
+      { clip: 'stun', playing: false, loop: false }
+    ]
+  })
+  return { root, body, height }
+}
+
+/** The stern arms of Blackbeard's intro: bigger than the fighting arms, out of the sea off the stern, leaning in over the quarterdeck. */
+const STERN_ARM_SCALE = 0.22 * 2.3
+const STERN_ARM_LEAN = 14
+
+type SternArm = { root: Entity; body: Entity; height: number; riseAt: number; up: number; target: number; rose: boolean; writhing: boolean; sinking: boolean }
+
+/**
+ * Two of the Kraken's arms rising out of the sea behind the ship during the deck
+ * intro, framed either side of the crew behind the captain, writhing over the
+ * stern until they coil back under as the camera comes home. Only a show.
+ */
+function sternArms(at: Vector3, forward: Vector3, right: Vector3, sea: number): SternArm[] {
+  const arms: SternArm[] = []
+  const lays: Array<[number, number, number]> = [[16, 7.5, 0.5], [19, -6.5, 1.3]]
+  for (const [back, side, riseAt] of lays) {
+    const spot = Vector3.create(at.x - forward.x * back + right.x * side, sea, at.z - forward.z * back + right.z * side)
+    // Facing the quarterdeck, so the lean brings the arm in over the stern.
+    const facing = Math.atan2(at.x - spot.x, at.z - spot.z)
+    const { root, body, height } = buildShowArm(spot, facing, STERN_ARM_SCALE, STERN_ARM_LEAN)
+    arms.push({ root, body, height, riseAt, up: 0, target: 0, rose: false, writhing: false, sinking: false })
+  }
+  return arms
+}
+
+function tickSternArms(arms: SternArm[], s: number, dt: number, sinkAt: number) {
+  for (const arm of arms) {
+    if (!arm.rose && s >= arm.riseAt) {
+      arm.rose = true
+      arm.target = 1
+      Animator.playSingleAnimation(arm.body, 'menace_enter', true)
+      const at = Transform.get(arm.root).position
+      fxMagicBurst(Vector3.create(at.x, at.y + 0.4, at.z), SEA, 1.6)
+      fxSound('slam', 0.35)
+    }
+    if (arm.rose && !arm.writhing && s >= arm.riseAt + ARM_RISE + 0.05) {
+      arm.writhing = true
+      Animator.playSingleAnimation(arm.body, 'menace', false)
+    }
+    if (arm.rose && !arm.sinking && s >= sinkAt) {
+      arm.sinking = true
+      arm.target = 0
+      Animator.playSingleAnimation(arm.body, 'stun', true)
+    }
+    const step = dt / ARM_RISE
+    arm.up = arm.target > arm.up ? Math.min(arm.target, arm.up + step) : Math.max(arm.target, arm.up - step)
+    Transform.getMutable(arm.body).position.y = -arm.height * (1 - ease(arm.up))
+  }
+}
+
+// --- the battery spots the party ----------------------------------------------------------
+
+/**
+ * The Coast's Sea Cave (src/dungeonEnemies.ts wake, a stage with `intro: 'cave'`):
+ * the party has walked in under a battery laid on the gate. The camera opens
+ * behind the guns, over the gun captain's shoulder as he raises his blade at
+ * the party in the gate (the host holds the crew cheering, beginCrewIntro),
+ * whips round to the party's side and tracks low along the line as the match
+ * is put to each gun, then settles behind the party looking back at the
+ * battery as the first gun fires (the host times it to the end of this). The
+ * floor of the cave is the only ground here, so every stand is pulled in over it.
+ * `guns` are the muzzles' positions in order; `party` is where the hero stands;
+ * `captain` where the gun captain does, if the wave has one.
+ */
+export function playBatteryIntro(guns: Vector3[], party: Vector3, captain: Vector3 | undefined, seconds: number): boolean {
+  if (!canStart() || guns.length === 0) return false
+  const first = guns[0]
+  const last = guns[guns.length - 1]
+  const mid = Vector3.scale(guns.reduce((sum, g) => Vector3.add(sum, g), Vector3.Zero()), 1 / guns.length)
+  const floor = mid.y - 1
+  // The battery faces the party: `off` points from the guns to them, `along` runs down the line from the first gun to the last.
+  const off = Vector3.normalize(Vector3.create(party.x - mid.x, 0, party.z - mid.z))
+  const along = Vector3.normalize(Vector3.create(last.x - first.x, 0, last.z - first.z))
+  const behind = captain ?? Vector3.create(mid.x - off.x * 4, floor, mid.z - off.z * 4)
+  const party1 = Vector3.create(party.x, floor + 1.2, party.z)
+  // Behind the line: over the captain's shoulder, high enough to see the guns' breeches and the gate beyond them.
+  const overShoulder = onFloor(Vector3.create(behind.x - off.x * 3.2 + along.x * 1.4, floor + 2.6, behind.z - off.z * 3.2 + along.z * 1.4), Vector3.create(mid.x, floor, mid.z))
+  const overShoulder2 = onFloor(Vector3.create(behind.x - off.x * 2.4 + along.x * 0.6, floor + 2.3, behind.z - off.z * 2.4 + along.z * 0.6), Vector3.create(mid.x, floor, mid.z))
+  // The party's side of the line, low, from the first gun to the last.
+  const standA = onFloor(Vector3.create(first.x + off.x * 6 - along.x * 1.5, floor + 1.7, first.z + off.z * 6 - along.z * 1.5), first)
+  const standB = onFloor(Vector3.create(last.x + off.x * 6 + along.x * 1.5, floor + 1.7, last.z + off.z * 6 + along.z * 1.5), last)
+  // Behind the party, looking back down the cave at the whole battery.
+  const home = onFloor(Vector3.create(party.x + off.x * 3.5 + along.x * 1.2, floor + 2.4, party.z + off.z * 3.5 + along.z * 1.2), Vector3.create(party.x, floor, party.z))
+  const trackFrom = seconds * 0.36
+  const trackTo = seconds * 0.72
+  const lit: boolean[] = guns.map(() => false)
+  const beats = [false, false]
+  return start({
+    keys: [
+      { at: 0, position: overShoulder, focus: party1 },
+      { at: seconds * 0.3, position: overShoulder2, focus: party1 },
+      { at: trackFrom, position: standA, focus: Vector3.create(first.x, first.y + 0.6, first.z) },
+      { at: trackTo, position: standB, focus: Vector3.create(last.x, last.y + 0.6, last.z) },
+      { at: seconds, position: home, focus: Vector3.create(mid.x, floor + 1.4, mid.z) }
+    ],
+    skippable: true,
+    onTick: (s) => {
+      // The captain's blade goes up at 0.9 s (his first cheer beat): his shout, and the crew's answer.
+      if (!beats[0] && s >= 1.0) { beats[0] = true; fxSound('roar', 1) }
+      if (!beats[1] && s >= 1.5) { beats[1] = true; fxSound('roar', 0.6) }
+      // The match is put to each gun in turn as the camera passes it: a spark and a hiss, no shot yet.
+      const k = Math.floor(((s - trackFrom) / (trackTo - trackFrom)) * guns.length)
+      if (k >= 0 && k < guns.length && !lit[k]) {
+        lit[k] = true
+        fxGlitter(Vector3.create(guns[k].x, guns[k].y + 1.1, guns[k].z), EMBER)
+        fxSound('fire_flare', 0.5)
+      }
+    }
+  })
 }
 
 // --- the recruit's targets ---------------------------------------------------------------

@@ -8,13 +8,22 @@ import { Cell, Dungeon, Edge, Furniture, Room, Side } from './generator'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 
+/** A room as drawn: its cells, its kind, and whatever of its own look it carries (Room's optional fields). */
+export type AuthoredRoom = Rect & Pick<Room, 'kind' | 'floor' | 'floorMetres' | 'walls' | 'bare' | 'bridge'>
+
 export type AuthoredSpec = {
   size: number
   seed: number
   /** Rooms in order; the first is the entrance, the second the "boss" room (the layout's centrepiece). */
-  rooms: Array<Rect & { kind: Room['kind'] }>
+  rooms: AuthoredRoom[]
   /** Doorways as the cell on each side; the arch stands on their shared edge. */
   doorways: Array<[[number, number], [number, number]]>
+  /**
+   * Cell pairs across a room boundary with nothing on their edge, no wall and
+   * no arch: two drawn rectangles become one L-shaped room (the Coast's
+   * Lighthouse Rock). The rooms stay separate for the stages and the sim.
+   */
+  open?: Array<[[number, number], [number, number]]>
   furniture: Furniture[]
   /** Room graph edges, by room index. */
   links: Array<[number, number]>
@@ -38,10 +47,14 @@ export function authoredDungeon(spec: AuthoredSpec, torchEvery = 1): Dungeon {
         owner[idx(x, y)] = id
       }
     }
-    return { id, x: r.x, y: r.y, w: r.w, h: r.h, kind: r.kind, depth: id === 0 ? 0 : 1, enemies: [], props: [], traps: [] }
+    const { x, y, w, h, kind, ...look } = r
+    return { id, x, y, w, h, kind, depth: id === 0 ? 0 : 1, enemies: [], props: [], traps: [], ...look }
   })
 
-  const doorway = new Set(spec.doorways.flatMap(([[ax, ay], [bx, by]]) => [`${ax},${ay}>${bx},${by}`, `${bx},${by}>${ax},${ay}`]))
+  const bothWays = (pairs: Array<[[number, number], [number, number]]>) =>
+    new Set(pairs.flatMap(([[ax, ay], [bx, by]]) => [`${ax},${ay}>${bx},${by}`, `${bx},${by}>${ax},${ay}`]))
+  const doorway = bothWays(spec.doorways)
+  const open = bothWays(spec.open ?? [])
 
   // Walls stand between floor and rock and between two rooms, except where a
   // doorway is named; each edge is visited once, from the cell that owns it.
@@ -56,7 +69,7 @@ export function authoredDungeon(spec: AuthoredSpec, torchEvery = 1): Dungeon {
           walls.push({ x, y, side })
           continue
         }
-        if (own(nx, ny) === own(x, y)) continue
+        if (own(nx, ny) === own(x, y) || open.has(`${x},${y}>${nx},${ny}`)) continue
         // The edge between two rooms is built once, from the north / west cell:
         // as that cell's south wall it faces the crawler camera and drops to a
         // parapet, so the camera sees over it into the next room.

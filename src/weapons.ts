@@ -9,9 +9,10 @@ import { Color4 } from '@dcl/sdk/math'
 import { ArmorRealm, EQUIPMENT_ITEMS, EQUIPMENT_SLOTS, EquipmentItem, EquipmentLoadout, getEquipmentItemOrNull } from './equipmentCatalog'
 import { t } from './i18n'
 import { affixOf } from './shared/affixes'
+import { LEVELS } from './shared/levels'
 import { levelFlatBonus, levelMultiplier, upgradeAffixOf, upgradeLevelOf, upgradeRankOf } from './shared/upgradeRanks'
 
-export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'mace' | 'hammer' | 'club' | 'great' | 'bow' | 'staff' | 'sceptre' | 'scythe'
+export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'mace' | 'hammer' | 'club' | 'great' | 'bow' | 'gun' | 'staff' | 'sceptre' | 'scythe'
 export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
 
 export type WeaponStats = {
@@ -35,6 +36,7 @@ export const WEAPON_CLASSES: Record<WeaponClass, { label: string; blurb: string 
   great: { label: 'Greatweapon', blurb: 'Two hands\' worth of steel swung with one. Everything hits harder.', damage: 1.35, stagger: 1.25, knockback: 1.35 },
   // Class weapons: the archer's and the spellblade's. Their reach is in the motion, not the class.
   bow: { label: 'Bow', blurb: 'Arrows from range. Light shafts reel less; a volley makes up for it.', damage: 1, stagger: 0.8, knockback: 0.7 },
+  gun: { label: 'Flintlock', blurb: 'Shot from range. Slower to bring up than a bow, and heavier when it lands.', damage: 1.15, stagger: 1.1, knockback: 1 },
   staff: { label: 'Staff', blurb: 'Bolts and bursts. Hits stagger more than they shove.', damage: 1, stagger: 1.2, knockback: 0.8 },
   sceptre: { label: 'Sceptre', blurb: 'A short casting focus. Sharper bolts, less weight behind the stagger.', damage: 1.1, stagger: 0.9, knockback: 0.7 },
   scythe: { label: 'Scythe', blurb: 'A reaper\'s reach in close, with a soul cast held in reserve.', damage: 1.08, stagger: 1.1, knockback: 0.9 }
@@ -319,7 +321,8 @@ export function rollRaidDrop(pool: WeaponClass[], rng: () => number = Math.rando
     const pride = rollPrideDrop(pool, rng)
     if (pride) return { id: pride, up: 0 }
   }
-  const usable = lootWeapons().filter((item) => pool.includes(item.weapon!.class))
+  // The raid is no realm's: steel tied to one stays there.
+  const usable = lootWeapons().filter((item) => pool.includes(item.weapon!.class) && !item.weapon!.realm)
   if (!usable.length) return { id: '', up: 0 }
   return { id: usable[Math.min(usable.length - 1, Math.floor(rng() * usable.length))].id, up: RARITIES.legendary.rank }
 }
@@ -361,7 +364,9 @@ export function rollWeaponLoot(
   }
   const rarity = rollRarity(source, level + diff + (source === 'boss' ? 2 : source === 'elite' ? 1 : 0), rng)
   // Gravecaller weapon copies begin in the Crypt (level 3); the free starter remains available as soon as the class unlocks.
-  const available = lootWeapons().filter((item) => item.weapon!.class !== 'scythe' || level >= 3)
+  // Steel tied to a realm (the Coast's pirate weapons) falls only on that realm's maps.
+  const realm = LEVELS[level]?.realm
+  const available = lootWeapons().filter((item) => (item.weapon!.class !== 'scythe' || level >= 3) && (!item.weapon!.realm || item.weapon!.realm === realm))
   const usable = pool ? available.filter((item) => pool.includes(item.weapon!.class)) : available
   if (!usable.length) return { id: '', up: 0 }
   return { id: usable[Math.min(usable.length - 1, Math.floor(rng() * usable.length))].id, up: RARITIES[rarity].rank }

@@ -22,7 +22,6 @@ const PLAYER = Color4.create(1, 0.84, 0.3, 1)
 const ALLY = Color4.create(0.28, 0.82, 1, 1)
 const ENEMY = Color4.create(0.94, 0.22, 0.22, 1)
 const BOSS = Color4.create(0.92, 0.25, 0.72, 1)
-
 type Point = { x: number; z: number }
 
 export function dungeonMinimapHeight(scale = 1): number {

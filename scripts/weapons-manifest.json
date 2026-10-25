@@ -1120,7 +1120,78 @@
    "palette": "base",
    "class": "sword",
    "rarity": "uncommon",
-   "description": "A broad curved blade with a brass knuckle guard. Made for cutting rope and whoever is holding it."
+   "description": "A broad curved blade with a brass knuckle guard. Made for cutting rope and whoever is holding it.",
+   "spin": [
+    -90,
+    0,
+    0
+   ],
+   "realm": "coast"
+  },
+  {
+   "id": "pi-pistol-01",
+   "name": "Freebooter's Flintlock",
+   "pack": "pi",
+   "mesh": "SM_Wep_Pistol_01",
+   "palette": "base",
+   "class": "gun",
+   "rarity": "rare",
+   "description": "A long brass-bound flintlock. One shot, then the butt end. Archers take to it quickly.",
+   "grip": -0.05,
+   "realm": "coast",
+   "spin": [
+    0,
+    0,
+    180
+   ]
+  },
+  {
+   "id": "pi-trident-01",
+   "name": "Drowned Trident",
+   "pack": "pi",
+   "mesh": "SM_Wep_Trident_01",
+   "palette": "ghost",
+   "class": "staff",
+   "rarity": "rare",
+   "description": "Three tines green with the sea, and a current running up the shaft. Pulled from a wreck nobody remembers sinking.",
+   "grip": -0.4,
+   "realm": "coast"
+  },
+  {
+   "id": "pi-harpoon-01",
+   "name": "Whaler's Harpoon",
+   "pack": "pi",
+   "mesh": "SM_Wep_Harpoon_01",
+   "objects": [
+    "SM_Wep_Harpoon_01_Harpoon"
+   ],
+   "palette": "brine",
+   "class": "great",
+   "rarity": "rare",
+   "description": "A barbed iron harpoon off a whaler's bow gun. Swung two-handed it goes through most things.",
+   "spin": [
+    -90,
+    0,
+    0
+   ],
+   "offset": [
+    0,
+    -1.09,
+    0
+   ],
+   "grip": 0.5,
+   "realm": "coast"
+  },
+  {
+   "id": "df-scythe-02",
+   "name": "Tidereaper",
+   "pack": "df",
+   "mesh": "SM_Wep_Scythe_01",
+   "palette": "frost",
+   "class": "scythe",
+   "rarity": "rare",
+   "description": "A reaper's scythe gone pale and cold in the salt. The drowned answer it as readily as the buried.",
+   "realm": "coast"
   },
   {
    "id": "se-kunai-01",
@@ -3246,18 +3317,6 @@
    "rarity": "epic",
    "description": "A gilded officer's sabre, more often pointed than swung. Still very sharp.",
    "alias": "pi-sword-01"
-  },
-  {
-   "id": "pi-trident-01",
-   "name": "Drowned Trident",
-   "pack": "pi",
-   "mesh": "SM_Wep_Trident_01",
-   "palette": "ghost",
-   "class": "great",
-   "rarity": "epic",
-   "description": "Three tines green with the sea. Pulled from a wreck nobody remembers sinking.",
-   "grip": -0.4,
-   "alias": "fk-axe-03"
   },
   {
    "id": "se-tanto-01",

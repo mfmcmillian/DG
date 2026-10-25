@@ -1292,7 +1292,72 @@
    "weapon": {
     "class": "sword",
     "rarity": "uncommon",
-    "pack": "Pirate Realm"
+    "pack": "Pirate Realm",
+    "realm": "coast"
+   }
+  },
+  {
+   "id": "pi-pistol-01",
+   "name": "Freebooter's Flintlock",
+   "slot": "weapon",
+   "description": "A long brass-bound flintlock. One shot, then the butt end. Archers take to it quickly.",
+   "icon": "images/weapons/pi-pistol-01.png",
+   "models": [
+    "models/roaming/weapons/pi-pistol-01.glb"
+   ],
+   "weapon": {
+    "class": "gun",
+    "rarity": "rare",
+    "pack": "Pirate Realm",
+    "realm": "coast"
+   }
+  },
+  {
+   "id": "pi-trident-01",
+   "name": "Drowned Trident",
+   "slot": "weapon",
+   "description": "Three tines green with the sea, and a current running up the shaft. Pulled from a wreck nobody remembers sinking.",
+   "icon": "images/weapons/pi-trident-01.png",
+   "models": [
+    "models/roaming/weapons/pi-trident-01.glb"
+   ],
+   "weapon": {
+    "class": "staff",
+    "rarity": "rare",
+    "pack": "Pirate Realm",
+    "realm": "coast"
+   }
+  },
+  {
+   "id": "pi-harpoon-01",
+   "name": "Whaler's Harpoon",
+   "slot": "weapon",
+   "description": "A barbed iron harpoon off a whaler's bow gun. Swung two-handed it goes through most things.",
+   "icon": "images/weapons/pi-harpoon-01.png",
+   "models": [
+    "models/roaming/weapons/pi-harpoon-01.glb"
+   ],
+   "weapon": {
+    "class": "great",
+    "rarity": "rare",
+    "pack": "Pirate Realm",
+    "realm": "coast"
+   }
+  },
+  {
+   "id": "df-scythe-02",
+   "name": "Tidereaper",
+   "slot": "weapon",
+   "description": "A reaper's scythe gone pale and cold in the salt. The drowned answer it as readily as the buried.",
+   "icon": "images/weapons/df-scythe-02.png",
+   "models": [
+    "models/roaming/weapons/df-scythe-02.glb"
+   ],
+   "weapon": {
+    "class": "scythe",
+    "rarity": "rare",
+    "pack": "Dark Fortress",
+    "realm": "coast"
    }
   },
   {

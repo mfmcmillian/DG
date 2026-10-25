@@ -37,17 +37,6 @@
 				"metallicFactor":0,
 				"roughnessFactor":0.8999999761581421
 			}
-		},
-		{
-			"doubleSided":true,
-			"name":"coast_tiling_mat",
-			"pbrMetallicRoughness":{
-				"baseColorTexture":{
-					"index":2
-				},
-				"metallicFactor":0,
-				"roughnessFactor":0.8999999761581421
-			}
 		}
 	],
 	"meshes":[
@@ -79,7 +68,7 @@
 						"TEXCOORD_0":10
 					},
 					"indices":11,
-					"material":1
+					"material":0
 				}
 			]
 		}
@@ -92,10 +81,6 @@
 		{
 			"sampler":0,
 			"source":1
-		},
-		{
-			"sampler":0,
-			"source":2
 		}
 	],
 	"images":[
@@ -108,11 +93,6 @@
 			"mimeType":"image/png",
 			"name":"PolygonPirateRealm_01_A",
 			"uri":"PolygonPirateRealm_01_A.png"
-		},
-		{
-			"mimeType":"image/png",
-			"name":"Rock_Wall_01",
-			"uri":"Rock_Wall_01.png"
 		}
 	],
 	"accessors":[

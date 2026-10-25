@@ -15,12 +15,13 @@ import { netDebugSummary, recentLogs } from './netDebug'
 import { MenuAction } from './menuUi'
 import {
   acknowledgeGravecaller, atPitGate, dismissGravecallerReveal, doorsWait, getLobbyState, incomingInvites, inRaid, inRun, joinParty, leaveParty, myParty, myPhase, openLobby, openParties,
-  resultsWait
+  resultsWait, RunResult
 } from './party'
 import { ColossusBar, RaidPrompt } from './raid/raidHudUi'
 import { HUB } from './partyLookup'
 import { openSettings } from './settings'
-import { devToolsOn } from './devAccess'
+import { devToolsOn, isPreview } from './devAccess'
+import { ambientProbe } from './ambience'
 import { playerDisplayName } from './heroNameTag'
 import { presence } from './presence'
 import { trainingActive, trainingTally } from './trainingDummies'
@@ -33,8 +34,9 @@ import { MAX_LEVEL } from './shared/progression'
 import { heroClassOf } from './heroClasses'
 import { skillsUnlockedBetween } from './shared/skills'
 import { SkillBar, SKILL_BAR_HEIGHT } from './skillBarUi'
-import { formatTime, heroLabel, partyTitle } from './lobbyUi'
-import { DIFFICULTIES, levelById, MAX_PARTY, RISING_PARTY } from './shared/levels'
+import { formatTime, heroLabel, partyTitle, RankBadge, rankColor } from './lobbyUi'
+import { DIFFICULTIES, levelById, LEVELS, MAX_PARTY, RISING_PARTY } from './shared/levels'
+import { rankName } from './shared/ranks'
 import { fxSound } from './combatFx'
 import { t, tn } from './i18n'
 import { InviteToast } from './inviteUi'
@@ -498,6 +500,36 @@ function RunClock({ width, scale: s }: { width: number; scale: number }) {
 }
 
 /**
+ * The run's rank (src/shared/ranks.ts) under the verdict, and for a ladder
+ * dungeon how it stands against the hero's record there: first clear, a new
+ * best, or the best to beat.
+ */
+function RankLine({ result, scale: s }: { result: RunResult; scale: number }) {
+  const ladder = result.level >= 0 && result.level < LEVELS.length
+  const before = result.before
+  const rank = result.rank
+  let note = ''
+  let improved = false
+  if (result.won && ladder) {
+    const faster = !before || result.time < before.t
+    const higher = !before || rank > before.r
+    improved = faster || higher
+    if (!before) note = t('First clear')
+    else if (faster && higher) note = t('New best time and rank')
+    else if (faster) note = t('New best time')
+    else if (higher) note = t('New best rank')
+    else note = t('Best {time} · {rank}', { time: formatTime(before.t), rank: rankName(before.r) })
+  }
+  return <UiEntity uiTransform={{ width: '100%', height: 64 * s, margin: { top: 10 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={t('RANK')} color={muted} font="serif" fontSize={14 * s} textAlign="middle-right" textWrap="nowrap"
+      uiTransform={{ width: 70 * s, height: '100%', margin: { right: 14 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <RankBadge rank={rank} size={56} scale={s} />
+    <Label value={note} color={improved ? rankColor(rank) : muted} font="sans-serif" fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: 220 * s, height: '100%', margin: { left: 14 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+/**
  * The rewards screen. The party stands in the fortress it just fought through
  * while the cards turn over, then the host returns everyone to the Hall and
  * disbands the completed party.
@@ -521,6 +553,7 @@ function ResultsOverlay({ width, height, scale: s }: { width: number; height: nu
     <Label value={`${level?.name ?? ''}  ·  ${t(diff?.name ?? '')}  ·  ${formatTime(result.time)}  ·  ${t('Slain {n} / {total}', { n: result.slain, total: result.total })}`}
       color={muted} font="sans-serif" fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 22 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <RankLine result={result} scale={s} />
     <LootCards found={result.found} salvaged={result.salvaged} width={cardWidth - 48 * s} scale={s} resultKey={resultKey} />
     <UiEntity uiTransform={{ width: '100%', margin: { top: 16 * s }, flexDirection: 'row', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <Payout value={`+${Math.max(0, result.coins)}`} label={t('coins')} color={gold} scale={s} />
@@ -825,6 +858,9 @@ export function WorldHudUi() {
     {created && <StatusNotice width={width} bottom={bottom + lift} scale={s} />}
     {created && devToolsOn() && <Label value={`${netStatus()} | ${netDebugSummary()}`} color={muted} font="sans-serif" fontSize={10 * s} textAlign="bottom-left" textWrap="nowrap"
       uiTransform={{ positionType: 'absolute', position: { left: 12 * s, bottom: 4 * s }, width: width - 140 * s, height: 16 * s, pointerFilter: 'none' }} />}
+    {/* The preview's cost line (src/ambience.ts): read it before and after adding anything that lives in a level. */}
+    {created && isPreview() && <Label value={ambientProbe()} color={muted} font="sans-serif" fontSize={10 * s} textAlign="bottom-left" textWrap="nowrap"
+      uiTransform={{ positionType: 'absolute', position: { left: 12 * s, bottom: 20 * s }, width: width - 140 * s, height: 16 * s, pointerFilter: 'none' }} />}
     {created && showNetLog() && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 12 * s, top: height * 0.32 }, width: 520 * s,
       flexDirection: 'column', padding: 6 * s, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0, 0, 0, 0.55) }}>
       {recentLogs().map((line, i) => <Label key={i} value={line} color={white} font="sans-serif" fontSize={9 * s} textAlign="middle-left" textWrap="nowrap"

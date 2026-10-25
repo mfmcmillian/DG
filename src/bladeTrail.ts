@@ -163,7 +163,7 @@ export function bladeTintFor(weapon: string | undefined): Tint {
     info.class === 'mace' ? IRON :
     info.class === 'axe' || info.class === 'hammer' || info.class === 'club' || info.class === 'great' ? EMBER :
     info.class === 'staff' || info.class === 'sceptre' ? ARCANE :
-    info.class === 'bow' ? WIND : STEEL
+    info.class === 'bow' || info.class === 'gun' ? WIND : STEEL
   )
 }
 

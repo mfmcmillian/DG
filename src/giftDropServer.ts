@@ -9,8 +9,9 @@ import { SUPER_ADMIN } from './shared/developers'
 
 const CHEST_COUNT = 5
 const DROP_MS = 5 * 60 * 1000
-const HOST_COOLDOWN_MS = 24 * 60 * 60 * 1000
-/** How many waves a streamer may send in one rolling day; a wave is CHEST_COUNT chests. */
+/** How long a wave counts against the streamer's allowance: 20 hours, not a full day, so a stream at the same hour each day can open with one instead of having to wait for its end. */
+const HOST_COOLDOWN_MS = 20 * 60 * 60 * 1000
+/** How many waves a streamer may send in one rolling HOST_COOLDOWN_MS; a wave is CHEST_COUNT chests. */
 const HOST_WAVES_PER_DAY = 2
 /** When the streamer's last wave went (saves from before waves had a second one). */
 const HOST_COOLDOWN_KEY = 'chest-party:last'

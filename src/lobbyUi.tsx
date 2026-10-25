@@ -15,14 +15,16 @@ import { playerDisplayName } from './heroNameTag'
 import { isClientSynced, localAddress } from './multiplayer'
 import { menuColors, MenuAction as Action, SheetClose, sheetCloseSize } from './menuUi'
 import {
-  comingSoonPick, cycleLobbyPickLevel, doorsWait, getLobbyPick, getLobbyState, goRun, holdDoors, isLeader, joinParty, leaveParty, lobbyPages, myParty,
+  bestClear, comingSoonPick, cycleLobbyPickLevel, doorsWait, getLobbyPick, getLobbyState, goRun, hiddenLevelsShown, holdDoors, isLeader, joinParty, leaveParty, lobbyPages, myParty,
   openParties, PartyInfo, setLobbyPage, setLobbyPickDiff, startRun
 } from './party'
 import { devToolsOn } from './devAccess'
 import { closeLobby, invitePending, invitePlayer } from './party'
 import { presence } from './presence'
 import { InviteToast } from './inviteUi'
-import { DIFFICULTIES, difficultyAllowed, levelById, LEVELS, levelUnlocked, MAX_PARTY } from './shared/levels'
+import { ARMOR_DROP_REALMS, DIFFICULTIES, difficultyAllowed, LevelDefinition, levelById, levelUnlocked, MAX_PARTY, previousLevel, RealmId } from './shared/levels'
+import { EQUIPMENT_ITEMS } from './equipmentCatalog'
+import { rankName } from './shared/ranks'
 import { localXp } from './heroXp'
 import { getPreloadGroup } from './preload'
 import { isRealmPreloaded, preloadCaption, realmGroupId, requestRealmPreload } from './preloadPlan'
@@ -93,12 +95,15 @@ function Heading({ title, scale: s }: { title: string; scale: number }) {
     uiTransform={{ width: '100%', height: 24 * s, margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />
 }
 
-/** Each dungeon's card picture: a diorama of its kit. */
-const LEVEL_PICTURES: Record<number, string> = { 0: 'images/levels/fortress.png', 1: 'images/levels/pass.png', 2: 'images/levels/bog.png', 3: 'images/levels/crypt.png', 4: 'images/levels/fortress.png' }
+/** Each dungeon's card picture: painted key art of the realm (570 x 400). */
+const LEVEL_PICTURES: Record<number, string> = {
+  0: 'images/levels/fortress.jpg', 1: 'images/levels/pass.jpg', 2: 'images/levels/bog.jpg', 3: 'images/levels/crypt.jpg',
+  4: 'images/levels/skyhold.jpg', 5: 'images/levels/coast.jpg'
+}
 
-/** The ladder is linear: a dungeon opens once the one before it has been cleared; a hidden one only to a developer with the tools on. */
+/** The ladder is linear: a dungeon opens once the one before it has been cleared; a hidden one only where hiddenLevelsShown. */
 export function lobbyLevelOpen(level: number): boolean {
-  return devToolsOn() || (!levelById(level).hidden && levelUnlocked(getLobbyState().progress, level))
+  return hiddenLevelsShown() || (!levelById(level).hidden && levelUnlocked(getLobbyState().progress, level))
 }
 
 /** One arrow of the dungeon switcher. */
@@ -123,7 +128,7 @@ function MapCard({ scale: s, canPick }: { scale: number; canPick: boolean }) {
   const soon = comingSoonPick(page)
   const level = soon ? undefined : levelById(page)
   const open = !!level && lobbyLevelOpen(level.id)
-  const before = level && level.id > 0 ? LEVELS[level.id - 1] : undefined
+  const before = level ? previousLevel(level.id) : undefined
   const picture = { w: LEFT, h: Math.round(LEFT * 400 / 570) }
   const many = lobbyPages().length > 1 && canPick
   const note = soon ? t('The map is still being built.') : !open && before ? t('Clear {name} first', { name: before.name }) : ''
@@ -145,12 +150,95 @@ function MapCard({ scale: s, canPick }: { scale: number; canPick: boolean }) {
     </UiEntity>
     <Label value={note} color={coral} fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 22 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    {level && <RealmLootStrip level={level} scale={s} />}
   </UiEntity>
 }
 
-/** Easy to Impossible as rows; a row above the hero's level is locked and says so. */
+/** One tile of the realm's own loot. */
+type LootTile = { key: string; label: string; icon: string }
+
+/**
+ * What a dungeon alone drops: its realm's armor sets (one tile each, shown by the
+ * chest piece) and any weapon tied to the realm. Everything else in the loot pool
+ * falls anywhere, so it is not listed.
+ */
+function realmLoot(level: LevelDefinition): LootTile[] {
+  const realms = ARMOR_DROP_REALMS[level.realm]
+  const sets = new Map<string, LootTile>()
+  const weapons: LootTile[] = []
+  for (const item of EQUIPMENT_ITEMS) {
+    if (item.weapon) {
+      if (item.weapon.realm && realms.includes(item.weapon.realm) && !item.weapon.npc) weapons.push({ key: item.id, label: item.name, icon: item.icon })
+      continue
+    }
+    if (!item.set || !item.realm || !realms.includes(item.realm as RealmId)) continue
+    const have = sets.get(item.set)
+    if (!have || item.slot === 'chest') sets.set(item.set, { key: item.set, label: item.setLabel ?? item.set, icon: item.icon })
+  }
+  return [...sets.values(), ...weapons]
+}
+
+const LOOT_TILE = 70
+const LOOT_GAP = 8
+
+/** Under the map: "Only found here", then the realm's sets and steel as icon tiles, wrapping to a second row when there are many. */
+function RealmLootStrip({ level, scale: s }: { level: LevelDefinition; scale: number }) {
+  const tiles = realmLoot(level)
+  if (!tiles.length) return null
+  return <UiEntity uiTransform={{ width: '100%', margin: { top: 10 * s }, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={t('Only found here')} color={gold} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', flexShrink: 0, pointerFilter: 'none' }}>
+      {tiles.map((tile) => <UiEntity key={`loot-${tile.key}`} uiTransform={{ width: LOOT_TILE * s, margin: { right: LOOT_GAP * s, bottom: LOOT_GAP * s }, flexDirection: 'column', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        <UiEntity uiTransform={{ width: LOOT_TILE * s, height: LOOT_TILE * s, borderRadius: 6 * s, borderWidth: s, borderColor: line, flexShrink: 0, pointerFilter: 'none' }}
+          uiBackground={{ color: panel }}>
+          <UiEntity uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }}
+            uiBackground={{ textureMode: 'stretch', texture: { src: tile.icon } }} />
+        </UiEntity>
+        <Label value={tile.label} color={muted} fontSize={10.5 * s} textAlign="middle-center" textWrap="nowrap"
+          uiTransform={{ width: (LOOT_TILE + LOOT_GAP) * s, height: 16 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+      </UiEntity>)}
+    </UiEntity>
+  </UiEntity>
+}
+
+/** A rank's colour: D is ash, B plain, A silver-blue, S gold, SS and SSS burn hotter. */
+export function rankColor(rank: number): Color4 {
+  switch (rankName(rank)) {
+    case 'D': return Color4.create(0.55, 0.58, 0.62, 1)
+    case 'B': return white
+    case 'A': return Color4.create(0.62, 0.84, 1, 1)
+    case 'S': return gold
+    case 'SS': return Color4.create(1, 0.72, 0.25, 1)
+    default: return Color4.create(1, 0.45, 0.2, 1)
+  }
+}
+
+/** A rank's letters in a small framed badge, `size` virtual pixels tall. */
+export function RankBadge({ rank, size, scale: s }: { rank: number; size: number; scale: number }) {
+  const name = rankName(rank)
+  const color = rankColor(rank)
+  const wide = name.length > 1
+  return <UiEntity uiTransform={{ width: (wide ? size * 1.5 : size) * s, height: size * s, borderRadius: size * 0.15 * s, borderWidth: Math.max(1, size * 0.05) * s, borderColor: color,
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}
+    uiBackground={{ color: Color4.create(color.r, color.g, color.b, 0.14) }}>
+    <Label value={name} font="serif" color={color} fontSize={size * (wide ? 0.42 : 0.62) * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+const clearedGreen = Color4.create(0.55, 0.92, 0.6, 1)
+
+/**
+ * Easy to Impossible as rows; a row above the hero's level is locked and says so.
+ * An open row shows the hero's standing at the picked dungeon: a tick where it is
+ * cleared (at this difficulty or a harder one, as the progress array counts), and
+ * the best time and rank of their clears at exactly this difficulty, where they
+ * have one (clears from before ranks were kept show the tick alone).
+ */
 function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boolean }) {
-  const current = getLobbyPick().diff
+  const { level: page, diff: current } = getLobbyPick()
+  const level = comingSoonPick(page) ? undefined : levelById(page)
   const heroLvl = localXp().level
   const allowed = devToolsOn() ? DIFFICULTIES.length - 1 : difficultyAllowed(heroLvl)
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
@@ -159,6 +247,8 @@ function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boole
       const active = current === diff.id
       const key = `diff-${diff.id}`
       const hover = hovered === key && open && canPick
+      const cleared = !!level && (getLobbyState().progress[level.id] ?? 0) > diff.id
+      const best = level ? bestClear(level.id, diff.id) : undefined
       return <UiEntity key={key} uiTransform={{ width: '100%', height: 46 * s, margin: { bottom: 6 * s }, padding: { left: 18 * s, right: 18 * s },
         borderRadius: 4 * s, borderWidth: s, borderColor: active ? gold : hover ? goldLine : line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         opacity: open ? 1 : 0.55, flexShrink: 0, pointerFilter: open && canPick ? 'block' : 'none' }}
@@ -167,9 +257,17 @@ function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boole
         onMouseDown={!open || !canPick ? undefined : () => { hovered = ''; setLobbyPickDiff(diff.id) }}>
         <Label value={t(diff.name)} font="serif" color={active ? gold : white} fontSize={20 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ width: (RIGHT - 36 - 150) * s, height: '100%', pointerFilter: 'none' }} />
-        <Label value={open ? '' : t('Level {n} needed', { n: diff.level })}
-          color={coral} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
-          uiTransform={{ width: 150 * s, height: '100%', pointerFilter: 'none' }} />
+        {open
+          ? <UiEntity uiTransform={{ width: 150 * s, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
+            {cleared && <Label value="✓" color={clearedGreen} font="sans-serif" fontSize={17 * s} textAlign="middle-center" textWrap="nowrap"
+              uiTransform={{ width: 22 * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />}
+            {best && <Label value={formatTime(best.t)} color={muted} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
+              uiTransform={{ width: 52 * s, height: '100%', margin: { right: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
+            {best && <RankBadge rank={best.r} size={28} scale={s} />}
+          </UiEntity>
+          : <Label value={t('Level {n} needed', { n: diff.level })}
+            color={coral} fontSize={15 * s} textAlign="middle-right" textWrap="nowrap"
+            uiTransform={{ width: 150 * s, height: '100%', pointerFilter: 'none' }} />}
       </UiEntity>
     })}
   </UiEntity>

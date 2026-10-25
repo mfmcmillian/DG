@@ -43,12 +43,14 @@ Manifest module fields:
             object space from `textures.bakeTop` / `textures.bakeSide`, one
             repeat per `tile` metres, smart-unwrapped and baked to a `size` px
             texture of its own
+  bark      with leaf: a single-slot palm's trunk sheet; fronds are picked by vertex blue
   leaf      pack member of a foliage sheet: the piece is a Synty tree whose one
             slot mixes leaf cards (UVs spanning the sheet) and bark faces (a
             small atlas patch); split into an alpha-masked leaf slot and the atlas
 
 Manifest `sheets` { name: { texture, slot?, tint?, opacity?, mode? } } are alpha sheets (vines, moss,
-grunge) picked by FBX slot-name regex or by a module's "sheet": name.
+grunge) picked by FBX slot-name regex, by a module's "sheet": name (every slot), or by a
+module's "slots": { slotRegex: sheetName } when the FBX slot names are shared or generic.
 Manifest texture fields: atlas, emissive, tiling (all pack members), and
 either `floor` (a pack member copied as the tiling floor texture) or
 `floorBake`: { fbx, size } to render a floor slab module top-down into
@@ -214,7 +216,7 @@ def sheet_material(name, spec):
 SHEETS = {}
 for _name, _spec in manifest.get('sheets', {}).items():
     SHEETS[_name] = {'mat': sheet_material(_name, _spec), 'slot': re.compile(_spec['slot']) if _spec.get('slot') else None,
-                     'mode': _spec.get('mode', 'MASK')}
+                     'mode': _spec.get('mode', 'MASK'), 'world': _spec.get('world')}
 SHEET_MODES = {f'{REALM}_sheet_{n}': s['mode'] for n, s in SHEETS.items()}
 BAKE_TOP = load_scaled(tex['bakeTop'], 512, f'{REALM}_bake_top') if tex.get('bakeTop') else None
 BAKE_SIDE = load_scaled(tex['bakeSide'], 512, f'{REALM}_bake_side') if tex.get('bakeSide') else None
@@ -245,14 +247,22 @@ def leaf_material(member):
     return LEAF_MATS[member]
 
 
-def split_leaves(obj, member):
-    """Leaf cards span the sheet (the sampler repeats); bark faces sit on a small atlas patch."""
+def split_leaves(obj, member, bark=None):
+    """Leaf cards span the sheet (the sampler repeats); bark faces sit on a small atlas patch.
+
+    With `bark`, the tree is one of Synty's single-slot palms: its wind shader marks the
+    fronds with vertex blue, and the trunk repeats its own bark sheet instead of the atlas.
+    """
     me = obj.data
     uvl = me.uv_layers.active
+    col = me.color_attributes[0] if bark and len(me.color_attributes) else None
     me.materials.clear()
     me.materials.append(leaf_material(member))
-    me.materials.append(MAT_ATLAS)
+    me.materials.append(leaf_material(bark) if bark else MAT_ATLAS)
     for p in me.polygons:
+        if col is not None:
+            p.material_index = 0 if col.data[p.loop_indices[0]].color[2] > 0.5 else 1
+            continue
         us = [uvl.data[l].uv for l in p.loop_indices]
         p.material_index = 0 if max(u.x for u in us) - min(u.x for u in us) > 0.5 else 1
 
@@ -455,7 +465,7 @@ for module in manifest['modules']:
     special = module.get('bake') or module.get('leaf')
     for o in meshes if not special else []:
         uvl = o.data.uv_layers.active
-        project = []  # material indices whose UVs are degenerate and need a world-space projection
+        project = {}  # material index -> metres per repeat, for slots whose UVs are degenerate and need a world-space projection
         for i, slot in enumerate(o.material_slots):
             nm = slot.material.name if slot.material else slot.name
             rng = None
@@ -464,9 +474,25 @@ for module in manifest['modules']:
                 if us:
                     rng = [round(min(u.x for u in us), 2), round(max(u.x for u in us), 2), round(min(u.y for u in us), 2), round(max(u.y for u in us), 2)]
                     uv_info[nm] = rng
-            sheet = SHEETS.get(module['sheet']) if module.get('sheet') else next((s for s in SHEETS.values() if s['slot'] and s['slot'].search(nm)), None)
+            # A module's own slot map { regex: sheet } wins (Synty's foliage FBX all call their slot 'hedgeLeaf'),
+            # then one sheet for the whole module, then the sheets' global slot regexes.
+            own = next((SHEETS[s] for r, s in module.get('slots', {}).items() if re.search(r, nm)), None)
+            sheet = own or (SHEETS.get(module['sheet']) if module.get('sheet') else next((s for s in SHEETS.values() if s['slot'] and s['slot'].search(nm)), None))
             if sheet:
                 slot.material = sheet['mat']
+                # A sheet with `world` metres per repeat stands in for a world-tiled shader: a slot
+                # unwrapped 0..1 is repeated across the piece so the stones stay stone-sized, and a
+                # slot parked on one atlas point (Synty's triplanar surfaces) is box-projected at that size.
+                world = sheet.get('world')
+                if world and uvl and rng is not None and (rng[1] - rng[0]) < 0.05 and (rng[3] - rng[2]) < 0.05:
+                    project[i] = world
+                elif world and uvl and rng is not None and (rng[1] - rng[0]) <= 1.3 and (rng[3] - rng[2]) <= 1.3:
+                    rep = max(1, round(max(mx.x - mn.x, mx.y - mn.y, mx.z - mn.z) / world))
+                    if rep > 1:
+                        for p in o.data.polygons:
+                            if p.material_index == i:
+                                for l in p.loop_indices:
+                                    uvl.data[l].uv = uvl.data[l].uv * rep
                 continue
             spread = rng is not None and (rng[1] - rng[0]) > 0.6
             # A slot parked outside 0..1 or collapsed to a point is a triplanar
@@ -476,7 +502,7 @@ for module in manifest['modules']:
             use_tiling = tiling is not None and ATLAS_SLOTS.search(nm) is None and (spread or parked or TILING_SLOTS.search(nm) is not None)
             slot.material = MAT_TILING if use_tiling else MAT_ATLAS
             if use_tiling and uvl and (degenerate or parked) and not spread:
-                project.append(i)
+                project[i] = TILING_WORLD
                 continue
             # Synty tiles these slots in world space (triplanar); repeat the texture
             # so a 5 m piece carries the same brick size as a 2.5 m one.
@@ -486,8 +512,8 @@ for module in manifest['modules']:
                     if p.material_index == i:
                         for l in p.loop_indices:
                             uvl.data[l].uv = uvl.data[l].uv * repeat
-        if project:
-            # Box-project those faces at one texture repeat per TILING_WORLD metres,
+        for size in set(project.values()):
+            # Box-project those faces at one texture repeat per `size` metres,
             # which is what the triplanar shader did at runtime.
             bpy.ops.object.select_all(action='DESELECT')
             o.select_set(True)
@@ -496,9 +522,9 @@ for module in manifest['modules']:
             bpy.ops.mesh.select_all(action='DESELECT')
             bpy.ops.object.mode_set(mode='OBJECT')
             for p in o.data.polygons:
-                p.select = p.material_index in project
+                p.select = project.get(p.material_index) == size
             bpy.ops.object.mode_set(mode='EDIT')
-            bpy.ops.uv.cube_project(cube_size=TILING_WORLD, correct_aspect=True, scale_to_bounds=False)
+            bpy.ops.uv.cube_project(cube_size=size, correct_aspect=True, scale_to_bounds=False)
             bpy.ops.object.mode_set(mode='OBJECT')
     cx = (mn.x + mx.x) / 2
     cy = (mn.y + mx.y) / 2
@@ -521,7 +547,7 @@ for module in manifest['modules']:
     if module.get('bake'):
         bake_piece(obj, out_name, module['bake'])
     elif module.get('leaf'):
-        split_leaves(obj, module['leaf'])
+        split_leaves(obj, module['leaf'], module.get('bark'))
     if module.get('shift'):
         sx, sy, sz = module['shift']
         obj.location.x += sx

@@ -41,7 +41,7 @@ import shutil
 import struct
 import sys
 import zipfile
-from mathutils import Matrix, Quaternion, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 MANIFEST = os.path.join(ROOT, 'scripts', 'weapons-manifest.json')
@@ -50,7 +50,7 @@ WORK = os.path.join(os.environ.get('TEMP', '/tmp'), 'dg-weapons')
 MODELS_DIR = os.path.join(ROOT, 'models', 'roaming', 'weapons')
 ICONS_DIR = os.path.join(ROOT, 'images', 'weapons')
 CATALOG = os.path.join(ROOT, 'src', 'weaponCatalog.json')
-CORE_GLB = os.path.join(ROOT, 'models', 'roaming', 'customization', 'male', 'warm', 'core.glb')
+CORE_GLB = os.path.join(ROOT, 'models', 'roaming', 'customization', 'male', 'core.glb')
 TEXTURE_SIZE = 512
 ICON_SIZE = 256
 # 'FLAT' (unlit palette), 'STUDIO' (studio light), 'STUDIOCAV' (studio light + edge cavity so dark iron reads on a dark card).
@@ -172,6 +172,12 @@ def import_weapon(fbx, objects=None):
     """Import the FBX; `objects` names the mesh objects to keep when the file holds several weapons."""
     bpy.ops.import_scene.fbx(filepath=fbx)
     meshes = [o for o in bpy.context.scene.objects if o.type == 'MESH']
+    # Keep the world placement when the parents (empties, a rig, a mesh not kept) go below.
+    for o in meshes:
+        if o.parent is not None:
+            world = o.matrix_world.copy()
+            o.parent = None
+            o.matrix_world = world
     if objects:
         wanted = {n.lower() for n in objects}
         keep = [o for o in meshes if o.name.lower() in wanted or o.name.lower().rsplit('.', 1)[0] in wanted]
@@ -184,12 +190,6 @@ def import_weapon(fbx, objects=None):
         meshes = keep
     if not meshes:
         raise RuntimeError(f'no mesh in {fbx}')
-    # Keep the world placement when the parents (empties, a rig) go below.
-    for o in meshes:
-        if o.parent is not None:
-            world = o.matrix_world.copy()
-            o.parent = None
-            o.matrix_world = world
     for o in list(bpy.context.scene.objects):
         if o.type != 'MESH':
             bpy.data.objects.remove(o, do_unlink=True)
@@ -411,6 +411,13 @@ def build(weapon, packs, want_models, want_icons):
         # A few older packs export in centimetres without a unit scale; `scale` fixes the metres.
         obj.scale = (weapon['scale'],) * 3
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    if weapon.get('spin') or weapon.get('offset'):
+        # The hand frame expects the business end along +Z with the grip at the origin (Pride Weapons).
+        # `spin` (XYZ Euler, degrees) turns packs that point another way (Pirate Realm: -Y);
+        # `offset` (metres, after the spin) recentres a mesh that sits away from its FBX origin.
+        spin = Euler([math.radians(a) for a in weapon.get('spin', (0, 0, 0))], 'XYZ').to_matrix().to_4x4()
+        obj.matrix_world = Matrix.Translation(Vector(weapon.get('offset', (0, 0, 0)))) @ spin @ obj.matrix_world
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
     mat = make_material(base, emission)
     obj.data.materials.clear()
     obj.data.materials.append(mat)
@@ -478,6 +485,9 @@ def write_catalog(manifest):
         # Enemies' own (src/dungeon/rosters.ts): shipped, never loot. `retired` weapons are not built or shipped at all.
         if w.get('npc'):
             info['npc'] = True
+        # Falls only in one realm's dungeons (src/weapons.ts rollWeaponLoot).
+        if w.get('realm'):
+            info['realm'] = w['realm']
         items.append({
             'id': w['id'], 'name': w['name'], 'slot': 'weapon', 'description': w['description'],
             'icon': f"images/weapons/{w['id']}.png", 'models': [f"models/roaming/weapons/{w['id']}.glb"],

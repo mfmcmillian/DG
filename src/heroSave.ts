@@ -20,6 +20,7 @@ import { requestHeroPreload } from './preloadPlan'
 import { loadSettings, serializeSettings } from './settings'
 import { addGear, bagRevision, clearBag, convertLegacyBag, loadBag, serializeBag } from './shared/gearBag'
 import { parsePrefs } from './shared/prefs'
+import { parseRecords } from './shared/ranks'
 import { TUTORIAL_VERSION } from './shared/tutorial'
 import { printedRankOf } from './weapons'
 import { setYardCoveredByTutorial } from './hints'
@@ -59,7 +60,7 @@ export function initializeHeroSave() {
     state.tutorial = Math.max(0, Math.floor(msg.tutorial))
     setYardCoveredByTutorial(state.tutorial >= TUTORIAL_VERSION)
     state.found = msg.found && CHARACTERS.some((c) => c.id === msg.cid)
-    setProgress(msg.progress)
+    setProgress(msg.progress, parseRecords(msg.records))
     if (!state.found) return
     // A champion made this session while the answer was on its way is the
     // player's choice: it replaces the save (the writer below sends it), and

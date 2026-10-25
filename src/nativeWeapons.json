@@ -55,6 +55,10 @@
     "src": "models/native/weapons/df-scythe-01.glb",
     "hand": "r"
   },
+  "df-scythe-02": {
+    "src": "models/native/weapons/df-scythe-02.glb",
+    "hand": "r"
+  },
   "df-staff-01": {
     "src": "models/native/weapons/df-staff-01.glb",
     "hand": "r"
@@ -339,8 +343,20 @@
     "src": "models/native/weapons/kn-broadsword-01.glb",
     "hand": "r"
   },
+  "pi-harpoon-01": {
+    "src": "models/native/weapons/pi-harpoon-01.glb",
+    "hand": "r"
+  },
+  "pi-pistol-01": {
+    "src": "models/native/weapons/pi-pistol-01.glb",
+    "hand": "r"
+  },
   "pi-sword-01": {
     "src": "models/native/weapons/pi-sword-01.glb",
+    "hand": "r"
+  },
+  "pi-trident-01": {
+    "src": "models/native/weapons/pi-trident-01.glb",
     "hand": "r"
   },
   "pr-bow-01": {

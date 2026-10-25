@@ -5,13 +5,48 @@
     "atlas": "Textures/Alts/PolygonPirateRealm_01_A.png",
     "emissive": "Textures/Emissive/PolygonPirateRealm_01_A_Emissive.png",
     "tiling": "Textures/Env/Rock_Wall_01.png",
-    "floor": "Textures/Terrain/Sand_01.png",
+    "floor": "Textures/Buildings/Wall_Stone_01.png",
     "extra": {
-      "rock": "Textures/Env/Rock_Wall_01.png"
+      "rock": "Textures/Env/Rock_Wall_01.png",
+      "planks": "Textures/Buildings/Ship_Planks_01.png",
+      "planks_grey": "Textures/Buildings/Ship_Planks_02.png",
+      "rock_flat": "Textures/Env/Cave_Wall_03.png",
+      "tiles": "Textures/Buildings/Floor_Tiles_02.png",
+      "pebbles": "Textures/Terrain/Coral_01.png",
+      "floor_n": "Textures/Buildings/Wall_Stone_01_Normals.png",
+      "rock_n": "Textures/Env/Rock_Wall_01_Normals.png",
+      "planks_n": "Textures/Buildings/Ship_Planks_01_Normals.png",
+      "planks_grey_n": "Textures/Buildings/Ship_Planks_02_Normals.png",
+      "rock_flat_n": "Textures/Env/Cave_Wall_03_Normals.png",
+      "tiles_n": "Textures/Buildings/Floor_Tiles_02_Normals.png",
+      "pebbles_n": "Textures/Terrain/Coral_01_Normals.png"
     }
   },
   "tilingSlots": "^(Rock|Cave|Sand|Brick|Grass)",
+  "atlasSlots": "^(MAT_01A|Pirate|lambert|PolygonApocalypse|coinlots|alphas|pasted)",
   "tilingWorldSize": 5,
+  "sheets": {
+    "fern": { "texture": "Textures/Plants/Fern_01.tga", "slot": "^fern", "mode": "MASK" },
+    "shrub": { "texture": "Textures/Plants/Shrub_01.tga", "tint": [0.55, 0.7, 0.4], "mode": "MASK" },
+    "shrub_base": { "texture": "Textures/Plants/Shrub_01_Base.png" },
+    "conifer": { "texture": "Textures/Plants/Conifer_01.tga", "mode": "MASK" },
+    "conifer_base": { "texture": "Textures/Plants/Conifer_01_Base.png" },
+    "ivy": { "texture": "Textures/Plants/Ivy_01.tga", "mode": "MASK" },
+    "ground_cover": { "texture": "Textures/Plants/Ground_Cover_01.tga", "slot": "^groundCover", "mode": "MASK" },
+    "kelp": { "texture": "Textures/Plants/Kelp_01.tga", "slot": "^kelpSHD", "tint": [0.45, 0.42, 0.3], "mode": "MASK" },
+    "barnacles": { "texture": "Textures/Plants/Barnacles_Spread_01.png", "mode": "MASK" },
+    "netting": { "texture": "Textures/Netting/Netting_Diamond_01_TGA.tga", "slot": "^(NET_MAT|Netting)", "mode": "MASK" },
+    "flag": { "texture": "Textures/Sails/Flags_01.tga", "tint": [0.82, 0.76, 0.62], "mode": "MASK" },
+    "wood_wall": { "texture": "Textures/Buildings/Wood_Wall_01.png", "slot": "^(WOOD$|WoodBake|WoodWall|woodwall)", "mode": "OPAQUE", "world": 2.5 },
+    "roof_blue": { "texture": "Textures/Buildings/Roof_01_Blue.png", "slot": "^ROOF$", "mode": "OPAQUE" },
+    "roof_dark": { "texture": "Textures/Buildings/Roof_01_Dark.png", "slot": "^Roof_Dark", "mode": "OPAQUE" },
+    "rock_growth": { "texture": "Textures/Env/Rock_Flat_Growth_01.png", "slot": "^ROCK_FLAT_GROWTH" },
+    "rock_flat": { "texture": "Textures/Env/Cave_Wall_03.png", "slot": "^ROCK_FLAT$", "mode": "OPAQUE", "world": 4 },
+    "cave_rock": { "texture": "Textures/Env/Cave_Wall_03.png", "slot": "^(POLYGON_FantasyVilllage|PirateRealm_01$)", "tint": [0.7, 0.72, 0.78], "mode": "OPAQUE", "world": 6 },
+    "stone_wall": { "texture": "Textures/Buildings/Wall_Stone_01.png", "slot": "^A_Wall", "mode": "OPAQUE", "world": 2.5 },
+    "ship_planks": { "texture": "Textures/Buildings/Ship_Planks_01.png", "slot": "^(HULL_PLANK|Ship_Side)", "mode": "OPAQUE" },
+    "deck_planks": { "texture": "Textures/Buildings/Ship_Planks_02.png", "slot": "^Planks_Floor", "mode": "OPAQUE" }
+  },
   "modules": [
     {
       "id": "coast_searock_a",
@@ -234,7 +269,8 @@
     },
     {
       "id": "coast_awning",
-      "fbx": "SM_Bld_Awning_01"
+      "fbx": "SM_Bld_Awning_01",
+      "slots": { "^lambert": "flag" }
     },
     {
       "id": "coast_lighthouse",
@@ -343,19 +379,26 @@
     },
     {
       "id": "coast_palm_a",
-      "fbx": "SM_Env_Tree_Palm_01"
+      "fbx": "SM_Env_Tree_Palm_01",
+      "leaf": "Textures/Plants/Palm_Leaf_01.tga",
+      "bark": "Textures/Plants/Palm_Bark_01.png"
     },
     {
       "id": "coast_palm_b",
-      "fbx": "SM_Env_Tree_Palm_02"
+      "fbx": "SM_Env_Tree_Palm_02",
+      "leaf": "Textures/Plants/Palm_Leaf_01.tga",
+      "bark": "Textures/Plants/Palm_Bark_01.png"
     },
     {
       "id": "coast_palm_c",
-      "fbx": "SM_Env_Tree_Palm_03"
+      "fbx": "SM_Env_Tree_Palm_03",
+      "leaf": "Textures/Plants/Palm_Leaf_01.tga",
+      "bark": "Textures/Plants/Palm_Bark_01.png"
     },
     {
       "id": "coast_conifer",
-      "fbx": "SM_Env_Conifer_01"
+      "fbx": "SM_Env_Conifer_01",
+      "slots": { "^hedgeLeaf": "conifer", "^hedge": "conifer_base" }
     },
     {
       "id": "coast_fern",
@@ -365,6 +408,7 @@
     {
       "id": "coast_shrub",
       "fbx": "SM_Env_Shrub_01",
+      "slots": { "^hedgeLeaf": "shrub", "^hedge": "shrub_base" },
       "collide": false
     },
     {
@@ -385,11 +429,13 @@
     {
       "id": "coast_barnacles",
       "fbx": "SM_Env_Barnacles_01",
+      "slots": { "^lambert": "barnacles" },
       "collide": false
     },
     {
       "id": "coast_vines",
       "fbx": "SM_Env_Vines_01",
+      "slots": { "^lambert": "ivy" },
       "collide": false
     },
     {

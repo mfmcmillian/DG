@@ -114,7 +114,7 @@ export function planPreload() {
   // First realm a new player enters, then the other heroes' default looks
   // (the picker shows them), then the later realms.
   const styles: StyleId[] = []
-  for (const level of LEVELS) if (!styles.includes(level.style)) styles.push(level.style)
+  for (const level of LEVELS) if (!level.shelved && !styles.includes(level.style)) styles.push(level.style)
   if (styles.length) requestRealmPreload(styles[0])
   for (const c of CHARACTERS) requestHeroPreload(c.id, getCommittedLoadout(c.id))
   for (const style of styles.slice(1)) requestRealmPreload(style)

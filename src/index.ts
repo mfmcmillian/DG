@@ -26,6 +26,9 @@ import { initializeHallPrompt } from './hallPrompt'
 import { initializeTouchControls } from './touchControls'
 import { initializePitFire } from './pitFire'
 import { initializeBackdrop } from './backdrop'
+import { initializeAmbience } from './ambience'
+import { initializeCoastCritters } from './coastCritters'
+import { initializeCoastSet } from './coastSet'
 import { initializePitCinematic } from './pitCinematic'
 import { initializeCinematics } from './cinematics'
 import { initializeUpgradePicker } from './upgradeUi'
@@ -119,7 +122,10 @@ function initClient() {
   initializeTouchControls()
   initializeHallGuide()
   initializePitFire()
+  initializeAmbience()
   initializeBackdrop()
+  initializeCoastSet()
+  initializeCoastCritters()
   initializePitCinematic()
   initializeCinematics()
   initializeUpgradePicker()

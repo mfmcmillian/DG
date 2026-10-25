@@ -84,7 +84,7 @@ export function updateMenuPreviewStage(stage: MenuPreviewStage) {
   const aspect = screenWidth / screenHeight
   // Keep even very wide backgrounds inside scene bounds. The actor's projection
   // uses the same shortened depth, so resizing never moves the actual camera.
-  const horizontalRoom = Math.min(MENU_CAMERA_POSITION.x - 1, COURTYARD.sceneSize - MENU_CAMERA_POSITION.x - 1)
+  const horizontalRoom = Math.min(MENU_CAMERA_POSITION.x - COURTYARD.plot.minX - 1, COURTYARD.plot.maxX - MENU_CAMERA_POSITION.x - 1)
   const backgroundDepth = Math.min(6, horizontalRoom / (TAN_HALF_FOV * aspect * BACKGROUND_OVERSCAN))
   const actorDepth = backgroundDepth * (3.2 / 6)
   const centerX = preview.left + preview.width / 2

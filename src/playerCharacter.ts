@@ -167,7 +167,7 @@ export function getPlayerCombatPose(): (CombatPose & { health: number; invulnera
   const player = Transform.getOrNull(engine.PlayerEntity)
   if (!player || !isInsideScene(player.position)) return undefined
   return { position: player.position, facing: facingOverride ?? playerYaw(player.rotation),
-    health: roamingCombat.health, invulnerable: isRoamingInvulnerable(roamingCombat), blocking: isRoamingBlocking(roamingCombat),
+    health: roamingCombat.health, invulnerable: isRoamingInvulnerable(roamingCombat) || cinematicPlaying(), blocking: isRoamingBlocking(roamingCombat),
     swinging: isRoamingSwinging(roamingCombat), speed: groundSpeed }
 }
 
@@ -731,8 +731,8 @@ function setCharacterVisible(next: boolean) {
 
 function isInsideScene(position: Vector3) {
   return Number.isFinite(position.x) && Number.isFinite(position.y) && Number.isFinite(position.z) &&
-    position.x >= 0 && position.x < COURTYARD.sceneSize &&
-    position.z >= 0 && position.z < COURTYARD.sceneSize
+    position.x >= COURTYARD.plot.minX && position.x < COURTYARD.plot.maxX &&
+    position.z >= COURTYARD.plot.minZ && position.z < COURTYARD.plot.maxZ
 }
 
 function updatePlayerCharacter(dt: number) {
@@ -904,8 +904,9 @@ function publishLocalPlayer(player: { position: Vector3; rotation: Quaternion },
     native: nativeHeroOn(),
     block: roamingCombat.blocking,
     // The host reads `dodge` as "blows pass through right now": the roll's
-    // invulnerable window, not the whole roll.
-    dodge: isRoamingInvulnerable(roamingCombat)
+    // invulnerable window, not the whole roll; and the whole of a shot that
+    // has the hero held still (src/cinematics.ts), so nobody dies watching.
+    dodge: isRoamingInvulnerable(roamingCombat) || cinematicPlaying()
   }, dt)
 }
 

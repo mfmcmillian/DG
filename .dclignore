@@ -28,6 +28,22 @@ cursorignore
 # --- deploy trimming (generated) ---
 # Unused variants and source/preview-only assets
 scripts/
+# The Skyhold (src/dungeon/isle.ts) is hidden and open for testing: not in production yet, its kit only loads for its own style (preloadPlan requestRealmPreload). Lift when it ships.
+models/kits/isle/
+# Coast kit textures that are byte-identical copies of the kit's own (src/dungeon/kits/coast.json points at the originals)
+models/kits/coast/floor.png
+models/kits/coast/rock.png
+models/kits/coast/planks.png
+models/kits/coast/planks_grey.png
+# Narration takes are baked into the films on decentracraft.app; the game never plays the mp3s
+sounds/gravewatch/rising-*voice*.mp3
+# Not referenced by the scene
+tmp-demon-reference.png
+undefined/
+images/characters/scout.png
+images/characters/striker.png
+images/characters/vanguard.png
+images/characters/brute.png
 # Fantasy Menus pack example screenshots (14.7 MB); the UI never references them
 images/ui/kit/SPR_FantasyMenus_Example_Image_*.png
 # Thumbnails not referenced by scene.json (the navmap uses the .jpg), plus prompt notes

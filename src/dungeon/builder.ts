@@ -1,4 +1,5 @@
 import {
+  Animator,
   AudioSource,
   CameraModeArea,
   CameraType,
@@ -16,7 +17,7 @@ import {
   VisibilityComponent
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { DungeonStyle, gridOrigin } from './config'
+import { DungeonStyle, floorLift, gridOrigin } from './config'
 import { Dungeon } from './generator'
 import { BRICK_TEXTURE, KIT, KitId, KitPiece } from './kit'
 import { Layout, layoutDungeon, LayoutOptions, PieceMode, Placement, SpawnPoint } from './layout'
@@ -39,9 +40,11 @@ export interface DungeonInstance {
   tagged: Record<string, Entity>
 }
 
-function floorMaterial(style: DungeonStyle): PBMaterial_PbrMaterial {
+function floorMaterial(style: DungeonStyle, texture = style.floorTexture): PBMaterial_PbrMaterial {
+  const normal = style.normals?.[texture]
   return {
-    texture: Material.Texture.Common({ src: style.floorTexture, wrapMode: TextureWrapMode.TWM_REPEAT }),
+    texture: Material.Texture.Common({ src: texture, wrapMode: TextureWrapMode.TWM_REPEAT }),
+    bumpTexture: normal ? Material.Texture.Common({ src: normal, wrapMode: TextureWrapMode.TWM_REPEAT }) : undefined,
     roughness: 1,
     metallic: 0,
     specularIntensity: 0
@@ -85,7 +88,8 @@ const FLAMES: Partial<Record<KitId, number>> = {
   brazier: 1.15, castle_brazier: 1.0, forge_brazier: 1.0, torch_stand: 1.2,
   castle_firepit: 0.5, forge_firepit: 0.5, forge_smelting_pot: 1.1, castle_cauldron: 0.75,
   pit_brazier: 1.7, pit_brazier_b: 1.8,
-  pass_campfire: 0.45, vik_fire_ring: 0.7
+  pass_campfire: 0.45, vik_fire_ring: 0.7,
+  coast_campfire: 0.45, coast_lamp_b: 1.3, coast_lantern: 0.5
 }
 
 /** The pit's fire-fed room tone; the hall's fires are silent, the music carries the room. */
@@ -96,8 +100,12 @@ export function buildDungeon(dungeon: Dungeon, style: DungeonStyle, options?: La
   const T = style.tile
   const H = style.wallHeight
   const layout = layoutDungeon(dungeon, style, options)
+  // The whole dungeon rides on its root; a lifted floor (style.floorY) lifts
+  // every piece and collider with it. Torch positions are world space for the
+  // unparented pooled lights, so they take the lift themselves.
+  const lift = floorLift(style)
   const root = engine.addEntity()
-  Transform.create(root, {})
+  Transform.create(root, { position: Vector3.create(0, lift, 0) })
   const entities: Entity[] = []
   const torches: DungeonInstance['torches'] = []
   const swapWalls: DungeonInstance['swapWalls'] = []
@@ -118,10 +126,11 @@ export function buildDungeon(dungeon: Dungeon, style: DungeonStyle, options?: La
       case 'ground':
         Transform.create(e, { position: Vector3.create(p.x, p.y, p.z), scale: Vector3.create(p.sx, p.sy, p.sz), parent: root })
         MeshCollider.setBox(e, solid)
+        if (p.hidden) break
         if (style.island) {
           // A platform's rock block: the texture repeats every 4 m on its sides (the top is under the floor).
           MeshRenderer.setBox(e, boxUvs(p.sx / 4, p.sy / 4))
-          Material.setPbrMaterial(e, { texture: Material.Texture.Common({ src: style.island.texture, wrapMode: TextureWrapMode.TWM_REPEAT }), roughness: 1, metallic: 0, specularIntensity: 0 })
+          Material.setPbrMaterial(e, floorMaterial(style, style.island.texture))
         } else {
           MeshRenderer.setBox(e)
           Material.setPbrMaterial(e, VOID_MATERIAL)
@@ -135,8 +144,15 @@ export function buildDungeon(dungeon: Dungeon, style: DungeonStyle, options?: La
           scale: Vector3.create(T * p.w, T * p.d, 1),
           parent: root
         })
-        MeshRenderer.setPlane(e, planeUvs(floorRepeat * p.w, floorRepeat * p.d))
-        Material.setPbrMaterial(e, p.kind === 'floor' ? floorMat : ceilingMat)
+        if (p.kind === 'floor' && (p.texture || p.metres)) {
+          // A room's own floor: its texture, repeating every `metres` (or at the style's spacing).
+          const repeat = Math.max(1, Math.round(T / (p.metres ?? style.floorMetres ?? 2.5)))
+          MeshRenderer.setPlane(e, planeUvs(repeat * p.w, repeat * p.d))
+          Material.setPbrMaterial(e, p.texture ? floorMaterial(style, p.texture) : floorMat)
+        } else {
+          MeshRenderer.setPlane(e, planeUvs(floorRepeat * p.w, floorRepeat * p.d))
+          Material.setPbrMaterial(e, p.kind === 'floor' ? floorMat : ceilingMat)
+        }
         if (p.only) modal.push({ entity: e, placement: p, only: p.only })
         break
       case 'box':
@@ -163,13 +179,14 @@ export function buildDungeon(dungeon: Dungeon, style: DungeonStyle, options?: La
           visibleMeshesCollisionMask: p.collide && !piece.colliders ? solid : ColliderLayer.CL_NONE,
           invisibleMeshesCollisionMask: p.collide && piece.colliders ? solid : ColliderLayer.CL_NONE
         })
+        if (piece.anim) Animator.create(e, { states: [{ clip: piece.anim, playing: true, loop: true, speed: 0.9 + Math.random() * 0.2 }] })
         if (p.lowId) swapWalls.push({ entity: e, full: p.id, low: p.lowId })
         if (p.only) modal.push({ entity: e, placement: p, only: p.only })
         if (p.tag) tagged[p.tag] = e
-        if (torchSet.has(index)) torches.push({ entity: e, position: Vector3.create(p.x, p.y + 0.5, p.z) })
+        if (torchSet.has(index)) torches.push({ entity: e, position: Vector3.create(p.x, lift + p.y + 0.5, p.z) })
         const flame = FLAMES[id]
         if (flame !== undefined) {
-          torches.push({ entity: e, position: Vector3.create(p.x, p.y + flame * grow, p.z) })
+          torches.push({ entity: e, position: Vector3.create(p.x, lift + p.y + flame * grow, p.z) })
         }
         break
       }

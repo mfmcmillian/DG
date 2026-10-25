@@ -19,7 +19,7 @@ import struct
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SOURCE = ROOT / 'models/roaming/customization/male/warm/core.glb'
+DEFAULT_SOURCE = ROOT / 'models/roaming/customization/male/core.glb'
 DEFAULT_TARGET = ROOT / 'models/roaming/weapons/pride-sword-dusk-combat-v3.glb'
 SAMPLE_FPS = 30.0
 

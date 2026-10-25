@@ -19,6 +19,16 @@ export interface Room {
   props: Array<[number, number, Side]>
   /** Combat-room floor traps (saw / spike); empty unless the style asked for them. */
   traps: Array<[number, number]>
+  /** An authored room's own floor texture (the Coast's planks, pebbles, tiles); unset, the style's. */
+  floor?: string
+  /** Metres per repeat of that floor; unset, the style's. */
+  floorMetres?: number
+  /** An authored room's own wall pieces; unset, the style's. */
+  walls?: KitId[]
+  /** Island styles: no rock block under this room, only its invisible walkable slab (the Coast's wreck deck: the hull is scenery). */
+  bare?: boolean
+  /** Island styles: this pier is one spanning piece (a rope bridge) rather than a deck per cell. */
+  bridge?: KitId
 }
 
 export interface Edge {

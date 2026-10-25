@@ -24,7 +24,9 @@ full-skeleton GLB under models/roaming that lacks them, e.g. the hero's roll:
 
 Use scripts/clips/hero-clips.glb (all 34 clips on all 137 joints) as the
 source: the shipped wardrobe files are joint-pruned by slim-roaming-clips.py,
-so a chest or hands file no longer carries tracks for the whole body.
+so a chest or hands file no longer carries tracks for the whole body. A new
+clip goes into that master first (`--only gun_shoot --targets master`), then
+out to the wardrobe from it.
 """
 import argparse
 import importlib.util
@@ -37,14 +39,16 @@ CLIP_DIR = ROOT / '.tmp-boss-anims/clips'
 REPORT = ROOT / 'scripts/boss-clip-report.json'
 
 TARGETS = [
-    'models/roaming/customization/male/warm/core.glb',
-    'models/roaming/customization/male/warm/chest.glb',
-    'models/roaming/customization/male/warm/hands.glb',
-    'models/roaming/customization/male/warm/legs.glb',
-    'models/roaming/customization/male/warm/boots.glb',
+    'models/roaming/customization/male/core.glb',
+    'models/roaming/customization/male/chest.glb',
+    'models/roaming/customization/male/hands.glb',
+    'models/roaming/customization/male/legs.glb',
+    'models/roaming/customization/male/boots.glb',
     'models/roaming/customization/male/hair/none-brown.glb',
     'models/roaming/combat/equipment/brute-head-combat-v2.glb',
 ]
+# The full-joint source every wardrobe part is spread from (see the docstring); `--targets master` splices into it.
+MASTER = 'scripts/clips/hero-clips.glb'
 TOP_BONE = 'root'
 # Leaf attachment bones whose orientation convention differs between the raw
 # FBX and the original export. Nothing is skinned to them, so they stay at rest.
@@ -176,6 +180,9 @@ CLASS_COMPOSITES = {
     'cast_bolt': [('cast_bolt', 0.15, 0.95, FRAME), ('cast_bolt', 1.75, 2.35, 0.1)],
     # Roar: crouch, throw the arms up, hold a beat, come down (the long hold is cut).
     'cast_nova': [('cast_nova', 0.3, 1.7, FRAME), ('cast_nova', 2.6, 3.5, 0.1)],
+    # Flintlock (Mixamo Gunplay via scripts/retarget-mixamo-clip.py): raise and aim, fire at ~0.95 s, recoil
+    # up by the shoulder, then lower it again (the hold with the gun up and the dead frames at both ends are cut).
+    'gun_shoot': [('gun_shoot', 0.067, 1.533, FRAME), ('gun_shoot', 1.967, 2.4, 0.1)],
 }
 PATH_INDEX = {'translation': 0, 'rotation': 1, 'scale': 2}
 
@@ -327,7 +334,8 @@ def main():
     ap.add_argument('--check', action='store_true')
     ap.add_argument('--only', default='')
     ap.add_argument('--source', default='', help='take clips from this already-spliced GLB instead of the Blender exports')
-    ap.add_argument('--targets', default='boss', choices=['boss', 'roaming'])
+    ap.add_argument('--targets', default='boss', choices=['boss', 'roaming', 'master'],
+                    help='boss: TARGETS; roaming: every full-skeleton GLB under models/roaming; master: scripts/clips/hero-clips.glb')
     args = ap.parse_args()
     only = {c for c in args.only.split(',') if c}
 
@@ -365,7 +373,7 @@ def main():
         if not clips:
             raise SystemExit(f'no clip GLBs in {CLIP_DIR}; run export-boss-clips.py in Blender first')
 
-    targets = TARGETS if args.targets == 'boss' else roaming_targets(source)
+    targets = TARGETS if args.targets == 'boss' else [MASTER] if args.targets == 'master' else roaming_targets(source)
     report = {}
     any_clip = next(iter(clips.values()))[0]
     total_added = 0

@@ -1,5 +1,6 @@
 import { AvatarModifierArea, AvatarModifierType, CameraMode, engine, Entity, MainCamera, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
+import { PLOT } from './dungeon/config'
 import { isGodotClient } from './explorerAgent'
 
 /**
@@ -28,11 +29,11 @@ import { isGodotClient } from './explorerAgent'
  *  - The box reaches 56 m up, so an avatar dropped in from height while the
  *    ground loads is already inside when it lands.
  */
-const SCENE_SIZE = 160
+// The box covers every parcel (config PLOT): the Coast's islets reach past the realms' 160 m square.
 const MARGIN = 8
-const AREA = Vector3.create(SCENE_SIZE + MARGIN, 64, SCENE_SIZE + MARGIN)
-const CENTER = Vector3.create(SCENE_SIZE / 2, 24, SCENE_SIZE / 2)
-const AWAY = Vector3.create(SCENE_SIZE / 2, 2000, SCENE_SIZE / 2)
+const AREA = Vector3.create(PLOT.maxX - PLOT.minX + MARGIN, 64, PLOT.maxZ - PLOT.minZ + MARGIN)
+const CENTER = Vector3.create((PLOT.minX + PLOT.maxX) / 2, 24, (PLOT.minZ + PLOT.maxZ) / 2)
+const AWAY = Vector3.create(CENTER.x, 2000, CENTER.z)
 const NUDGE_SECONDS = 0.4
 const NUDGE = 0.01
 /** Long enough to be seen by a few physics steps, whatever the frame rate; one frame can miss them all. */

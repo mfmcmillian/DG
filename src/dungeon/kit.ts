@@ -26,6 +26,8 @@ export interface KitPiece {
   wall?: { height: number; inset: number }
   /** false: walk-through decoration (bones, rubble, sacks). Default true. */
   collide?: boolean
+  /** A rigged piece's looping clip, played from the moment it is placed (the Coast's banners wave). */
+  anim?: string
   /**
    * Wall variant with a see-through breach or doorway in its mesh. The layout
    * backs it with an invisible full-tile collider so the room stays closed.
@@ -87,6 +89,16 @@ export const KIT = {
 } satisfies Record<string, KitPiece>
 
 export type KitId = keyof typeof KIT
+
+/** The opened twin of a chest piece (`coast_chest` → `coast_chest_open`), if its kit exports one; such chests open for a hero. */
+export function openedChestId(id: KitId): KitId | undefined {
+  const open = `${id}_open`
+  return open in KIT ? (open as KitId) : undefined
+}
+/** The builder's name for the chest at index `i` of a layout's furniture. */
+export function chestTag(i: number): string {
+  return `chest_${i}`
+}
 
 /**
  * Clear opening of each doorway module (measured by raycasting the mesh), so

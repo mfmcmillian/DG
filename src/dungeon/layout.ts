@@ -5,7 +5,7 @@
 
 import { cellCenter, DungeonStyle, gridOrigin, SCENE_SIZE } from './config'
 import { Dungeon, Edge, Room, Side, tileHash } from './generator'
-import { DOOR_OPENINGS, KIT, KitId, KitPiece, PRIMITIVE_TRIS } from './kit'
+import { chestTag, DOOR_OPENINGS, KIT, KitId, KitPiece, openedChestId, PRIMITIVE_TRIS } from './kit'
 
 /**
  * Pieces that exist in only one camera mode. The layout always describes both
@@ -16,9 +16,13 @@ import { DOOR_OPENINGS, KIT, KitId, KitPiece, PRIMITIVE_TRIS } from './kit'
 export type PieceMode = 'full' | 'cutaway'
 
 export type Placement =
-  | { kind: 'ground'; x: number; y: number; z: number; sx: number; sy: number; sz: number }
-  /** One plane over a `w` x `d` cell rectangle (texture repeats per cell), centred on x/z. A style's `roof` is a ceiling `only: 'full'`. */
-  | { kind: 'floor' | 'ceiling'; x: number; y: number; z: number; w: number; d: number; only?: PieceMode }
+  /** `hidden`: the walkable slab only, nothing drawn (an island room whose rock is scenery). */
+  | { kind: 'ground'; x: number; y: number; z: number; sx: number; sy: number; sz: number; hidden?: boolean }
+  /**
+   * One plane over a `w` x `d` cell rectangle (texture repeats per cell), centred on x/z. A style's `roof` is a ceiling `only: 'full'`.
+   * `texture`/`metres`: a room's own floor instead of the style's.
+   */
+  | { kind: 'floor' | 'ceiling'; x: number; y: number; z: number; w: number; d: number; only?: PieceMode; texture?: string; metres?: number }
   /** `lowId`: the cutaway wall this camera-facing wall becomes for the overhead camera. */
   | { kind: 'kit'; id: KitId; x: number; y: number; z: number; yaw: number; collide: boolean; lowId?: KitId; only?: PieceMode; tag?: string; scale?: number }
   /** Invisible box collider (door jambs and lintels). */
@@ -51,18 +55,18 @@ export interface Layout {
  * south while every row of that span is still open and uncovered. Rooms come
  * out as one rectangle each, corridors as a few.
  */
-export function floorRectangles(dungeon: Dungeon, roomsFirst = false): { x: number; y: number; w: number; d: number }[] {
+export function floorRectangles(dungeon: Dungeon, roomsFirst = false): { x: number; y: number; w: number; d: number; room?: Room }[] {
   const n = dungeon.size
   const open = (x: number, y: number) => x < n && y < n && dungeon.cells[y * n + x] !== 0
   const covered = new Uint8Array(n * n)
-  const rects: { x: number; y: number; w: number; d: number }[] = []
+  const rects: { x: number; y: number; w: number; d: number; room?: Room }[] = []
   // An island's platforms are its rooms, one block of rock each: cover those as
   // drawn, so a bridge's run never carries on into the room it meets and leaves
   // the rest of that room in strips.
   if (roomsFirst) {
     for (const r of dungeon.rooms) {
       for (let yy = r.y; yy < r.y + r.h; yy++) for (let xx = r.x; xx < r.x + r.w; xx++) covered[yy * n + xx] = 1
-      rects.push({ x: r.x, y: r.y, w: r.w, d: r.h })
+      rects.push({ x: r.x, y: r.y, w: r.w, d: r.h, room: r })
     }
   }
   for (let y = 0; y < n; y++) {
@@ -162,11 +166,20 @@ export function layoutDungeon(dungeon: Dungeon, style: DungeonStyle, options: La
     const x = (a.x + b.x) / 2
     const z = (a.z + b.z) / 2
     if (style.island?.pier && (r.w === 1 || r.d === 1)) {
+      const yaw = r.w === 1 ? 0 : 90
+      if (r.room?.bridge) {
+        // A rope bridge: one piece spanning the gap, its walkway the box under it
+        // (the mesh is slung ropes and boards, no surface to trust); the box is
+        // only as wide as the boards so nobody walks on air beside them.
+        kit(r.room.bridge, x, 0, z, yaw, false)
+        const width = Math.min(T, KIT[r.room.bridge].size[0])
+        push({ kind: 'box', x, y: -0.15, z, yaw: 0, sx: r.w === 1 ? width : T * r.w, sy: 0.3, sz: r.w === 1 ? T * r.d : width }, 0)
+        continue
+      }
       // A pier: one deck piece per cell, running the length of the rectangle, over
       // nothing. The deck mesh is the walking surface; a thin box under it closes
       // any seam between the planks.
       const pier = style.island.pier
-      const yaw = r.w === 1 ? 0 : 90
       for (let i = 0; i < r.w * r.d; i++) {
         const c = cellCenter(style, r.x + (r.w === 1 ? 0 : i), r.y + (r.w === 1 ? i : 0))
         kit(pier, c.x, 0, c.z, yaw)
@@ -176,18 +189,24 @@ export function layoutDungeon(dungeon: Dungeon, style: DungeonStyle, options: La
     }
     if (style.island) {
       const depth = style.island.depth
-      push({ kind: 'ground', x, y: -depth / 2, z, sx: T * r.w, sy: depth, sz: T * r.d }, PRIMITIVE_TRIS.box)
+      push({ kind: 'ground', x, y: -depth / 2, z, sx: T * r.w, sy: depth, sz: T * r.d, hidden: r.room?.bare }, r.room?.bare ? 0 : PRIMITIVE_TRIS.box)
     }
-    push({ kind: 'floor', x, y: 0.005, z, w: r.w, d: r.d }, PRIMITIVE_TRIS.plane)
+    push({ kind: 'floor', x, y: 0.005, z, w: r.w, d: r.d, texture: r.room?.floor, metres: r.room?.floorMetres }, PRIMITIVE_TRIS.plane)
     if (style.ceiling) push({ kind: 'ceiling', x, y: H, z, w: r.w, d: r.d }, PRIMITIVE_TRIS.plane)
     else if (style.roof) push({ kind: 'ceiling', only: 'full', x, y: H, z, w: r.w, d: r.d }, PRIMITIVE_TRIS.plane)
   }
 
+  // A room drawn with its own wall pieces (the Coast's dock railings on a planked islet) uses them on every edge it owns.
+  const wallsOf = (x: number, y: number): KitId[] => {
+    for (const r of dungeon.rooms) if (r.walls && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h) return r.walls
+    return style.walls
+  }
   for (const w of dungeon.walls) {
     const m = edgeMidpoint(style, w)
     const roll = tileHash(w.x, w.y, w.side.charCodeAt(0))
     const lowered = cutaway && facesCamera(w.side)
-    const id = style.walls[Math.floor(roll * style.walls.length)]
+    const variants = wallsOf(w.x, w.y)
+    const id = variants[Math.floor(roll * variants.length)]
     if (lowered) {
       push({ kind: 'kit', id, lowId: style.cutawayWall!, x: m.x, y: 0, z: m.z, yaw: sideYaw(w.side), collide: true }, KIT[id].tris)
       // The camera sees over the low wall, but the player must not: an invisible
@@ -262,16 +281,18 @@ export function layoutDungeon(dungeon: Dungeon, style: DungeonStyle, options: La
     }
   }
 
-  for (const f of dungeon.furniture ?? []) {
+  ;(dungeon.furniture ?? []).forEach((f, i) => {
     const piece: KitPiece = KIT[f.id]
     const c = cellCenter(style, f.x, f.y)
     const collide = f.collide ?? piece.collide !== false
+    // A chest with an opened twin in its kit is one a hero can open (dungeonEnemies tickChests): named so the run can find it.
+    const tag = f.tag ?? (openedChestId(f.id) ? chestTag(i) : undefined)
     if (f.side) {
-      placeAgainstWall(style, f.id, c, f.side, f.yaw ?? 0, collide, kit, f.tag)
+      placeAgainstWall(style, f.id, c, f.side, f.yaw ?? 0, collide, kit, tag)
     } else {
-      push({ kind: 'kit', id: f.id, x: c.x, y: f.lift ?? 0, z: c.z, yaw: f.yaw ?? 0, collide, tag: f.tag, scale: f.scale }, piece.tris)
+      push({ kind: 'kit', id: f.id, x: c.x, y: f.lift ?? 0, z: c.z, yaw: f.yaw ?? 0, collide, tag, scale: f.scale }, piece.tris)
     }
-  }
+  })
 
   return { placements, stats, torchIndices, spawns }
 }
