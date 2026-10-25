@@ -352,10 +352,38 @@ async function act(id: string, what: string) {
       await tell(id, '')
       return
     }
+    case 'auto-on':
+    case 'auto-off':
+    case 'arm':
+    case 'disarm': {
+      // The host's Rising dials (developers only; risingAct checks again).
+      risingAct(id, what)
+      await tell(id, '')
+      return
+    }
     default:
       if (what.startsWith('curse:')) await curse(id, what.slice('curse:'.length).toLowerCase())
+      else if (what.startsWith('embers:')) {
+        risingAct(id, what)
+        await tell(id, '')
+      } else if (what.startsWith('gift:')) await gift(id, Math.round(Number(what.slice('gift:'.length))))
       return
   }
+}
+
+/** The host's gift: `amount` embers to every wallet in the world right now (developers only; guests earn nothing). */
+async function gift(from: string, amount: number) {
+  if (!isDev(from) || !Number.isFinite(amount) || amount <= 0 || amount > 5000) return
+  const ids = new Set<string>()
+  for (const [, identity] of engine.getEntitiesWith(PlayerIdentityData)) if (!identity.isGuest) ids.add(identity.address.toLowerCase())
+  for (const id of ids) {
+    const l = await ledgerOf(id)
+    l.embers += amount
+    metricsGravewatchEmbers(id, 'earned', amount, 'other')
+    void save(id)
+    void tell(id, '')
+  }
+  console.log(`[Gravewatch] ${from} gifted ${amount} embers to ${ids.size} players`)
 }
 
 /** The wheel's Pumpkin Head handed to a party member (or kept): the grinning mask for an hour, and x1.5 embers while it is worn. */
@@ -414,6 +442,10 @@ async function tell(id: string, note: string) {
     signed: rising.signed,
     signedUp: rising.signedUp,
     arena: rising.arena,
+    chapter: rising.chapter,
+    prize: rising.prize,
+    auto: rising.auto,
+    armed: rising.armed,
     pos: l.pos ?? 0,
     tiles: GW_BOARD.map((_tile, i) => l.tiles?.[i] ?? 1),
     points: l.points ?? 0,

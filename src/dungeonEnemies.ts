@@ -201,7 +201,7 @@ const HELLFIRE_DAMAGE = 30
 /** A crowd may interrupt the Demon, but cannot chain hit reactions forever. */
 const RISING_INTERRUPT_COOLDOWN = 4
 /** The Rising's Demon raises his next wave by this clock when his health has not called it sooner. */
-const RISING_RAISE_SECONDS = 25
+const RISING_RAISE_SECONDS = 20
 /** Minimum breathing room between the Demon's raises, even if a geared crowd crosses several health thresholds at once. */
 const RISING_RAISE_GAP_SECONDS = 4
 const CORPSE_SECONDS = 4

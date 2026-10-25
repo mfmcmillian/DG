@@ -191,6 +191,22 @@ export function risingKey(start: number): string {
   return `gw:rising:${etDayKey(start)}`
 }
 
+/** The chapters so far: each Rising brings the next master out of the Crypt (src/dungeon/rosters.ts RISING_BOSSES). */
+export const GW_RISING_CHAPTERS = 3
+/** Which chapter a Rising is: 1 for the first Saturday, counting up; the latest chapter once the calendar runs past them. */
+export function risingChapter(start: number): number {
+  const i = GW_RISINGS.indexOf(start)
+  return Math.min(GW_RISING_CHAPTERS, i < 0 ? GW_RISING_CHAPTERS : i + 1)
+}
+/** Roman numerals for the chapter card. */
+export function chapterNumeral(chapter: number): string {
+  return ['', 'I', 'II', 'III', 'IV', 'V'][chapter] ?? String(chapter)
+}
+
+/** The host's dials for the Rising (Settings › Developer), kept in Storage so a restart keeps them. */
+export const GW_RISING_DIALS_KEY = 'gw:rising:dials'
+export type GwRisingDials = { auto: boolean; embers: number }
+
 /** A wearable is live in the Reliquary once its Rising was won or its backstop has passed (W1 from the start). */
 export function itemLive(item: GwItem, won: readonly GwItem[], now: number): boolean {
   if (item === 'w1') return true
@@ -201,7 +217,8 @@ export function itemLive(item: GwItem, won: readonly GwItem[], now: number): boo
 export function risingBossHp(n: number): number {
   // Linear crowd scaling keeps time-to-kill from collapsing as more heroes
   // arrive. Four is the solo/small-party floor used by the rest of the raid.
-  return Math.round(1800 * Math.max(4, n))
+  // Chapter III: the Lich takes 2200 a head (the Gargoyle took 1800).
+  return Math.round(2200 * Math.max(4, n))
 }
 /**
  * More heroes make the arena busier through health and raised adds already.
@@ -210,10 +227,11 @@ export function risingBossHp(n: number): number {
  * Chapter II starts 8% over opening night and caps a touch higher.
  */
 export function risingDamageMult(n: number): number {
-  return Math.min(1.45, 1.08 + 0.015 * Math.max(4, n))
+  return Math.min(1.5, 1.15 + 0.015 * Math.max(4, n))
 }
 export function risingAddsPerRaise(n: number): number {
-  return Math.min(12, 2 + Math.floor(Math.max(4, n) / 4))
+  // Chapter III: the Lich raises bigger waves (Chapter II: 2 + n/4, cap 12).
+  return Math.min(16, 4 + Math.floor(Math.max(4, n) / 3))
 }
 /** The Rising phase draws this many other heroes in full; the rest are name tags. */
 export const GW_REMOTE_BODY_CAP = 12

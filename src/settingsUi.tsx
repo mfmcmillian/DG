@@ -18,6 +18,8 @@ import { LEVELS } from './shared/levels'
 import { t } from './i18n'
 import { LanguageRow } from './languageUi'
 import { getGravewatch, grantTestEmbers, gravewatchRising } from './gravewatch'
+import { chapterNumeral, GW_RISING_FIGHT_EMBERS } from './shared/gravewatch'
+import { RISING_BOSSES } from './dungeon/rosters'
 import { addGiftDropHost, getGiftDropAdmin, removeGiftDropHost, startGiftDrop } from './giftDrop'
 import { feedbackComplete, getFeedbackStatus, openFeedbackForm, showFeedbackNotice } from './playtestFeedback'
 
@@ -37,6 +39,11 @@ const CONTROLS: Array<[string, string]> = [
 ]
 let adminPage = false
 let devPage = false
+let risingPage = false
+let embersDraft = ''
+let embersInput = 0
+let giftDraft = ''
+let giftInput = 0
 let hostDraft = ''
 let hostInput = 0
 let streamerPage = 0
@@ -153,13 +160,75 @@ function DeveloperUi() {
     <DevRow text={`Gravewatch: ${getGravewatch().embers} embers (server test ledger)`} scale={s}>
       <Action id="settings-embers-add" text="+1000 embers" onClick={grantTestEmbers} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
     </DevRow>
-    <DevRow text="Launch the Rising for everyone in the hall · off-hours it is a rehearsal, no rewards" scale={s}>
-      <Action id="settings-rising-film" text="With film" onClick={() => { devPage = false; closeSettings(); gravewatchRising('launch-cinematic') }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
-      <Gap scale={s} />
-      <Action id="settings-rising-skip" text="Skip film" onClick={() => { devPage = false; closeSettings(); gravewatchRising('launch-skip') }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    <DevRow text={`The Rising: chapter ${chapterNumeral(getGravewatch().chapter)}, ${risingMasterName(getGravewatch().chapter)} · 9:15 start ${getGravewatch().auto ? 'automatic' : 'by hand'} · a win pays ${getGravewatch().prize}`} scale={s}>
+      <Action id="settings-rising-open" text="Open" onClick={() => { risingPage = true }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
     </DevRow>
     <DevRow text="Drop five mystery reward chests in the Great Hall" scale={s}>
       <Action id="settings-gift-drop" text="Drop chests" onClick={() => { devPage = false; closeSettings(); startGiftDrop() }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+  </Sheet>
+}
+
+/** The master a chapter brings out, for the host's page. */
+function risingMasterName(chapter: number): string {
+  return RISING_BOSSES[Math.max(0, Math.min(RISING_BOSSES.length - 1, chapter - 1))].name
+}
+
+/**
+ * The host's Rising page (developers): which chapter the clock has reached, whether 9:15
+ * moves everyone on its own or waits for the host, what a win pays, and the launch itself,
+ * armed to pay out or left as a rehearsal. The dials live on the host (src/raid/risingServer.ts).
+ */
+function RisingAdminUi() {
+  const gw = getGravewatch()
+  const { scale: s } = layout()
+  const launch = (what: 'launch-cinematic' | 'launch-skip') => { risingPage = false; devPage = false; closeSettings(); gravewatchRising(what) }
+  const setEmbers = () => {
+    const n = Math.round(Number(embersDraft))
+    if (!Number.isFinite(n) || n < 0) return
+    gravewatchRising(`embers:${n}`)
+    embersDraft = ''
+    embersInput++
+  }
+  const sendGift = () => {
+    const n = Math.round(Number(giftDraft || '300'))
+    if (!Number.isFinite(n) || n <= 0) return
+    gravewatchRising(`gift:${n}`)
+    giftDraft = ''
+    giftInput++
+  }
+  return <Sheet title="The Rising" closeText="Back" onClose={() => { risingPage = false }}>
+    <DevRow text={`Chapter ${chapterNumeral(gw.chapter)}: ${risingMasterName(gw.chapter)} climbs out · the clock stands at "${gw.phase}" · ${gw.signed} signed up, ${gw.arena} in the yard`} scale={s} />
+    <DevRow text="9:15 PM start: automatic moves everyone signed up on its own; by hand waits for your launch below (Play waits too)" scale={s}>
+      <Action id="settings-rising-auto" text="Automatic" onClick={() => gravewatchRising('auto-on')} width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={gw.auto} />
+      <Gap scale={s} />
+      <Action id="settings-rising-hand" text="By hand" onClick={() => gravewatchRising('auto-off')} width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={!gw.auto} />
+    </DevRow>
+    <DevRow text={`A win pays ${gw.prize} embers to everyone in the yard (fighting pays ${GW_RISING_FIGHT_EMBERS} regardless)`} scale={s}>
+      <Input key={`embers-input-${embersInput}`} placeholder={String(gw.prize)} fontSize={13 * s} color={white}
+        onChange={(value) => { embersDraft = value }} onSubmit={setEmbers}
+        uiTransform={{ width: 110 * s, height: 34 * s, padding: { left: 10 * s, right: 10 * s }, borderRadius: 4 * s, borderWidth: s, borderColor: line }}
+        uiBackground={{ color: panel }} />
+      <Gap scale={s} />
+      <Action id="settings-rising-embers" text="Set" onClick={setEmbers} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text={gw.phase === 'fight' ? 'Inside the night\'s window every launch pays out and counts as the week\'s Rising' : 'The next launch: a rehearsal pays nothing; armed, it pays embers and XP (on the day of a Rising it counts as the week\'s)'} scale={s}>
+      <Action id="settings-rising-rehearse" text="Rehearsal" onClick={() => gravewatchRising('disarm')} width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={!gw.armed} />
+      <Gap scale={s} />
+      <Action id="settings-rising-arm" text="Pays out" onClick={() => gravewatchRising('arm')} width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={gw.armed} />
+    </DevRow>
+    <DevRow text="Gift embers to every wallet in the world right now (guests get none)" scale={s}>
+      <Input key={`gift-input-${giftInput}`} placeholder="300" fontSize={13 * s} color={white}
+        onChange={(value) => { giftDraft = value }} onSubmit={sendGift}
+        uiTransform={{ width: 110 * s, height: 34 * s, padding: { left: 10 * s, right: 10 * s }, borderRadius: 4 * s, borderWidth: s, borderColor: line }}
+        uiBackground={{ color: panel }} />
+      <Gap scale={s} />
+      <Action id="settings-rising-gift" text="Gift" onClick={sendGift} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text="Launch now for everyone in the hall" scale={s}>
+      <Action id="settings-rising-film" text="With film" onClick={() => launch('launch-cinematic')} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-rising-skip" text="Skip film" onClick={() => launch('launch-skip')} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
     </DevRow>
   </Sheet>
 }
@@ -178,7 +247,7 @@ function StreamerAdminUi() {
   }
   const { scale: s } = layout()
   return <Sheet title="Streamer access" closeText="Back" onClose={() => { adminPage = false }}>
-    <Label value="Wallets listed here get two Chest Party waves of five chests every rolling 24 hours." color={muted} fontSize={12 * s}
+    <Label value="Wallets listed here get two Chest Party waves of five chests every rolling 20 hours." color={muted} fontSize={12 * s}
       textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 16 * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <Input key={`host-input-${hostInput}`} placeholder="0x wallet address" fontSize={13 * s} color={white}
@@ -221,6 +290,7 @@ export function SettingsUi() {
   const superAdmin = isSuperAdmin()
   const chestHost = !developer && getGiftDropAdmin().allowed
   if (adminPage && superAdmin) return <StreamerAdminUi />
+  if (devPage && developer && risingPage) return <RisingAdminUi />
   if (devPage && developer) return <DeveloperUi />
   const tools = developer || superAdmin
   const { scale: s } = layout()

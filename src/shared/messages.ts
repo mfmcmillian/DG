@@ -39,7 +39,9 @@ const PartySnap = Schemas.Map({
   /** The Rising only: the crowd its waves were sized for, so every client builds the same enemies. */
   crowd: Schemas.Int,
   /** The Rising only: cinematic or skip, chosen by the developer who launched it. */
-  intro: Schemas.String
+  intro: Schemas.String,
+  /** The Rising only: the chapter whose master is up (0 elsewhere). */
+  chapter: Schemas.Int
 })
 
 const GiftChestSnap = Schemas.Map({
@@ -419,6 +421,11 @@ export const Messages = {
     signed: Schemas.Int,
     signedUp: Schemas.Boolean,
     arena: Schemas.Int,
+    /** The Rising's chapter, what a win pays, and the host's dials (9:15 start automatic; the next manual launch pays). */
+    chapter: Schemas.Int,
+    prize: Schemas.Int,
+    auto: Schemas.Boolean,
+    armed: Schemas.Boolean,
     /** Gravewalk: the pawn's tile, each tile's level for this hero, season points, milestones paid, rolls today (`rolls`). */
     pos: Schemas.Int,
     tiles: Schemas.Array(Schemas.Int),

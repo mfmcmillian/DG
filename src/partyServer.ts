@@ -53,6 +53,8 @@ type Party = {
   crowd?: number
   /** The Rising only: whether the launch includes its opening film. */
   intro?: 'cinematic' | 'skip'
+  /** The Rising only: which chapter's master climbs out (src/dungeon/rosters.ts RISING_BOSSES). */
+  chapter?: number
   /** `elapsed` at which an open party's doors close and the run starts on its own; 0 while held open. */
   doors: number
 }
@@ -190,17 +192,17 @@ function ensureRaid() {
  * verdict of its own here (the Rising server reads the run and decides).
  * `crowd` sizes the Demon's waves (src/dungeon/barrowYard.ts risingStages).
  */
-export function ensureRising(crowd: number, intro: 'cinematic' | 'skip' = 'skip'): string[] {
+export function ensureRising(crowd: number, intro: 'cinematic' | 'skip' = 'skip', chapter = 1): string[] {
   let party = parties.get(RISING_PARTY)
   if (!party) {
     party = {
       id: RISING_PARTY, leader: '', level: BARROW_YARD.id, diff: 0, state: 'running',
-      members: [], ready: new Set(), started: elapsed, ended: 0, slain: 0, total: 0, won: false, run: 1, doors: 0, crowd, intro
+      members: [], ready: new Set(), started: elapsed, ended: 0, slain: 0, total: 0, won: false, run: 1, doors: 0, crowd, intro, chapter
     }
     parties.set(RISING_PARTY, party)
-    createRunSim(RISING_PARTY, BARROW_YARD.id, 0, crowd)
+    createRunSim(RISING_PARTY, BARROW_YARD.id, 0, crowd, chapter)
     party.total = runStatus(RISING_PARTY)?.total ?? 0
-    console.log(`[Server] the Rising's arena is open (crowd ${crowd})`)
+    console.log(`[Server] the Rising's arena is open (crowd ${crowd}, chapter ${chapter})`)
     broadcast()
   }
   return party.members
@@ -754,7 +756,8 @@ function broadcast() {
       wait: p.state === 'done' ? Math.max(0, RESULT_SECONDS - (elapsed - p.ended))
         : p.state === 'open' && p.doors > 0 ? Math.max(0, p.doors - elapsed) : 0,
       crowd: p.crowd ?? 0,
-      intro: p.intro ?? ''
+      intro: p.intro ?? '',
+      chapter: p.chapter ?? 0
     }))
   })
 }

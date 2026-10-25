@@ -109,6 +109,8 @@ export type PartyInfo = {
   crowd: number
   /** The Rising only: cinematic or skip, selected by its manual launch. */
   intro: string
+  /** The Rising only: the chapter whose master is up. */
+  chapter: number
 }
 
 export type RunResult = {
@@ -152,17 +154,54 @@ type LobbyState = {
   gravecallerNew: boolean
 }
 
-const state: LobbyState = { parties: [], open: false, page: 'choose', silence: 0, progress: [], result: undefined, levelId: HUB_LEVEL.id, banner: '', notice: '', noticeFor: 0, gravecallerReveal: false, gravecallerNew: false }
+const state: LobbyState = { parties: [], open: false, page: 'choose', silence: 0, progress: [], records: {}, result: undefined, levelId: HUB_LEVEL.id, banner: '', notice: '', noticeFor: 0, gravecallerReveal: false, gravecallerNew: false }
 /** The phase the built dungeon is for, and the party's run counter it was built for. */
 let appliedPhase = HUB
 let appliedRun = -1
 let appliedState: PartyInfo['state'] | undefined = undefined
 /** How long a hall notice stays up. */
 const NOTICE_SECONDS = 9
-const RISING_INTRO_VIDEO = 'https://decentracraft.app/media/the-rising-intro-v4.mp4'
-const RISING_OUTRO_VIDEO = 'https://decentracraft.app/media/the-rising-outro-v2.mp4'
+/**
+ * Each chapter's films: the opening (its hand-off time, on the edit's final
+ * black frame, just before the native player reaches its endpoint), the card
+ * that follows it, and the closing played when the master falls. A chapter
+ * past the table plays the last one's.
+ */
+const RISING_INTROS: Record<number, {
+  videoUrl: string; videoSeconds: number
+  chapter: { eyebrow: string; title: string; lines: string[]; seconds: number }
+  outro: { videoUrl: string; videoSeconds: number }
+}> = {
+  2: {
+    videoUrl: 'https://decentracraft.app/media/the-rising-intro-v4.mp4', videoSeconds: 32.4,
+    chapter: {
+      eyebrow: 'CHAPTER II',
+      title: 'WHO’S THERE',
+      lines: ['“Who’s there?”', '“Stone.”', '“Stone who?”', '“Stone that has watched this door for a thousand years. Come in.”'],
+      seconds: 5
+    },
+    outro: { videoUrl: 'https://decentracraft.app/media/the-rising-outro-v2.mp4', videoSeconds: 30.0 }
+  },
+  3: {
+    videoUrl: 'https://decentracraft.app/media/the-rising-intro-v6.mp4', videoSeconds: 30.2,
+    chapter: {
+      eyebrow: 'CHAPTER III',
+      title: 'WHO’S THERE',
+      lines: ['“Who’s there?”', '“Morvane.”', '“Morvane who?”', '“More than you buried, and every one of them awake. Come in.”'],
+      seconds: 5
+    },
+    outro: { videoUrl: 'https://decentracraft.app/media/the-rising-outro-v4.mp4', videoSeconds: 29.4 }
+  }
+}
+function risingIntroFor(chapter: number) {
+  const known = Object.keys(RISING_INTROS).map(Number).sort((a, b) => a - b)
+  const pick = known.filter((c) => c <= chapter).pop() ?? known[0]
+  return RISING_INTROS[pick]
+}
 /** Coins when the run began, to show what the run paid. */
 let coinsAtStart = 0
+/** Our record at the run's level and difficulty when it began, to say whether the run beat it. */
+let recordAtStart: ClearRecord | undefined = undefined
 let initialized = false
 
 export function initializeParty() {
@@ -175,7 +214,7 @@ export function initializeParty() {
       id: p.id, leader: p.leader.toLowerCase(), level: p.level, diff: p.diff,
       state: (p.state === 'running' || p.state === 'done' ? p.state : 'open'),
       members: p.members.map((m) => m.toLowerCase()), ready: p.ready.map((m) => m.toLowerCase()),
-      time: p.time, slain: p.slain, total: p.total, won: p.won, run: p.run, wait: p.wait, crowd: p.crowd, intro: p.intro
+      time: p.time, slain: p.slain, total: p.total, won: p.won, run: p.run, wait: p.wait, crowd: p.crowd, intro: p.intro, chapter: p.chapter
     }))
     // A party we were not in a moment ago: the pages start where it is going.
     const mine = myParty()
@@ -204,12 +243,10 @@ export function initializeParty() {
     fxSound('notify', 0.6)
   })
   onNet('gwRisingEnd', (msg) => {
-    if (!msg.won || myParty()?.id !== RISING_PARTY) return
-    beginSceneTransition('', () => undefined, {
-      videoUrl: RISING_OUTRO_VIDEO,
-      // The edit is already fully black here; hand off before the native player reaches its last frame.
-      videoSeconds: 30.0
-    })
+    const party = myParty()
+    if (!msg.won || party?.id !== RISING_PARTY) return
+    // The edit is already fully black at videoSeconds; hand off before the native player reaches its last frame.
+    beginSceneTransition('', () => undefined, risingIntroFor(party.chapter).outro)
   })
   engine.addSystem(update)
 }
@@ -566,25 +603,14 @@ function enterRun(party: PartyInfo) {
   state.banner = ''
   notice('')
   coinsAtStart = getLootState().coins
+  recordAtStart = bestClear(party.level, party.diff)
   resetRunLoot()
   const level = levelById(party.level)
   state.levelId = level.id
   closeLobby()
-  const risingIntro = party.id === RISING_PARTY && party.intro === 'cinematic' && party.time < 8
-    ? {
-      videoUrl: RISING_INTRO_VIDEO,
-      // Stop on the edit's final black frame, just before the native player reaches its endpoint.
-      videoSeconds: 32.4,
-      chapter: {
-        eyebrow: 'CHAPTER II',
-        title: 'WHO’S THERE',
-        lines: ['“Who’s there?”', '“Stone.”', '“Stone who?”', '“Stone that has watched this door for a thousand years. Come in.”'],
-        seconds: 5
-      }
-    }
-    : undefined
+  const risingIntro = party.id === RISING_PARTY && party.intro === 'cinematic' && party.time < 8 ? risingIntroFor(party.chapter) : undefined
   beginSceneTransition(t(level.name), async () => {
-    setClientRun({ party: party.id, level: party.level, diff: party.diff, crowd: party.crowd })
+    setClientRun({ party: party.id, level: party.level, diff: party.diff, crowd: party.crowd, chapter: party.chapter })
     applyCameraSetting()
     loadDungeon(level.seed, level.style)
     if (party.id === RISING_PARTY) {

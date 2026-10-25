@@ -24,7 +24,8 @@ import { sendNet } from '../net'
 import { awardXpTo, ensureRising, inOtherRun, risingAdd, risingDisband, risingLeave, risingMembers } from '../partyServer'
 import { newGearUid } from '../shared/gearBag'
 import {
-  GW_RISING_FIGHT_EMBERS, GW_RISING_OPEN_MS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_RISINGS, GwRisingPhase, risingAt, risingBossHp, risingDamageMult, risingKey
+  GW_RISING_DIALS_KEY, GW_RISING_FIGHT_EMBERS, GW_RISING_OPEN_MS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_RISINGS, GwRisingDials, GwRisingPhase, risingAt, risingBossHp,
+  risingChapter, risingDamageMult, risingKey
 } from '../shared/gravewatch'
 import { RISING_PARTY } from '../shared/levels'
 import { rollRaidDrop } from '../weapons'
@@ -77,15 +78,51 @@ let lastCrowd = -1
 let emptyFor = 0
 /** A dev's out-of-hours arena. */
 let testing = false
-/** The opening week's official, reward-paying arena was launched by a developer. */
+/** The arena was launched by a developer (Settings › Developer), live or as a rehearsal. */
 let manual = false
+/** The arena counts as the week's Rising: the win is written to its record and flips its wearable. */
+let official = false
+/** A developer has armed the next manual launch to pay out as the night's Rising would, whatever the clock says. */
+let armed = false
+/** The host's dials: whether 9:15 moves everyone on its own, and what a win pays. Kept in Storage. */
+let dials: GwRisingDials = { auto: true, embers: GW_RISING_WIN_EMBERS }
+const EMBERS_CAP = 5000
 const revive = new Map<string, number>()
 let announced: GwRisingPhase | '' = ''
 
 export function initializeRisingServer(h: Hooks) {
   hooks = h
   engine.addSystem(update)
+  void loadDials()
   console.log('[Rising] the clock is set')
+}
+
+async function loadDials() {
+  try {
+    const stored = await Storage.get<GwRisingDials>(GW_RISING_DIALS_KEY)
+    if (stored) dials = { auto: stored.auto !== false, embers: clampEmbers(stored.embers) }
+  } catch (error) {
+    console.log('[Rising] could not read the dials', error)
+  }
+  console.log(`[Rising] dials: 9:15 start ${dials.auto ? 'automatic' : 'by hand'}, a win pays ${dials.embers} embers`)
+}
+
+async function saveDials() {
+  try {
+    await Storage.set(GW_RISING_DIALS_KEY, dials)
+  } catch (error) {
+    console.log('[Rising] could not save the dials', error)
+  }
+}
+
+function clampEmbers(n: unknown): number {
+  const v = typeof n === 'number' && Number.isFinite(n) ? Math.round(n) : GW_RISING_WIN_EMBERS
+  return Math.max(0, Math.min(EMBERS_CAP, v))
+}
+
+/** The chapter the clock's Rising is (the latest once the calendar runs out). */
+function chapterNow(): number {
+  return risingChapter(risingAt(Date.now()).start)
 }
 
 // --- the list ----------------------------------------------------------------------------------
@@ -144,13 +181,15 @@ function update(dt: number) {
     console.log(`[Rising] phase ${at.phase}`)
   }
 
-  // 9:15: the move. Everyone signed up who stands in the hall (or in an open party) goes in together.
-  if (at.phase === 'fight' && at.start !== MANUAL_START && !moved && result !== 'won') {
+  // 9:15: the move. Everyone signed up who stands in the hall (or in an open party) goes in together,
+  // unless the host has taken the start by hand (Settings › Developer).
+  if (at.phase === 'fight' && at.start !== MANUAL_START && dials.auto && !moved && result !== 'won') {
     moved = true
+    official = true
     const comers = [...signed].filter((id) => heroPosition(id) !== undefined && !inOtherRun(id))
     // Size the raised waves to the heroes who actually arrived, not everyone
     // who signed up yesterday. Boss health continues to retune for late joins.
-    ensureRising(comers.length, 'cinematic')
+    ensureRising(comers.length, 'cinematic', risingChapter(at.start))
     metricsGravewatchRising('attempts')
     for (const id of comers) if (risingAdd(id)) metricsGravewatchAction(id, 'join')
     holdRun(RISING_PARTY, CINEMATIC_WAKE_SECONDS)
@@ -177,8 +216,8 @@ function update(dt: number) {
     if (!testing) metricsGravewatchRising('peak', members.length)
   }
 
-  // A test arena that stands empty closes on its own.
-  if (testing) {
+  // A test arena, or a hand-launched one outside the night's window, closes on its own once it stands empty.
+  if (testing || (manual && !official)) {
     emptyFor = members.length === 0 ? emptyFor + dt : 0
     if (emptyFor >= TEST_EMPTY_SECONDS) {
       close('the test arena stood empty')
@@ -246,7 +285,7 @@ function win(members: string[], fighters: NetFighter[]) {
     metricsMark(id, 'rising-win')
     metricsHeroCount(id, 'raidClears')
     if (!testing) {
-      hooks.credit(id, GW_RISING_WIN_EMBERS, 'the Rising won')
+      hooks.credit(id, dials.embers, 'the Rising won')
       awardXpTo(id, XP_WIN)
     }
     const mine = heroCharacters((owner) => owner === id)
@@ -260,6 +299,9 @@ function win(members: string[], fighters: NetFighter[]) {
   if (!testing) {
     payFight('the Rising fought')
     metricsGravewatchRising('wins')
+  }
+  // Only the week's own Rising is written down and flips its wearable; a paying launch on another night is embers alone.
+  if (official) {
     result = 'won'
     void save(members)
     const item = GW_RISING_UNLOCKS[start]
@@ -279,6 +321,7 @@ function close(why: string) {
   risingDisband()
   testing = false
   manual = false
+  official = false
   wipeIn = 0
   winIn = 0
   lastCrowd = -1
@@ -327,19 +370,45 @@ function tendDowned(dt: number, fighters: NetFighter[]) {
 
 // --- the sheet -----------------------------------------------------------------------------------
 
-export function risingSnapshot(id: string, now: number): { start: number; phase: GwRisingPhase; signed: number; signedUp: boolean; arena: number } {
+export type RisingSnapshot = {
+  start: number; phase: GwRisingPhase; signed: number; signedUp: boolean; arena: number
+  /** The chapter the clock's Rising is; the host's dials (9:15 start automatic, a win's embers); whether the next manual launch pays. */
+  chapter: number; auto: boolean; prize: number; armed: boolean
+}
+
+export function risingSnapshot(id: string, now: number): RisingSnapshot {
   const at = risingAt(now)
   const members = risingMembers()
   let phase: GwRisingPhase = at.phase
   if ((testing || manual) && arenaOpen()) phase = 'fight'
   else if (at.phase === 'fight' && result === 'won') phase = 'closed'
-  return { start: at.start, phase, signed: signed.size, signedUp: signed.has(id), arena: members.length }
+  return {
+    start: at.start, phase, signed: signed.size, signedUp: signed.has(id), arena: members.length,
+    chapter: risingChapter(at.start), auto: dials.auto, prize: dials.embers, armed: armed || at.phase === 'fight'
+  }
 }
 
 /** sign up / unsign / join / leave; the short reason when refused, '' when done. */
 export function risingAct(id: string, what: string): string {
   if (!hooks) return ''
   const at = risingAt(Date.now())
+  // The host's dials (developers only): the 9:15 start, the win's embers, and arming a paying launch.
+  if (what === 'auto-on' || what === 'auto-off' || what === 'arm' || what === 'disarm' || what.startsWith('embers:')) {
+    if (!hooks.isDev(id)) return 'closed'
+    if (what === 'auto-on' || what === 'auto-off') {
+      dials = { ...dials, auto: what === 'auto-on' }
+      void saveDials()
+      console.log(`[Rising] 9:15 start ${dials.auto ? 'automatic' : 'by hand'} (${id})`)
+    } else if (what === 'arm' || what === 'disarm') {
+      armed = what === 'arm'
+      console.log(`[Rising] the next manual launch ${armed ? 'pays out' : 'is a rehearsal'} (${id})`)
+    } else {
+      dials = { ...dials, embers: clampEmbers(Number(what.slice('embers:'.length))) }
+      void saveDials()
+      console.log(`[Rising] a win pays ${dials.embers} embers (${id})`)
+    }
+    return ''
+  }
   switch (what) {
     case 'launch-cinematic':
     case 'launch-skip':
@@ -361,8 +430,8 @@ export function risingAct(id: string, what: string): string {
       // Off-hours only a developer may launch the test; once it is open,
       // anybody may walk in to help.
       if (at.phase !== 'fight' && !dev && !manual && !(testing && arenaOpen())) return 'closed'
-      // Opening night is launched by hand from Settings: nobody (the host included) opens the yard with Play.
-      if (at.phase === 'fight' && at.start === MANUAL_START && !manual && !arenaOpen()) return 'closed'
+      // A night launched by hand from Settings (opening night; any night the 9:15 start is stood down): nobody (the host included) opens the yard with Play.
+      if (at.phase === 'fight' && (at.start === MANUAL_START || !dials.auto) && !manual && !arenaOpen()) return 'closed'
       if (at.phase === 'fight' && result === 'won' && !(testing && arenaOpen())) return 'won'
       if (inOtherRun(id)) return 'busy'
       if (!arenaOpen()) {
@@ -374,7 +443,7 @@ export function risingAct(id: string, what: string): string {
           // can launch this; it does not limit who participates.
           const comers = [...new Set([id, ...allFighters().map((f) => f.address)])]
             .filter((hero) => !hooks!.isGuest(hero) && heroPosition(hero) !== undefined && !inOtherRun(hero))
-          ensureRising(comers.length)
+          ensureRising(comers.length, 'skip', chapterNow())
           for (const hero of comers) risingAdd(hero)
           holdRun(RISING_PARTY, WAKE_SECONDS)
           notice(comers, 'THE LYCHGATE SEALS — THE DEAD RISE IN {n} SECONDS', { n: WAKE_SECONDS })
@@ -383,7 +452,8 @@ export function risingAct(id: string, what: string): string {
         } else {
           // During the real window, if nobody made the mass move, the first
           // late join opens the same floor.
-          ensureRising(1, 'skip')
+          official = true
+          ensureRising(1, 'skip', chapterNow())
           holdRun(RISING_PARTY, manual ? 8 : WAKE_SECONDS)
           metricsGravewatchRising('attempts')
         }
@@ -414,15 +484,21 @@ function launchManual(id: string, intro: 'cinematic' | 'skip'): string {
     .filter((hero) => !hooks!.isGuest(hero) && heroPosition(hero) !== undefined && !inOtherRun(hero))
   // Outside the Saturday window this is a rehearsal: the same fight and films,
   // but it pays no embers or XP, writes no result, and leaves the 9:15 move
-  // untouched. Once this week's Rising is won, a further launch is an encore
-  // on the same terms, so the night's rewards cannot be farmed twice.
-  const live = risingAt(Date.now()).phase === 'fight'
-  const encore = result === 'won'
+  // untouched. Armed from Settings it pays as the night would; on the day of a
+  // Rising it is the week's Rising itself (written down, the wearable flipped,
+  // the 9:15 move stood down). Once this week's Rising is won, a further launch
+  // is an encore on the same terms, so the night's rewards cannot be farmed twice.
+  const at = risingAt(Date.now())
+  const tonight = at.start > 0 && at.phase !== 'idle' && at.phase !== 'closed'
+  const live = at.phase === 'fight' || armed
+  const encore = result === 'won' && tonight
   const rehearsal = !live || encore
   testing = rehearsal
   manual = true
-  if (live) moved = true
-  ensureRising(comers.length, intro)
+  official = tonight && !rehearsal
+  armed = false
+  if (official) moved = true
+  ensureRising(comers.length, intro, risingChapter(at.start))
   if (!rehearsal) metricsGravewatchRising('attempts')
   for (const hero of comers) {
     const added = risingAdd(hero)
@@ -435,12 +511,12 @@ function launchManual(id: string, intro: 'cinematic' | 'skip'): string {
   holdRun(RISING_PARTY, intro === 'cinematic' ? CINEMATIC_WAKE_SECONDS : 8)
   notice(comers, intro === 'cinematic' ? 'THE LYCHGATE SEALS' : 'THE DEAD ARE RISING')
   for (const hero of comers) hooks.tell(hero)
-  console.log(`[Rising] manual launch (${intro}${encore ? ', encore' : !live ? ', rehearsal' : ''}) moves ${comers.length} heroes into the Lychgate`)
+  console.log(`[Rising] manual launch (${intro}, chapter ${risingChapter(at.start)}${encore ? ', encore' : rehearsal ? ', rehearsal' : official ? ', the week\'s Rising' : ', paying'}) moves ${comers.length} heroes into the Lychgate`)
   return 'launched'
 }
 
 /** For the server logs. */
 export function risingStatus(): string {
   const boss = runBoss(RISING_PARTY)
-  return `${risingAt(Date.now()).phase}${testing ? ' (test)' : ''}, ${signed.size} signed, ${risingMembers().length} in the yard${boss ? `, ${boss.name} ${boss.health}/${boss.max}` : ''}`
+  return `${risingAt(Date.now()).phase}${testing ? ' (test)' : ''}, chapter ${chapterNow()}, ${signed.size} signed, ${risingMembers().length} in the yard${boss ? `, ${boss.name} ${boss.health}/${boss.max}` : ''}`
 }

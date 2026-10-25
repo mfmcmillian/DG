@@ -106,7 +106,11 @@ export function risingStages(addsPerRaise: number): Stage[] {
         ['boss'],
         adds([], ['striker', 'scout', 'archer']),
         adds(['guard', 'shaman'], ['striker', 'scout', 'archer']),
-        adds(['totem', 'shaman', 'guard'], ['archer', 'striker', 'scout'])
+        adds(['totem', 'shaman', 'guard'], ['archer', 'striker', 'scout']),
+        // Chapter III: the Lich keeps raising to the end; three more waves on the same clock.
+        adds(['guard'], ['scout', 'striker', 'archer']),
+        adds(['shaman', 'guard', 'guard'], ['striker', 'scout', 'archer']),
+        adds(['totem', 'guard', 'shaman', 'guard'], ['scout', 'archer', 'striker'])
       ]
     }
   ]

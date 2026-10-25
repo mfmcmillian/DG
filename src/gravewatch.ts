@@ -61,6 +61,11 @@ export type GwSheet = {
   signed: number
   signedUp: boolean
   arena: number
+  /** The chapter the Rising is, what a win pays, and the host's dials (developers): the 9:15 start is automatic; the next manual launch pays. */
+  chapter: number
+  prize: number
+  auto: boolean
+  armed: boolean
   note: string
   noteFor: number
 }
@@ -92,7 +97,7 @@ const POLL_SECONDS = 10
 
 const sheet: GwSheet = {
   known: false, over: false, guest: false, embers: 0, rounds: 0, clears: 0, spins: 0, rolls: 0, pos: 0, tiles: GW_BOARD.map(() => 1), points: 0, miles: 0, mult: 0, curse: 0, held: false, heads: 0, pity: 0, runs: 0, best: 0, mileage: 0, train: [0, 0, 0],
-  live: ['w1'], won: [], sold: [], keyed: [], redeemed: {}, rising: 0, phase: 'idle', signed: 0, signedUp: false, arena: 0, note: '', noteFor: 0
+  live: ['w1'], won: [], sold: [], keyed: [], redeemed: {}, rising: 0, phase: 'idle', signed: 0, signedUp: false, arena: 0, chapter: 1, prize: 300, auto: true, armed: false, note: '', noteFor: 0
 }
 let open = false
 let tab: GwTab = 'board'
@@ -191,6 +196,10 @@ export function initializeGravewatch() {
     sheet.signed = msg.signed
     sheet.signedUp = msg.signedUp
     sheet.arena = msg.arena
+    sheet.chapter = msg.chapter
+    sheet.prize = msg.prize
+    sheet.auto = msg.auto
+    sheet.armed = msg.armed
     setPumpkinCurse(msg.curse > 0 ? msg.curse - clockOffset : 0)
     const fresh = msg.seq !== lastSeq
     lastSeq = msg.seq
@@ -623,7 +632,7 @@ export function gravewatchGrant() {
   ask('grant')
 }
 
-export function gravewatchRising(what: 'signup' | 'unsign' | 'join' | 'leave' | 'launch-cinematic' | 'launch-skip') {
+export function gravewatchRising(what: 'signup' | 'unsign' | 'join' | 'leave' | 'launch-cinematic' | 'launch-skip' | 'auto-on' | 'auto-off' | 'arm' | 'disarm' | `embers:${number}` | `gift:${number}`) {
   ask(what)
   if (what === 'join' || what === 'leave' || what.startsWith('launch-')) closeGravewatch()
 }
@@ -636,7 +645,7 @@ export function gravewatchCurse(target: string) {
 /** The hall button's second line: what is waiting today. */
 export function gravewatchButtonLine(): string {
   const clock = risingClock()
-  if (clock.phase === 'fight' && clock.start === GW_RISINGS[0] && sheet.arena === 0) return t('The Rising is near. Stay in the hall!')
+  if (clock.phase === 'fight' && (clock.start === GW_RISINGS[0] || !sheet.auto) && sheet.arena === 0) return t('The Rising is near. Stay in the hall!')
   if (clock.phase === 'fight') return t('The Rising is on. Join!')
   if (clock.phase === 'lobby') return t('The Rising in {m} min', { m: Math.max(1, Math.ceil(clock.seconds / 60)) })
   if (sheet.known && sheet.runs < RUN_TOKENS) return t('Run ready')

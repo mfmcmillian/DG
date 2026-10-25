@@ -21,7 +21,7 @@ import { isDeveloper } from './devAccess'
 import { t } from './i18n'
 import {
   etOffset, GW_BACKSTOPS, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_EVENT_END,
-  GW_HAT_STEPS, GW_ITEM_INFO, GW_ITEMS, GW_MULT, GW_PRICES, GW_RISING_FIGHT_EMBERS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_RISINGS, GW_SPIN_COST,
+  GW_HAT_STEPS, GW_ITEM_INFO, GW_ITEMS, GW_MULT, GW_PRICES, GW_RISING_FIGHT_EMBERS, GW_RISING_UNLOCKS, GW_RISINGS, GW_SPIN_COST,
   GW_TILE_MAX_LEVEL, GW_WHEEL, GW_WHEEL_PITY, GwItem, GwSegment, GwTileKind, previousItem, tilePay
 } from './shared/gravewatch'
 import { RUN_END_STEP, RUN_EXTRA_COST, RUN_MILE, RUN_SPD_STEP, RUN_STATS, RUN_TIERS, RUN_TOKENS, RUN_TRAIN_MAX, runTrainCost, RunStat } from './shared/barrowRun'
@@ -741,7 +741,7 @@ const RULES: Record<GwTab, { title: string; lines: () => string[] }> = {
     t('Saturdays at 9:15 PM ET the barrow’s master climbs out. A new one each week.'),
     t('Be in the hall and press Join. Everyone fights it together in one yard.'),
     t('If you fall, an ally standing over you raises you. If everyone falls, you all walk back to the hall and can try again until 10 PM.'),
-    t('Everyone who fights gets {a} embers. If the master dies: {b} more, raid loot, and the week\'s wearable unlocks for everyone.', { a: GW_RISING_FIGHT_EMBERS, b: GW_RISING_WIN_EMBERS })
+    t('Everyone who fights gets {a} embers. If the master dies: {b} more, raid loot, and the week\'s wearable unlocks for everyone.', { a: GW_RISING_FIGHT_EMBERS, b: getGravewatch().prize })
   ] },
   reliquary: { title: 'How the Reliquary works', lines: () => [
     t('Embers buy the three Gravewatch wearables, minted straight to your wallet.'),
@@ -843,8 +843,8 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
   const unlock = clock.start > 0 ? GW_RISING_UNLOCKS[clock.start] : undefined
   const fight = clock.phase === 'fight'
   const devTest = isDeveloper() && !fight && clock.phase !== 'closed'
-  // Opening night is launched by hand: until the host opens the yard, Play waits (late joiners may walk in after).
-  const awaitingHost = fight && clock.start === GW_RISINGS[0] && gw.arena === 0
+  // A night the host launches by hand (opening night; any night the 9:15 start is stood down in Settings): until the yard opens, Play waits (late joiners may walk in after).
+  const awaitingHost = fight && (clock.start === GW_RISINGS[0] || !gw.auto) && gw.arena === 0
   const canJoin = !gw.guest && !gw.over && !inside && fight && !awaitingHost && !myParty()
   let headline = ''
   let sub = ''
@@ -897,7 +897,7 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
     {/* What it pays: the two ember purses and the week's wearable. */}
     <UiEntity uiTransform={{ width: '100%', height: 54 * s, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       <RisingChip icon={ICON.ember} big={`+${GW_RISING_FIGHT_EMBERS}`} small={t('embers for fighting')} width={chipW} color={ember} scale={s} />
-      <RisingChip icon={ICON.demon} big={`+${GW_RISING_WIN_EMBERS}`} small={t('more if the master dies')} width={chipW} color={ember} scale={s} />
+      <RisingChip icon={ICON.demon} big={`+${gw.prize}`} small={t('more if the master dies')} width={chipW} color={ember} scale={s} />
       <RisingChip picture={unlock ? GW_ITEM_INFO[unlock].picture : undefined} icon={ICON.gear} big={unlock ? GW_ITEM_INFO[unlock].name : t('Raid loot')} small={unlock ? t('unlocks for everyone on a win') : t('for everyone on a win')}
         width={chipW} color={unlock ? RARITY_COLORS[unlock] : gold} scale={s} />
     </UiEntity>
