@@ -1,6 +1,6 @@
 // The game's music: one track, low, looping, riding with the camera so the high
-// crawler camera never attenuates it. It starts with the scene and plays
-// through title, hall and dungeon alike; the room tones and fire loops sit over it.
+// crawler camera never attenuates it. It starts with the scene and plays through
+// title and hall; a dungeon run silences it (the room tones and fire loops are the dungeon's sound).
 // The Barrow Run has a faster track of its own: the bed swaps for it while the
 // run is on screen and comes back, from the top, when the hero leaves the road.
 
@@ -34,7 +34,9 @@ function musicSystem() {
   if (!player) return
   const party = myParty()
   const action = isBarrowRunOpen() || (party?.id === RISING_PARTY && party.state === 'running')
-  const next: MusicMode = sceneTransitionHasVideo() ? 'silent' : action ? 'action' : 'hall'
+  // A dungeon run has no music: its own room tones, rain, wind and fires carry it, and the hall's anthem stays in the hall.
+  const dungeon = !action && party?.state === 'running'
+  const next: MusicMode = sceneTransitionHasVideo() || dungeon ? 'silent' : action ? 'action' : 'hall'
   if (next === mode) return
   mode = next
   AudioSource.createOrReplace(player, {
