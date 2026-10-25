@@ -41,6 +41,8 @@ export const RUN_LANES = 3
 export const RUN_LANE_WIDTH = 2.2
 /** Host and client use the same sideways motion, so collision follows the visible runner. */
 export const RUN_LATERAL_SPEED = 11
+/** At speed the lane change keeps up: sideways is at least this share of forward, so a swap never takes longer in metres of road. */
+export const RUN_LATERAL_PACE = 0.85
 /** Metres a second at the start, the ramp per hundred metres, and the ceiling. */
 export const RUN_BASE_SPEED = 7
 export const RUN_SPEED_PER_100 = 0.35
@@ -212,7 +214,7 @@ export function stepRun(st: RunState, dt: number, seed: number): RunEvent[] {
   if (st.over || dt <= 0) return events
   const s0 = st.s
   const targetX = laneOffset(st.lane)
-  const lateralStep = RUN_LATERAL_SPEED * dt
+  const lateralStep = Math.max(RUN_LATERAL_SPEED, runSpeed(st) * RUN_LATERAL_PACE) * dt
   st.x = Math.abs(targetX - st.x) <= lateralStep ? targetX : st.x + Math.sign(targetX - st.x) * lateralStep
   st.s += runSpeed(st) * dt
   st.t += dt
@@ -232,6 +234,9 @@ export function stepRun(st: RunState, dt: number, seed: number): RunEvent[] {
       const lateralReach = bounds.width / 2
       if (Math.abs(laneOffset(item.lane) - st.x) > lateralReach ||
         item.at < s0 - radius || item.at > st.s + radius || st.taken.has(item.key)) continue
+      // A dodge pressed before contact is a dodge: an obstacle in a lane the hero is
+      // already leaving does not bite, however far across the hero's body still is.
+      if (isObstacle(item.kind) && st.lane !== item.lane) continue
       st.taken.add(item.key)
       if (isObstacle(item.kind)) {
         if (st.ward > 0) {

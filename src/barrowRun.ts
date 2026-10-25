@@ -573,7 +573,8 @@ function update(dt: number) {
       staminaDrift -= pay
     }
     history.push({ t: st.t, s: st.s, stamina: st.stamina })
-    while (history.length > 1 && history[0].t < st.t - 2) history.shift()
+    // Four seconds back: the host's word may be a slow round trip behind us, and still has to be compared with where we were then.
+    while (history.length > 1 && history[0].t < st.t - 4) history.shift()
     if (st.over && phase === 'running') {
       // Our picture ran out first; the host's word (gwRunSync over) settles the result.
       motion('stun')

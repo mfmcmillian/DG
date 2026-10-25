@@ -628,8 +628,24 @@ async function roll(id: string, double: boolean) {
 // --- the Barrow Run -----------------------------------------------------------------------
 
 /** A race in progress: the road's seed, when it started, the host's state, and the hero's lane changes in run seconds. */
-type HostRun = { seed: number; started: number; state: RunState; lanes: { at: number; lane: number }[]; syncAt: number }
+/**
+ * The host keeps each race replayable this far back, a snapshot every so often: a
+ * lane change that arrives after the host has raced past its moment (the round
+ * trip was longer than RUN_HOST_DELAY) is put where the player made it and the
+ * race is run forward again, instead of the hero swapping lanes late and hitting
+ * what the player saw themselves dodge.
+ */
+const RUN_REWIND_SECONDS = 3
+const RUN_SNAPSHOT_SECONDS = 0.2
+type HostRun = {
+  seed: number; started: number; state: RunState; lanes: { at: number; lane: number }[]; syncAt: number
+  snaps: { t: number; state: RunState }[]
+}
 const runs = new Map<string, HostRun>()
+
+function snapshot(st: RunState): RunState {
+  return { ...st, taken: new Set(st.taken) }
+}
 
 async function startRun(id: string, name: string) {
   if (over()) return tell(id, 'over')
@@ -650,7 +666,7 @@ async function startRun(id: string, name: string) {
   const started = now()
   const [end, spd, lck] = l.train ?? [0, 0, 0]
   const state = newRunState(RUN_STAMINA * (1 + RUN_END_STEP * end), 1 + RUN_SPD_STEP * spd, lck)
-  runs.set(id, { seed, started, state, lanes: [{ at: 0, lane: 1 }], syncAt: 0 })
+  runs.set(id, { seed, started, state, lanes: [{ at: 0, lane: 1 }], syncAt: 0, snaps: [{ t: 0, state: snapshot(state) }] })
   metricsMark(id, 'gw-run')
   metricsGravewatchAction(id, 'runs')
   console.log(`[Gravewatch] ${id} runs the barrows (${free ? 'free' : 'paid'}), seed ${seed}`)
@@ -659,16 +675,43 @@ async function startRun(id: string, name: string) {
   await tell(id, '')
 }
 
-/** A lane change, at the client's run clock; it may not claim a moment already raced, nor one ahead of the host's own clock. */
+/** A lane change, at the client's run clock; it may not claim a moment older than the race's snapshots, nor one ahead of the host's own clock. */
 function runLane(id: string, at: number, lane: number) {
   const run = runs.get(id)
   if (!run || run.state.over || !Number.isFinite(at)) return
   if (lane < 0 || lane >= RUN_LANES || lane !== Math.floor(lane)) return
   const clock = (now() - run.started) / 1000
-  const when = Math.max(run.state.t, Math.min(at, clock + 0.05))
-  const last = run.lanes[run.lanes.length - 1]
-  if (last && when < last.at) return
-  run.lanes.push({ at: when, lane })
+  const oldest = run.snaps[0]?.t ?? run.state.t
+  const when = Math.max(oldest, Math.min(at, clock + 0.05))
+  // Kept in time order: a change that overtook an earlier one on the wire goes back before it.
+  let i = run.lanes.length
+  while (i > 0 && run.lanes[i - 1].at > when) i--
+  run.lanes.splice(i, 0, { at: when, lane })
+  if (when < run.state.t) replayRun(run, when)
+}
+
+/** Back to the last snapshot at or before `from`, then forward again to where the race stood, with the lanes as they now read. */
+function replayRun(run: HostRun, from: number) {
+  let k = -1
+  for (let i = run.snaps.length - 1; i >= 0; i--) if (run.snaps[i].t <= from + 1e-9) { k = i; break }
+  if (k < 0) return
+  const until = run.state.t
+  run.state = snapshot(run.snaps[k].state)
+  run.snaps.length = k + 1
+  while (!run.state.over && run.state.t + RUN_STEP_SECONDS <= until + 1e-9) stepHostRun(run)
+  // The next sync goes out at once: the player's picture may be owed a correction either way.
+  run.syncAt = Math.min(run.syncAt, run.state.t - RUN_SYNC_SECONDS)
+}
+
+/** One step of the host's race, with the lane the hero had then; a snapshot every RUN_SNAPSHOT_SECONDS, the old ones dropped. */
+function stepHostRun(run: HostRun) {
+  run.state.lane = laneAt(run, run.state.t)
+  stepRun(run.state, RUN_STEP_SECONDS, run.seed)
+  const last = run.snaps[run.snaps.length - 1]
+  if (!last || run.state.t - last.t >= RUN_SNAPSHOT_SECONDS - 1e-9) {
+    run.snaps.push({ t: run.state.t, state: snapshot(run.state) })
+    while (run.snaps.length > 1 && run.snaps[0].t < run.state.t - RUN_REWIND_SECONDS) run.snaps.shift()
+  }
 }
 
 function laneAt(run: HostRun, t: number): number {
@@ -699,10 +742,7 @@ function tickRuns() {
 
 function tickRun(id: string, run: HostRun, t: number) {
   const target = (t - run.started) / 1000 - RUN_HOST_DELAY
-  while (!run.state.over && run.state.t + RUN_STEP_SECONDS <= target + 1e-9) {
-    run.state.lane = laneAt(run, run.state.t)
-    stepRun(run.state, RUN_STEP_SECONDS, run.seed)
-  }
+  while (!run.state.over && run.state.t + RUN_STEP_SECONDS <= target + 1e-9) stepHostRun(run)
   if (run.state.over) {
     runs.delete(id)
     void finishRun(id, run)
