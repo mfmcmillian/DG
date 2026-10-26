@@ -482,10 +482,10 @@ export function initializeDungeonEnemies() {
       if (clientSim && fx.party === clientSim.party) presentEnemyFx(fx)
     },
     loot: grantLoot,
-    join: () => {
+    join: (id) => {
       for (const s of sims.values()) {
         sim = s
-        publishEnemies(s.party, enemySnaps())
+        publishEnemies(s.party, enemySnaps(true), id)
       }
     }
   })
@@ -1661,6 +1661,7 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
     sim.snapshotAge += dt
     if (sim.snapshotAge >= 0.12) {
       sim.snapshotAge = 0
+      // To this party's members only: a client throws away every other party's snapshot anyway.
       publishEnemies(sim.party, enemySnaps())
     }
     // The verdict: the Warlord fell, or nobody in the party is left standing.
@@ -3165,10 +3166,22 @@ function withMight(damage: number, might: number): number {
   return damage > 0 ? Math.max(1, Math.round(damage * might)) : 0
 }
 
-function enemySnaps(): EnemySnap[] {
-  return (sim?.enemies ?? []).map((e, i) => ({
-    i, x: e.position.x, z: e.position.z, f: e.facing, h: e.health, m: e.motion, dead: e.dead, engaged: e.engaged, a: !e.asleep
-  }))
+/**
+ * The enemies as the stream carries them. `all` for a joiner's first picture;
+ * the 0.12 s stream leaves out what has not changed in a while: sleepers (a
+ * client's sleeper is told nothing until it wakes, and `a` wakes it) and the
+ * long dead (their death went out for 3 s). The client applies by index, so a
+ * missing entry is simply left as it was.
+ */
+function enemySnaps(all = false): EnemySnap[] {
+  const out: EnemySnap[] = []
+  const enemies = sim?.enemies ?? []
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]
+    if (!all && (e.asleep || (e.dead && e.deadSeconds > 3))) continue
+    out.push({ i, x: e.position.x, z: e.position.z, f: e.facing, h: e.health, m: e.motion, dead: e.dead, engaged: e.engaged, a: !e.asleep })
+  }
+  return out
 }
 
 /** Whether the champion's class fights with this motion (the host trusts no client's word for it). */

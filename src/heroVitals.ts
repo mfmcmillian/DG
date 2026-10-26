@@ -9,7 +9,8 @@ import { MAX_COMBAT_HEALTH } from './combatActions'
 import { armorBonuses } from './armor'
 import { heroBonusesFor } from './heroXp'
 import { metricsDeath } from './metrics'
-import { heroArmorAffixOf, heroArmorLevelOf, heroArmorRankOf, heroCharacters, heroLoadout, heroPosition } from './multiplayer'
+import { heroArmorAffixOf, heroArmorLevelOf, heroArmorRankOf, heroCharacters, heroLoadout, heroPosition, sendToPhase } from './multiplayer'
+import { partyOf } from './partyLookup'
 import { onNet, sendNet } from './net'
 
 /** Seconds a downed hero lies before the host stands them back up at the entrance. */
@@ -82,7 +83,7 @@ function ensureBuffSystem() {
 /** Host: a hero's buff begins; told to everyone. */
 export function applyBuff(id: string, skill: string, might: number, toughness: number, seconds: number) {
   noteBuff(id, skill, might, toughness, seconds)
-  sendNet('buff', { id, skill, might, toughness, seconds })
+  sendToPhase('buff', { id, skill, might, toughness, seconds }, partyOf(id), id)
 }
 
 /** Client: mirror of the host's `buff`. */
@@ -210,7 +211,7 @@ export function strikeHero(
     v.deadFor = 0
     if (deathMetricsFor(id.toLowerCase())) metricsDeath(id)
   }
-  sendNet('hitPlayer', { id, damage: dealt, stagger, yaw, health: v.health, blocked, dodged })
+  sendToPhase('hitPlayer', { id, damage: dealt, stagger, yaw, health: v.health, blocked, dodged }, partyOf(id), id)
   return dealt
 }
 
@@ -221,7 +222,7 @@ export function healHero(id: string, amount: number): number {
   const before = v.health
   v.health = Math.min(Math.max(v.health, heroMaxHealth(id)), v.health + Math.max(0, Math.round(amount)))
   const healed = v.health - before
-  if (healed > 0) sendNet('heal', { id, amount: healed, health: v.health })
+  if (healed > 0) sendToPhase('heal', { id, amount: healed, health: v.health }, partyOf(id), id)
   return healed
 }
 
@@ -230,7 +231,7 @@ export function reviveHero(id: string, inPlace = false) {
   if (v.health > 0) return
   v.health = heroMaxHealth(id)
   v.deadFor = 0
-  sendNet('revive', { id, health: v.health, inPlace })
+  sendToPhase('revive', { id, health: v.health, inPlace }, partyOf(id), id)
 }
 
 /** Down, and for how long; undefined for a hero on their feet (or unknown). */

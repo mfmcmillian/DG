@@ -3,6 +3,7 @@ import { registerMessages } from '@dcl/sdk/network'
 // The hero bodies travel as a synced component, not as messages; defining it
 // here keeps every runtime (server and clients) registering it before main().
 import './heroBody'
+import './parties'
 
 const EnemySnap = Schemas.Map({
   i: Schemas.Int,
@@ -15,33 +16,6 @@ const EnemySnap = Schemas.Map({
   engaged: Schemas.Boolean,
   /** Arrived (gauntlet waves): false while the enemy waits unseen for its wave. */
   a: Schemas.Boolean
-})
-
-const PartySnap = Schemas.Map({
-  id: Schemas.String,
-  leader: Schemas.String,
-  level: Schemas.Int,
-  diff: Schemas.Int,
-  /** open (in the hub), running, done. */
-  state: Schemas.String,
-  members: Schemas.Array(Schemas.String),
-  ready: Schemas.Array(Schemas.String),
-  /** Run bookkeeping: seconds since the start, enemies slain / total, and the verdict once done. */
-  time: Schemas.Number,
-  slain: Schemas.Int,
-  total: Schemas.Int,
-  won: Schemas.Boolean,
-  /** Counts up with every run the party starts, so a client can tell a new run in the same party. */
-  run: Schemas.Int,
-  /** While `done`: seconds left before the host sends the party back to the hall on its own.
-   *  While `open`: seconds until the doors close and the run starts on its own (0: held open). */
-  wait: Schemas.Number,
-  /** The Rising only: the crowd its waves were sized for, so every client builds the same enemies. */
-  crowd: Schemas.Int,
-  /** The Rising only: cinematic or skip, chosen by the developer who launched it. */
-  intro: Schemas.String,
-  /** The Rising only: the chapter whose master is up (0 elsewhere). */
-  chapter: Schemas.Int
 })
 
 const GiftChestSnap = Schemas.Map({
@@ -182,8 +156,6 @@ export const Messages = {
    * with no party gets one, held open).
    */
   party: Schemas.Map({ action: Schemas.String, party: Schemas.String, level: Schemas.Int, diff: Schemas.Int }),
-  /** Server -> all: every party in the room. Sent on each change and every few seconds. */
-  parties: Schemas.Map({ list: Schemas.Array(PartySnap) }),
   /** Server -> one client: `from` asks `to` into party `party` (its level and difficulty for the card). */
   invite: Schemas.Map({ from: Schemas.String, to: Schemas.String, party: Schemas.String, level: Schemas.Int, diff: Schemas.Int, activity: Schemas.String }),
 

@@ -24,6 +24,7 @@ import { t } from './i18n'
 import { getPickerState, setCharacterProgress } from './characterPicker'
 import { getPlayerCharacterState } from './playerCharacter'
 import { COMING_SOON, DIFFICULTIES, difficultyById, HUB_LEVEL, levelById, LEVELS, MAX_PARTY, RAID_PARTY, RealmDefinition, RISING_PARTY } from './shared/levels'
+import { Parties } from './shared/parties'
 import { ClearRecord, ClearRecords, mergeRecords, parseRecords, rankRun, recordKey } from './shared/ranks'
 import { fxSound } from './combatFx'
 import { beginSceneTransition } from './sceneTransitionUi'
@@ -220,22 +221,6 @@ export function initializeParty() {
   if (initialized) return
   initialized = true
   setPartyLookup(phaseOfAddress)
-  onNet('parties', (msg) => {
-    state.silence = 0
-    state.parties = msg.list.map((p) => ({
-      id: p.id, leader: p.leader.toLowerCase(), level: p.level, diff: p.diff,
-      state: (p.state === 'running' || p.state === 'done' ? p.state : 'open'),
-      members: p.members.map((m) => m.toLowerCase()), ready: p.ready.map((m) => m.toLowerCase()),
-      time: p.time, slain: p.slain, total: p.total, won: p.won, run: p.run, wait: p.wait, crowd: p.crowd, intro: p.intro, chapter: p.chapter
-    }))
-    // A party we were not in a moment ago: the pages start where it is going.
-    const mine = myParty()
-    const key = mine ? mine.id : ''
-    if (key !== pickedFor) {
-      pickedFor = key
-      if (mine) pickLevel = mine.level
-    }
-  })
   onNet('progress', (msg) => {
     if (msg.id.toLowerCase() === localAddress()) {
       if (state.progress.length > 2 && (state.progress[2] ?? 0) === 0 && (msg.progress[2] ?? 0) > 0 && !getSettings().gravecallerRevealSeen) {
@@ -549,10 +534,36 @@ export function hallNotice(text: string) {
 let greeted = false
 let standingFor = 0
 const GREET_AFTER_SECONDS = 0.8
+/** The `rev` of the host's `Parties` snapshot we last mirrored. */
+let partiesRev = -1
+
+/** Mirror the host's synced `Parties` component (src/shared/parties.ts) when it has a new snapshot. */
+function readParties() {
+  for (const [, snapshot] of engine.getEntitiesWith(Parties)) {
+    if (snapshot.rev === partiesRev) return
+    partiesRev = snapshot.rev
+    state.silence = 0
+    state.parties = snapshot.list.map((p) => ({
+      id: p.id, leader: p.leader.toLowerCase(), level: p.level, diff: p.diff,
+      state: (p.state === 'running' || p.state === 'done' ? p.state : 'open'),
+      members: p.members.map((m) => m.toLowerCase()), ready: p.ready.map((m) => m.toLowerCase()),
+      time: p.time, slain: p.slain, total: p.total, won: p.won, run: p.run, wait: p.wait, crowd: p.crowd, intro: p.intro, chapter: p.chapter
+    }))
+    // A party we were not in a moment ago: the pages start where it is going.
+    const mine = myParty()
+    const key = mine ? mine.id : ''
+    if (key !== pickedFor) {
+      pickedFor = key
+      if (mine) pickLevel = mine.level
+    }
+    return
+  }
+}
 
 function update(dt: number) {
   const span = Number.isFinite(dt) && dt > 0 ? dt : 0
   state.silence += span
+  readParties()
   tickInvites(span)
   if (state.noticeFor > 0) {
     state.noticeFor -= span

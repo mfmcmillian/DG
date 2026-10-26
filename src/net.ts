@@ -9,8 +9,8 @@
 import { EventTypes } from '@dcl/sdk/network/events/registry'
 import { Messages, room } from './shared/messages'
 
-type Name = keyof typeof Messages
-type Payload<K extends Name> = EventTypes<typeof Messages>[K]
+export type Name = keyof typeof Messages
+export type Payload<K extends Name> = EventTypes<typeof Messages>[K]
 type Context = { from: string }
 type Handler<K extends Name> = (msg: Payload<K>, context?: Context) => void
 

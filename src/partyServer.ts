@@ -9,7 +9,9 @@
 // then `done`: the party stands in the cleared fortress with the results up
 // briefly, after which the host returns everyone to the Hall and disbands it.
 
-import { engine, executeTask } from '@dcl/sdk/ecs'
+import { engine, Entity, executeTask } from '@dcl/sdk/ecs'
+import { syncEntity } from '@dcl/sdk/network'
+import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 import { Storage } from '@dcl/sdk/server'
 import { getRealm } from '~system/Runtime'
 import { createRunSim, destroyRunSim, runStatus } from './dungeonEnemies'
@@ -31,6 +33,10 @@ import { ClearRecords, rankName, rankRun, withClear } from './shared/ranks'
 import { prefsHaveDevTools, prefsOpenAll } from './shared/prefs'
 import { DEVELOPERS } from './shared/developers'
 import { TUTORIAL_VERSION } from './shared/tutorial'
+import { Parties } from './shared/parties'
+
+/** The `Parties` entity's fixed sync id, so every client maps the host's entity to the same one. */
+const PARTIES_ENTITY_ID = 1
 
 type PartyState = 'open' | 'running' | 'done'
 
@@ -97,6 +103,8 @@ let elapsed = 0
 let broadcastAge = 0
 let counter = 0
 let initialized = false
+/** The entity carrying the synced `Parties` component (src/shared/parties.ts); made on the first broadcast. */
+let partiesEntity: Entity | undefined
 /** Gravewatch listens for verdicts (src/gravewatchServer.ts): embers for Rounds and dungeon clears. */
 const finishListeners: Array<(party: { id: string; level: number; diff: number; members: string[] }, won: boolean) => void> = []
 
@@ -111,7 +119,11 @@ export function initializePartyServer() {
 }
 
 function bind() {
-  if (isHeadless()) setPartyLookup(phaseOf)
+  if (isHeadless()) {
+    setPartyLookup(phaseOf)
+    // Only the host writes the registry; a client's write is refused and its copy snapped back.
+    Parties.validateBeforeChange(({ senderAddress }) => !senderAddress || senderAddress === AUTH_SERVER_PEER_ID)
+  }
   // Whether this is a local preview is wanted by clampLevel from the first party action, which can
   // arrive before the first hero's join (where it was learnt) has finished its awaits: ask at once.
   executeTask(async () => {
@@ -781,9 +793,18 @@ function update(deltaTime: number) {
   if (changed || broadcastAge >= BROADCAST_SECONDS) broadcast()
 }
 
+/** Write the registry to the synced `Parties` component; the SDK carries it to every client (and to joiners). */
 function broadcast() {
   broadcastAge = 0
-  sendNet('parties', {
+  if (partiesEntity === undefined) {
+    partiesEntity = engine.addEntity()
+    Parties.create(partiesEntity, { rev: 0, list: [] })
+    // A solo host has no room to sync into; its own client reads the component where it is.
+    if (isHeadless()) syncEntity(partiesEntity, [Parties.componentId], PARTIES_ENTITY_ID)
+  }
+  const current = Parties.get(partiesEntity)
+  Parties.createOrReplace(partiesEntity, {
+    rev: current.rev + 1,
     list: [...parties.values()].map((p) => ({
       id: p.id, leader: p.leader, level: p.level, diff: p.diff, state: p.state,
       members: [...p.members], ready: [...p.ready],

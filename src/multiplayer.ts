@@ -12,7 +12,8 @@ import { dropHero, heroHealth, heroMaxHealth, initializeHeroVitals, rememberHear
 import { HeroBody, HeroLook, HeroView } from './shared/heroBody'
 import { room } from './shared/messages'
 import { metricsLoot, metricsUpgrade } from './metrics'
-import { enterSolo, isSolo, onNet, sendNet } from './net'
+import { enterSolo, isSolo, Name, onNet, Payload, sendNet } from './net'
+import { partyOf } from './partyLookup'
 import { GAME_VERSION } from './version'
 
 export type NetFighter = CombatPose & {
@@ -198,6 +199,41 @@ export function* heroes(): Iterable<[Entity, HeroView]> {
     if (!body.id) continue
     yield [entity, { ...body, ...look }]
   }
+}
+
+/**
+ * Server: send a fight's event to those in its phase (a party, or the hub) and
+ * to `always` (the hero it is about, in case their body is not in yet), and to
+ * nobody else: another party's blows fall in these same metres but in their own
+ * run, so the room should not carry them to everyone to be dropped on arrival.
+ * Solo has only ourselves; the recipients are ignored there.
+ */
+export function sendToPhase<K extends Name>(type: K, msg: Payload<K>, phase: string, ...always: string[]) {
+  if (!hostMode) {
+    sendNet(type, msg)
+    return
+  }
+  const to = phaseRecipients(phase, ...always)
+  // An empty list would mean everyone to the room.
+  if (to.length === 0) return
+  sendNet(type, msg, { to })
+}
+
+/**
+ * Server: the room addresses of everyone in `phase`, plus `always` (lower-case
+ * ids). The room matches a recipient against the address the connection
+ * reported, spelled as it reported it, so each goes out as the connection that
+ * created the hero's body spelled it (`CreatedBy`), never our lower-case id.
+ */
+export function phaseRecipients(phase: string, ...always: string[]): string[] {
+  const want = new Set(always.map((a) => a.toLowerCase()))
+  const spelled = new Map<string, string>()
+  for (const [entity, hero] of heroes()) {
+    const id = heroOwner(entity, hero)
+    if (want.has(id) || partyOf(id) === phase) spelled.set(id, CreatedBy.getOrNull(entity)?.address || playerAddressAsReported(id) || id)
+  }
+  for (const id of want) if (!spelled.has(id)) spelled.set(id, playerAddressAsReported(id) || id)
+  return [...spelled.values()]
 }
 
 /** Every hero body in the room but our own. */
@@ -644,16 +680,23 @@ export function isClientSynced(): boolean {
 
 // --- server -> clients ---------------------------------------------------------------
 
-export function publishEnemies(party: string, list: EnemySnap[]) {
+/**
+ * Server -> the party's members: where its enemies are. `to` narrows it to those
+ * addresses; the room would read an empty list as everyone, so nobody is sent
+ * a party's snapshot when nobody is in it.
+ */
+export function publishEnemies(party: string, list: EnemySnap[], only?: string) {
   // Solo: the enemies already are the ones the snapshot describes.
   if (!hostMode) return
-  sendNet('enemies', { party, list })
+  const to = only !== undefined ? phaseRecipients('', only) : phaseRecipients(party)
+  if (to.length === 0) return
+  sendNet('enemies', { party, list }, { to })
 }
 
-/** Server -> all: a goblin's shot, blast, mending or gong for the clients to present. */
+/** Server -> the party: a goblin's shot, blast, mending or gong for the clients to present. */
 export function publishEnemyFx(fx: EnemyFxNet) {
   if (!hostMode) return
-  sendNet('enemyFx', fx)
+  sendToPhase('enemyFx', fx, fx.party)
 }
 
 /** `item` is a weapon id from the catalog, or '' when the kill dropped no weapon. */
@@ -774,9 +817,6 @@ type Body = { owner: string; beat: number; silence: number }
 type Tracked = { entity: Entity; cid: string; missing: number }
 const bodies = new Map<Entity, Body>()
 const tracked = new Map<string, Tracked>()
-const seenPlayers = new Set<string>()
-/** How long a player entity may be missing before the hero is dropped. */
-const LEAVE_GRACE = 1.5
 /** A hero whose beat has stopped this long, with no player entity to show for it, is gone. */
 const SILENCE_LIMIT = 20
 /** A second body for the same owner whose beat has stopped this long is a leftover (scene reload). */
@@ -841,18 +881,21 @@ function bindServer() {
     // Relay to the other clients; solo has none (and relaying would loop back here).
     if (!context || isSolo()) return
     if (!finite(msg.x, msg.y, msg.z, msg.vol) || !relayAllowed(context.from, 'impact', 16, 10)) return
-    sendNet('impact', { ...msg, id: context.from.toLowerCase() })
+    const id = context.from.toLowerCase()
+    sendToPhase('impact', { ...msg, id }, partyOf(id))
   })
   onNet('shot', (msg, context) => {
     if (!context || isSolo()) return
     if (!finite(msg.x, msg.y, msg.z, msg.yaw, msg.pitch) || !relayAllowed(context.from, 'shot', 8, 5)) return
-    sendNet('shot', { ...msg, id: context.from.toLowerCase() })
+    const id = context.from.toLowerCase()
+    sendToPhase('shot', { ...msg, id }, partyOf(id))
   })
   onNet('pitEvent', (msg, context) => {
     if (!context || isSolo()) return
     if (!relayAllowed(context.from, 'pitEvent', 6, 2)) return
     if (msg.beat === 'result') metricsUpgrade(context.from, !!msg.success)
-    sendNet('pitEvent', { ...msg, id: context.from.toLowerCase() })
+    const id = context.from.toLowerCase()
+    sendToPhase('pitEvent', { ...msg, id }, partyOf(id))
   })
   onNet('hitSkill', (msg, context) => {
     if (!context) return
@@ -864,7 +907,7 @@ function bindServer() {
     if (!finite(msg.x, msg.z, msg.yaw) || !relayAllowed(context.from, 'skillCast', 4, 2)) return
     const id = context.from.toLowerCase()
     onSkillCast?.(id, msg.skill, msg.x, msg.z, msg.yaw)
-    if (!isSolo()) sendNet('skillCast', { ...msg, id })
+    if (!isSolo()) sendToPhase('skillCast', { ...msg, id }, partyOf(id))
   })
   onNet('diag', (msg, context) => {
     if (!context) return
@@ -894,7 +937,6 @@ function trackHeroes(dt: number) {
     present.add(identity.address.toLowerCase())
     if (Transform.has(entity)) withTransform++
   }
-  for (const id of present) seenPlayers.add(id)
 
   // Every body in the room, grouped by owner; the freshest beat speaks for them.
   const byOwner = new Map<string, { entity: Entity; hero: HeroView; body: Body }[]>()
@@ -947,14 +989,15 @@ function trackHeroes(dt: number) {
       t.missing = 0
       continue
     }
-    // Known player whose entity vanished: a short grace for comms hiccups. One
-    // that never surfaced as a player entity here is judged by its beat alone.
+    // The player entity vanished. The runtime takes it away on any comms blip,
+    // and a blip is not a leave: the hero is only gone once their own beat has
+    // stopped too. Dropping sooner deleted the body for everyone and threw them
+    // out of their party while their game was still running.
     t.missing += span
-    const gone = seenPlayers.has(id) ? t.missing >= LEAVE_GRACE : primary.body.silence >= SILENCE_LIMIT
+    const gone = primary.body.silence >= SILENCE_LIMIT
     if (!gone) continue
     for (const { entity } of list) removeBody(entity)
     tracked.delete(id)
-    seenPlayers.delete(id)
     dropHero(id)
     onLeave?.(id)
     console.log(`[Server] hero ${id} left; heroes: ${tracked.size}`)
