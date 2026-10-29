@@ -13,11 +13,14 @@ import { engine, Entity, executeTask } from '@dcl/sdk/ecs'
 import { syncEntity } from '@dcl/sdk/network'
 import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 import { Storage } from '@dcl/sdk/server'
+import { initializePlayerProfileServer, primePlayerProfile, recordProfileClear } from './playerProfileServer'
+import { initializeClearLeaderboardServer, recordFortressClear } from './clearLeaderboardServer'
+import { playerDisplayName } from './heroNameTag'
 import { getRealm } from '~system/Runtime'
 import { createRunSim, destroyRunSim, runStatus } from './dungeonEnemies'
-import { healHero, heroHealth, heroMaxHealth, RAID_RECOVER_SECONDS, RECOVER_SECONDS, reviveHero, setRecoverPolicy } from './heroVitals'
+import { DUNGEON_RECOVER_SECONDS, heroDownFor, onHeroDown, healHero, heroHealth, heroMaxHealth, RAID_RECOVER_SECONDS, RECOVER_SECONDS, reviveHero, setRecoverPolicy } from './heroVitals'
 import { addXp, heroLevel, setXpRecord, xpRecordOf } from './heroXp'
-import { heroCharacters, isHeadless, onHostStart, setMultiplayerHandlers } from './multiplayer'
+import { heroCharacters, heroPosition, isHeadless, onHostStart, setMultiplayerHandlers } from './multiplayer'
 import { initializeSaveMigration, seedLegacySave } from './saveMigration'
 import { HeroFacts, metricsHeroCount, metricsMark, metricsParty, metricsRaid, metricsRun, metricsXp, setMetricsHeroProbe, setMetricsLevelProbe } from './metrics'
 import { heroClassOf } from './heroClasses'
@@ -47,6 +50,9 @@ type Party = {
   diff: number
   state: PartyState
   members: string[]
+  profileRun?: string
+  profileDowns?: Set<string>
+  profileRescues?: Map<string, Set<string>>
   ready: Set<string>
   /** `elapsed` when the run started / ended. */
   started: number
@@ -58,6 +64,7 @@ type Party = {
   run: number
   /** The heroes the run was sized for: the party at the door, or for the Rising the crowd its waves were cut to (src/dungeon/barrowYard.ts risingStages). */
   crowd?: number
+  ranked?: boolean
   /** The Rising only: whether the launch includes its opening film. */
   intro?: 'cinematic' | 'skip'
   /** The Rising only: which chapter's master climbs out (src/dungeon/rosters.ts RISING_BOSSES). */
@@ -119,6 +126,12 @@ export function initializePartyServer() {
 }
 
 function bind() {
+  initializeClearLeaderboardServer()
+  initializePlayerProfileServer()
+  onHeroDown(id => {
+    const party = parties.get(partyOf(id))
+    if (party?.state === 'running') party.profileDowns?.add(id)
+  })
   if (isHeadless()) {
     setPartyLookup(phaseOf)
     // Only the host writes the registry; a client's write is refused and its copy snapped back.
@@ -156,11 +169,20 @@ function bind() {
       loadout: msg.loadout, loadouts: msg.loadouts, coins: msg.coins, unlocks: [...msg.unlocks], prefs: msg.prefs, ups: [...msg.ups], bag: [...msg.bag]
     }
     heroes.set(id, hero)
+    if (prefsHaveDevTools(hero.prefs) || prefsOpenAll(hero.prefs)) {
+      const party = partyOfMember(id)
+      if (party?.state === 'running') party.ranked = false
+    }
     void persist(id, 'hero', hero)
   })
   onNet('loadHero', (_msg, context) => {
     if (!context) return
-    void answerLoad(context.from)
+    const id = context.from.toLowerCase()
+    if (loadingHeroes.has(id)) return
+    loadingHeroes.add(id)
+    void answerLoad(context.from).catch((error) => {
+      console.log(`[Server] champion load failed for ${id}; waiting for client retry`, error)
+    }).finally(() => loadingHeroes.delete(id))
   })
   onNet('tutorialDone', (msg, context) => {
     if (!context) return
@@ -180,7 +202,7 @@ function bind() {
     parties.get(RISING_PARTY)?.members.includes(id) ||
     partyOf(id).startsWith('pvp:')
       ? RAID_RECOVER_SECONDS
-      : RECOVER_SECONDS
+      : parties.get(partyOf(id))?.state === 'running' ? DUNGEON_RECOVER_SECONDS : RECOVER_SECONDS
   ))
   initializeColossusServer({
     members: () => parties.get(RAID_PARTY)?.members ?? [],
@@ -314,15 +336,28 @@ async function persist(id: string, key: string, value: unknown) {
   }
 }
 
+function storageRead<T>(read: () => Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    let elapsed = 0
+    const timeout = (dt: number) => {
+      elapsed += Math.max(0, dt)
+      if (elapsed < 15) return
+      engine.removeSystem(timeout)
+      reject(new Error('Storage read timed out'))
+    }
+    engine.addSystem(timeout)
+    read().then(resolve, reject).finally(() => engine.removeSystem(timeout))
+  })
+}
+
 async function fetch<T>(id: string, key: string): Promise<T | undefined> {
   if (!isHeadless()) return undefined
   try {
-    await seedLegacySave(id)
-    const value = await Storage.player.get<T>(id, key)
+    const value = await storageRead(() => seedLegacySave(id).then(() => Storage.player.get<T>(id, key)))
     return value ?? undefined
   } catch (error) {
     console.log(`[Server] could not load ${key} for ${id}`, error)
-    return undefined
+    throw error
   }
 }
 
@@ -346,8 +381,9 @@ async function recordsOf(id: string): Promise<ClearRecords> {
 
 async function xpOf(id: string): Promise<XpRecord> {
   if (!xpLoaded.has(id)) {
+    const record = (await fetch<XpRecord>(id, 'xp')) ?? {}
+    setXpRecord(id, record)
     xpLoaded.add(id)
-    setXpRecord(id, (await fetch<XpRecord>(id, 'xp')) ?? {})
   }
   return xpRecordOf(id)
 }
@@ -425,6 +461,8 @@ function saveDirtyXp() {
   xpDirty.clear()
 }
 
+const loadingHeroes = new Set<string>()
+
 async function answerLoad(from: string) {
   const id = from.toLowerCase()
   let hero = heroes.get(id)
@@ -439,8 +477,11 @@ async function answerLoad(from: string) {
   // Local preview convenience for our test wallets. This is session-only:
   // production saves and the preview storage file are never changed.
   try {
-    const realm = await getRealm({})
-    previewRealm = !!realm.realmInfo?.isPreview
+    // Preview conveniences must not block ordinary players on a runtime call.
+    if (DEVELOPERS.has(id)) {
+      const realm = await storageRead(() => getRealm({}))
+      previewRealm = !!realm.realmInfo?.isPreview
+    }
     if (previewRealm && DEVELOPERS.has(id)) {
       while (p.length < LEVELS.length) p.push(0)
       p[2] = Math.max(p[2] ?? 0, 1) // Bogmaw clear opens the Crypt and Gravecaller.
@@ -662,7 +703,12 @@ function everyoneReady(party: Party): boolean {
 function beginRun(party: Party) {
   destroyRunSim(party.id)
   party.state = 'running'
+  party.profileRun = party.id + ':' + Date.now() + ':' + party.run
+  party.profileDowns = new Set()
+  party.profileRescues = new Map()
+  for (const id of party.members) primePlayerProfile(id)
   party.started = elapsed
+  party.ranked = isHeadless() && !previewRealm && party.members.every(id => !prefsHaveDevTools(heroes.get(id)?.prefs) && !prefsOpenAll(heroes.get(id)?.prefs))
   party.slain = 0
   party.won = false
   party.run++
@@ -721,7 +767,18 @@ function finishRun(party: Party, won: boolean) {
     metricsMark(member, 'clear')
     metricsHeroCount(member, 'clears')
   }
+  if (won && isHeadless() && !previewRealm && party.profileRun) {
+    for (const id of party.members) recordProfileClear(id, {
+      run: party.profileRun, ranked: !!party.ranked, level: party.level, diff: party.diff, seconds, cid: championOf(id),
+      history: { ...(records.get(id) ?? {}) },
+      rescues: party.profileRescues?.get(id)?.size ?? 0, group: (party.crowd ?? 1) > 1,
+      allAlive: party.members.length === party.crowd && party.members.every(m => heroHealth(m) > 0),
+      flawless: party.members.length === party.crowd && party.profileDowns?.size === 0
+    })
+  }
   if (won) {
+    recordFortressClear(party.id + ':' + party.run, party.level, party.diff, seconds,
+      party.members.map(id => ({ id, name: playerDisplayName(id).replace(/[<>\r\n]/g, '').slice(0, 32), hero: championOf(id), size: party.crowd ?? party.members.length })), !!party.ranked)
     // The ladder's levels write clears; the Barrow Yard pays experience alone.
     const ladder = party.level >= 0 && party.level < LEVELS.length
     const level = levelById(party.level)
@@ -730,12 +787,46 @@ function finishRun(party: Party, won: boolean) {
       // A first clear at this difficulty pays double; the clear itself is recorded after.
       const first = ladder && (progress.get(member)?.[party.level] ?? 0) < party.diff + 1
       awardXp(member, clearXp(level, diff, first), 'clear')
-      if (ladder) void recordClear(member, party.level, party.diff, seconds, rank)
+      if (ladder) void recordClear(member, party.level, party.diff, seconds, rank).catch(() => console.log('[Server] clear persistence failed'))
     }
   }
   saveDirtyXp()
   for (const listener of finishListeners) listener({ id: party.id, level: party.level, diff: party.diff, members: [...party.members] }, won)
   broadcast()
+}
+
+const dungeonRescue = new Map<string, number>()
+const dungeonRescuer = new Map<string, string>()
+
+/** Same proximity rescue as the raids, restricted to living members of this run. */
+function tendDungeonDowned(party: Party, dt: number) {
+  for (const id of party.members) {
+    const downFor = heroDownFor(id)
+    if (downFor === undefined || downFor >= DUNGEON_RECOVER_SECONDS) {
+      dungeonRescue.delete(id)
+      dungeonRescuer.delete(id)
+      continue
+    }
+    const here = heroPosition(id)
+    const helped = here && party.members.find((ally) => {
+      if (ally === id || heroHealth(ally) <= 0) return false
+      const at = heroPosition(ally)
+      return at && Math.abs(at.y - here.y) < 2 && Math.hypot(at.x - here.x, at.z - here.z) < 2.4
+    })
+    const next = helped ? (dungeonRescuer.get(id) === helped ? dungeonRescue.get(id) ?? 0 : 0) + dt / 3 : 0
+    if (helped) dungeonRescuer.set(id, helped)
+    else dungeonRescuer.delete(id)
+    if (next >= 1) {
+      dungeonRescue.delete(id)
+      dungeonRescuer.delete(id)
+      reviveHero(id, true)
+      if (helped) {
+        const rescued = party.profileRescues?.get(helped) ?? new Set<string>()
+        rescued.add(id)
+        party.profileRescues?.set(helped, rescued)
+      }
+    } else dungeonRescue.set(id, next)
+  }
 }
 
 function update(deltaTime: number) {
@@ -746,12 +837,17 @@ function update(deltaTime: number) {
     xpSaveAge = 0
     saveDirtyXp()
   }
+  for (const id of dungeonRescue.keys()) {
+    const party = parties.get(partyOf(id))
+    if (!party || party.state !== 'running' || !party.members.includes(id)) { dungeonRescue.delete(id); dungeonRescuer.delete(id) }
+  }
   let changed = false
   for (const party of parties.values()) {
     if (party.id === RAID_PARTY) continue
     if (party.state === 'running') {
       const status = runStatus(party.id)
       if (!status) continue
+      if (party.id !== RISING_PARTY && !status.won && !status.lost) tendDungeonDowned(party, dt)
       if (status.slain !== party.slain || status.total !== party.total) {
         // Every member earns each kill, whoever landed it: tanks and archers alike.
         const level = levelById(party.level)

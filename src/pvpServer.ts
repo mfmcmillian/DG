@@ -633,7 +633,7 @@ function applySkill(attackerId: string, skillId: string, requestedTarget: string
     for (const id of recipients) {
       if (effect.heal > 0) {
         const healingScale = match.mode === 2 && def.id === 'mend' ? 0.4 : PVP_HEALING
-        const heal = effect.heal * healingScale * (match.phase === 'overtime' ? 0.5 : 1)
+        const heal = Math.max(effect.heal, Math.round(heroMaxHealth(id)*(effect.healPercent??0))) * healingScale * (match.phase === 'overtime' ? 0.5 : 1)
         metricsPvpCombat('healing', healHero(id, heal))
       }
       if (effect.seconds > 0) {

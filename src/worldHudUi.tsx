@@ -1,11 +1,14 @@
+import { ProfileLink } from './playerProfileUi'
+import { profileTitle } from './playerProfile'
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
+import { ClearResultPlacement } from './clearLeaderboardUi'
 import { uiViewport } from './uiScale'
 import { getEquippedCharacter, getPickerState, openPicker } from './characterPicker'
 import { openInventory } from './inventory'
 import { IconButton, StackButton } from './hudButtons'
 import { getPlayerCharacterState, getPlayerVitals, retryPlayerCharacter } from './playerCharacter'
-import { getWorldRivalState, retryWorldRival } from './dungeonEnemies'
+import { dungeonRescueHint, getWorldRivalState, retryWorldRival } from './dungeonEnemies'
 import { getLootState, getLootToasts, TOAST_SECONDS } from './loot'
 import { getEquipmentItemOrNull } from './equipmentCatalog'
 import { gearDisplayName, RARITIES, rarityOf, WEAPON_CLASSES } from './weapons'
@@ -28,7 +31,7 @@ import { trainingActive, trainingTally } from './trainingDummies'
 import { closeTalk, getTalkState, nextLine, TalkOpen } from './hallTalk'
 import { getHint, HintChip, newGearWaiting } from './hints'
 import { newGearCount } from './newGear'
-import { localXp } from './heroXp'
+import { localXp, dismissLevelUp } from './heroXp'
 import { bonusLinesText } from './heroXp'
 import { MAX_LEVEL } from './shared/progression'
 import { heroClassOf } from './heroClasses'
@@ -224,15 +227,21 @@ function PlayerVitals({ right, top, scale: s }: { right: number; top: number; sc
   // The hall card is about who you are; the run card drops the name and class (you know) and leads with the level.
   const name = hall ? playerDisplayName(localAddress()) || t('You') : t('Level {n}', { n: localXp().level })
   const cls = `${getEquippedCharacter().name}  ·  ${t('Level {n}', { n: localXp().level })}`
-  const inner = (CARD_WIDTH - CARD_PAD * 2) * s
+  const portraitSize = uiViewport().mobile ? 60 : 88
+  const cardWidth = CARD_WIDTH * s + (hall ? portraitSize + 12 : 0)
+  const inner = cardWidth - CARD_PAD * 2 * s
   const folded = vitalsCollapsed
   const toggle = 22 * s
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { right, top },
-    width: CARD_WIDTH * s, flexDirection: 'column', padding: CARD_PAD * s, borderRadius: 10 * s, pointerFilter: 'none' }}
+    width: cardWidth, flexDirection: 'column', padding: CARD_PAD * s, borderRadius: 10 * s, pointerFilter: 'none' }}
     uiBackground={{ color: panel }}>
-    <UiEntity uiTransform={{ width: '100%', height: 22 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ width: '100%', height: hall ? portraitSize : 22 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+      {hall && <ProfileLink id={localAddress()} size={portraitSize} />}
+      <UiEntity uiTransform={{ width: inner - 70 * s - toggle - 6 * s - (hall ? portraitSize + 12 : 0), flexDirection: 'column', justifyContent: 'center', flexShrink: 0 }}>
       <Label value={fit(name, 16)} color={white} font="sans-serif" fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
-        uiTransform={{ width: inner - 70 * s - toggle - 6 * s, height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
+        uiTransform={{ width: '100%', height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
+      {hall && <Label value={fit(profileTitle(localAddress()) || cls, 24)} color={gold} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 * s }} />}
+      </UiEntity>
       <UiEntity uiTransform={{ width: 70 * s, height: 22 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, pointerFilter: 'none' }}>
         <UiEntity uiTransform={{ width: 14 * s, height: 14 * s, margin: { right: 4 * s }, flexShrink: 0, pointerFilter: 'none' }}
           uiBackground={{ textureMode: 'stretch', texture: { src: 'images/hud/coin.png' } }} />
@@ -331,11 +340,12 @@ function StatusNotice({ width, bottom, scale: s }: { width: number; bottom: numb
     message = t('Could not load the dungeon enemies.')
     retry = retryWorldRival
   } else if (rival.visible && rival.phase === 'defeat') {
-    message = t('Recovering in {n}s', { n: Math.ceil(rival.respawnSeconds) })
+    message = dungeonRescueHint() || t('Recovering in {n}s', { n: Math.ceil(rival.respawnSeconds) })
   } else if (joining()) {
     message = t('Joining the realm…')
   }
-  // Routine combat, telegraphs, approach prompts and respawn counters stay off the HUD.
+  if (!message) message = dungeonRescueHint()
+  // Keep rescue instructions visible while a teammate needs help.
   if (!message) return null
   const noticeWidth = Math.min(380 * s, width * 0.65)
   return <UiEntity uiTransform={{ positionType: 'absolute',
@@ -534,10 +544,14 @@ function RankLine({ result, scale: s }: { result: RunResult; scale: number }) {
  * while the cards turn over, then the host returns everyone to the Hall and
  * disbands the completed party.
  */
+function ResultProfiles({members,scale:s}:{members:string[];scale:number}){
+ return <UiEntity uiTransform={{width:'100%',height:46*s,flexDirection:'row',justifyContent:'center',margin:{top:6*s},flexShrink:0}}>
+ {members.map(id=><UiEntity key={id} uiTransform={{width:48*s,height:44*s}}><ProfileLink id={id} size={40*s}/></UiEntity>)} </UiEntity>
+}
 function ResultsOverlay({ width, height, scale: s }: { width: number; height: number; scale: number }) {
   const party = myParty()
   const result = getLobbyState().result
-  if (!party || party.state !== 'done' || !result) return null
+  if (myPhase() === HUB || !party || party.state !== 'done' || !result) return null
   const level = levelById(result.level)
   const diff = DIFFICULTIES[result.diff]
   const wait = resultsWait()
@@ -554,6 +568,8 @@ function ResultsOverlay({ width, height, scale: s }: { width: number; height: nu
       color={muted} font="sans-serif" fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 22 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <RankLine result={result} scale={s} />
+    <ResultProfiles members={party.members} scale={s}/>
+    {result.won && LEVELS.some(l => l.id === result.level && !l.hidden) && <ClearResultPlacement level={result.level} diff={result.diff} run={party.id + ':' + party.run} scale={s} />}
     <LootCards found={result.found} salvaged={result.salvaged} width={cardWidth - 48 * s} scale={s} resultKey={resultKey} />
     <UiEntity uiTransform={{ width: '100%', margin: { top: 16 * s }, flexDirection: 'row', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <Payout value={`+${Math.max(0, result.coins)}`} label={t('coins')} color={gold} scale={s} />
@@ -667,7 +683,7 @@ function TrainingTally({ width, top, scale: s }: { width: number; top: number; s
     <Label value={label} color={dim} font="sans-serif" fontSize={10 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 14 * s, pointerFilter: 'none' }} />
   </UiEntity>
-  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - boxWidth) / 2, top },
+  return <UiEntity key="level-up-notice" uiTransform={{ positionType: 'absolute', position: { left: (width - boxWidth) / 2, top },
     width: boxWidth, flexDirection: 'column', alignItems: 'center', padding: { top: 6 * s, bottom: 8 * s }, borderRadius: 8 * s, pointerFilter: 'none' }}
     uiBackground={{ color: Color4.create(panel.r, panel.g, panel.b, panel.a * alpha) }}>
     <Label value={t('TRAINING YARD')} color={Color4.create(gold.r, gold.g, gold.b, alpha)} font="sans-serif" fontSize={10 * s} textAlign="middle-center" textWrap="nowrap"
@@ -686,18 +702,19 @@ function LevelUpNotice({ width, top, scale: s }: { width: number; top: number; s
   const x = localXp()
   if (!x.levelUp || getLobbyState().open) return null
   const alpha = Math.min(1, x.levelUpFor / 0.4, Math.max(0, (6 - x.levelUpFor) / 1.2))
-  const boxWidth = Math.min(420 * s, width * 0.6)
+  const boxWidth = Math.min(540 * s, width * 0.75)
   const cid = getEquippedCharacter().id
   const line = bonusLinesText(cid).join('   ·   ')
   // A skill this level opened: the bar's new key.
   const opened = skillsUnlockedBetween(heroClassOf(cid).id, x.levelUp - 1, x.levelUp)
-  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - boxWidth) / 2, top },
+  return <UiEntity key="level-up-notice" uiTransform={{ positionType: 'absolute', position: { left: (width - boxWidth) / 2, top },
     width: boxWidth, flexDirection: 'column', alignItems: 'center', padding: { top: 8 * s, bottom: 10 * s }, borderRadius: 8 * s, pointerFilter: 'none' }}
     uiBackground={{ color: Color4.create(panel.r, panel.g, panel.b, panel.a * alpha) }}>
     <Label value={`${t('LEVEL {n}', { n: x.levelUp })}${x.levelUp >= MAX_LEVEL ? `  ·  ${t('THE SUMMIT')}` : ''}`} color={Color4.create(gold.r, gold.g, gold.b, alpha)} font="serif" fontSize={26 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 32 * s, pointerFilter: 'none' }} />
-    <Label value={`${getEquippedCharacter().name}  ·  ${line}`} color={Color4.create(white.r, white.g, white.b, alpha)} font="sans-serif" fontSize={11 * s} textAlign="middle-center" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 16 * s, pointerFilter: 'none' }} />
+    <Label value={`${getEquippedCharacter().name}  ·  ${line}`} color={Color4.create(white.r, white.g, white.b, alpha)} font="sans-serif" fontSize={11 * s} textAlign="middle-center" textWrap="wrap"
+      uiTransform={{ width: '92%', height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />
+    <MenuAction id="dismiss-level-up" text="Dismiss" onClick={dismissLevelUp} width={100} height={30} scale={s} fontSize={13}/>
     {opened.map((def) => <Label key={def.id} value={`${t('NEW SKILL')}  ·  ${t('{skill} on key {key}', { skill: def.name, key: def.slot + 1 })}  ·  ${t(def.blurb)}`}
       color={Color4.create(gold.r, gold.g, gold.b, alpha)} font="sans-serif" fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 18 * s, margin: { top: 4 * s }, pointerFilter: 'none' }} />)}
@@ -811,7 +828,7 @@ export function WorldHudUi() {
   }
   // A shot has the screen to itself; one that can be skipped says so in the corner.
   if (pitCinematicPlaying() || cinematicPlaying()) {
-    return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>
+    return <UiEntity key={`world-hud-${myPhase()}-${myParty()?.state ?? 'hall'}`} uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>
       {cinematicSkippable() && <Label value={t('Press E, click or tap to skip')} color={Color4.create(0.85, 0.85, 0.9, 0.75)} font="sans-serif" fontSize={11 * s} textAlign="middle-right" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { right: 18 * s, bottom: 14 * s }, width: 320 * s, height: 20 * s }} />}
     </UiEntity>
@@ -830,7 +847,7 @@ export function WorldHudUi() {
   // The skill bar sits at the foot of the screen; the prompts that used to stand there move up over it.
   const showBar = ready && !getLobbyState().open
   const lift = showBar ? SKILL_BAR_HEIGHT * s + 6 * s : 0
-  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>
+  return <UiEntity key={`world-hud-${myPhase()}-${myParty()?.state ?? 'hall'}`} uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>
     {showBar && <SkillBar width={width} bottom={bottom} scale={s} />}
     {ready && !inHub && <MobileCombatUi />}
     {ready && !bareRun && <PlayerVitals right={right} top={runVitalsTop} scale={vitalsScale} />}
@@ -839,7 +856,7 @@ export function WorldHudUi() {
       top={minimapTop}
       scale={s}
     />}
-    {ready && <ResultsOverlay width={width} height={height} scale={s} />}
+    {ready && myPhase() !== HUB && <ResultsOverlay width={width} height={height} scale={s} />}
     {ready && <HubPrompt width={width} bottom={bottom + lift} scale={s} />}
     {ready && <HubNotice width={width} top={vitalsTop - 60 * s} scale={s} />}
     {ready && <InviteToast width={width} top={vitalsTop} scale={s} />}

@@ -32,10 +32,12 @@
 //   the transition between two virtual cameras, so the scene hands the camera a
 //   fresh mount every tick and the controller glides it there.
 
+import { gaugePerformance } from '../performance'
 import {
   Billboard, BillboardMode, EasingFunction, engine, Entity, MainCamera, Transform, Tween, VirtualCamera
 } from '@dcl/sdk/ecs'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { isMobile } from '@dcl/sdk/platform'
 import { clientKnown, isGodotClient } from '../explorerAgent'
 
 export const CRAWLER_CAMERA = {
@@ -144,7 +146,7 @@ const BOOM_SECONDS = 1.6
  * moment the camera next comes on.
  */
 export function setCrawlerBoom(boom?: { height: number; pitch: number }) {
-  const target = boom ?? DEFAULT_BOOM
+  const target = isMobile() ? DEFAULT_BOOM : boom ?? DEFAULT_BOOM
   if (target.height === boomTarget.height && target.pitch === boomTarget.pitch) return
   boomTarget = { ...target }
   if (!enabled) {
@@ -393,8 +395,10 @@ function followPlayer(dt: number) {
   if (!modeChosen) chooseMode()
   if (!enabled || dt <= 0) return
   ticks++
-  relayTickAvg += (dt - relayTickAvg) * 0.2
-  relayTickPeak = Math.max(dt, relayTickPeak * Math.exp(-dt * RELAY.peakDecay))
+  // Stalls beyond the maximum glide must not stretch mobile follow for seconds.
+  const timingSample = isMobile() ? Math.min(dt, RELAY.maxTime / RELAY.peakSpan) : dt
+  relayTickAvg += (timingSample - relayTickAvg) * 0.2
+  relayTickPeak = Math.max(timingSample, relayTickPeak * Math.exp(-dt * RELAY.peakDecay))
   tickMin = Math.min(tickMin, dt)
   tickMax = Math.max(tickMax, dt)
   try {
@@ -561,8 +565,6 @@ const RELAY = {
   reachSlack: 0.025,
   /** Held this long (s) past it, a mount was certainly reached and every older retiree is free. */
   settled: 0.25,
-  /** Retirees beyond this many are recycled oldest first; the camera is not under a mount that old. */
-  maxRetired: 24,
   /** Targets closer than this (m) count as unchanged and hold the current mount. */
   holdEpsilon: 0.01,
   /**
@@ -586,8 +588,10 @@ const RELAY = {
   /** A hero who moved less than this (m) over this long (s) has stopped; the allowance grows when the ticks run longer than the window. */
   stopWindow: 0.1,
   stopDistance: 0.05,
-  /** A hero who moved farther than this (m) in one tick was moved, not running (a run covers ~0.2 m at 30 Hz). */
+  /** Sample slack (m), added to the distance normal running can cover during this update. */
   jumpDistance: 0.7,
+  /** Above the configured 6.5 m/s run speed, allowing for mobile sample timing. */
+  maxFollowSpeed: 8,
   /** Below this speed (m/s) and offset (m) the mount goes to the ideal spot and holds, so a stop is a stop. */
   restSpeed: 0.05,
   restOffset: 0.03
@@ -598,6 +602,8 @@ let relayCurrent: Entity | undefined
 let relayTarget: Vector3 | undefined
 let relaySwitched = 0
 let relayTime = 0
+/** Preserve the return blend when leaving a cinematic instead of replacing it with a short follow glide. */
+let relayEntryUntil = 0
 /** Mounts free to be moved, and mounts the camera may be parented under. */
 const relayPool: Entity[] = []
 let relayRetired: Entity[] = []
@@ -615,8 +621,10 @@ let relayEstimate: Vector3 | undefined
 /** Until this clock the hero has just jumped and the mount goes straight to the ideal spot. */
 let relayJumpUntil = 0
 /** A scripted move (lunge, roll) the scene issued and expects to see land soon. */
-let relayShift: Vector3 | undefined
-let relayShiftUntil = 0
+const relayShifts: Array<{ delta: Vector3; until: number }> = []
+/** Preserve follow easing after a combat step, including the stationary ticks that follow it. */
+let relayCombatSettling = false
+let relayCombatSlack = 1.5
 
 /**
  * The scene is about to carry the player `delta` along the ground (a swing's
@@ -627,8 +635,9 @@ let relayShiftUntil = 0
  */
 export function noteScriptedMove(delta: Vector3) {
   if (Vector3.length(delta) < 0.05) return
-  relayShift = Vector3.create(delta.x, 0, delta.z)
-  relayShiftUntil = clock + 0.4
+  if (!enabled || !isGodotClient()) return
+  if (relayShifts.length >= 8) relayShifts.shift()
+  relayShifts.push({ delta: Vector3.create(delta.x, 0, delta.z), until: clock + 0.4 })
 }
 
 function relayMount(): Entity {
@@ -640,7 +649,10 @@ function relayMount(): Entity {
 }
 
 function relayStart(snap = false) {
-  // Whatever the camera was under before is off limits until a settled hold proves otherwise.
+  // A camera handoff invalidates reuse assumptions from the previous session.
+  // Keep these mounts still until a settled return confirms a new attachment.
+  relayRetired.push(...relayPool)
+  relayPool.length = 0
   if (relayCurrent !== undefined) relayRetired.push(relayCurrent)
   relayCurrent = undefined
   relayTarget = undefined
@@ -649,7 +661,10 @@ function relayStart(snap = false) {
   relayLead = Vector3.Zero()
   relayEstimate = undefined
   relayJumpUntil = 0
-  relayShift = undefined
+  relayShifts.length = 0
+  relayCombatSettling = false
+  relayCombatSlack = 1.5
+  relayEntryUntil = clock + (snap ? 0 : RELAY.entryTime)
   const player = Transform.getOrNull(engine.PlayerEntity)?.position
   if (player) stepRelay(0, player, snap ? 0 : RELAY.entryTime)
 }
@@ -662,7 +677,34 @@ function relayStart(snap = false) {
 export function snapCrawlerCameraToPlayer() {
   if (!enabled || !isGodotClient() || CRAWLER_CAMERA.mode !== 'damped') return
   kick = Vector3.Zero()
-  relayStart(true)
+  const player = Transform.getOrNull(engine.PlayerEntity)?.position
+  if (!isMobile() || relayCurrent === undefined || !player) {
+    relayStart(true)
+    return
+  }
+  // The loading screen covers this reposition. Keep the same camera entity
+  // and attachment; discard motion samples from the previous location only.
+  const target = desiredPosition(player, Vector3.Zero())
+  const transform = Transform.getMutable(relayCurrent)
+  transform.position = target
+  transform.rotation = fixedRotation()
+  relayTarget = target
+  // Covered rebuild timing is not representative of normal movement.
+  relayTickAvg = 0.05
+  relayTickPeak = 0.05
+  relaySamples.length = 0
+  relaySamples.push({ t: clock, p: Vector3.clone(player) })
+  relayEstimate = Vector3.clone(player)
+  relayVelocity = Vector3.Zero()
+  relayLead = Vector3.Zero()
+  relayShifts.length = 0
+  relayCombatSettling = false
+  relayCombatSlack = 1.5
+  relayJumpUntil = clock + 0.25
+  relayEntryUntil = clock + 0.25
+  // The renderer can still be finishing the current glide when the move arrives.
+  // Keep its mount protected for at least that transition's remaining duration.
+  relaySwitched = clock
 }
 
 function relayStop() {
@@ -691,27 +733,41 @@ function stepRelay(dt: number, player: Vector3, entryTime = RELAY.entryTime) {
   // it is a 12 m/s sprint that throws the mount ahead and hauls the camera back
   // on every swing. Farther than a run covers in a tick is a jump: forget the
   // velocity and glide straight to the new spot for one glide.
+  // Old motion samples cannot predict movement during a mobile stall.
+  // Rebase only the predictor; retain the current camera and its glide.
+  if (isMobile() && dt > RELAY.maxTime / RELAY.peakSpan) {
+    relaySamples.length = 0
+    relayVelocity = Vector3.Zero()
+    relayEstimate = Vector3.clone(player)
+    relayLead = Vector3.Zero()
+    relayShifts.length = 0
+    relayCombatSettling = false
+  }
   const last = relaySamples[relaySamples.length - 1]
   // A step the scene announced (noteScriptedMove): once most of it shows in the
   // sample, move the history along with it. The velocity and the stop reading
   // are then about the hero's own motion; the camera closes the new offset
   // through the correction share below, a glide at a time.
   let scriptedStep = 0
-  if (relayShift && last) {
-    if (clock > relayShiftUntil) relayShift = undefined
-    else if (Vector3.dot(Vector3.subtract(player, last.p), relayShift) > 0.5 * Vector3.lengthSquared(relayShift)) {
-      scriptedStep = Vector3.length(relayShift)
-      for (const sample of relaySamples) sample.p = Vector3.add(sample.p, relayShift)
-      // Do not jump the camera estimate with the hero. The shifted history keeps
-      // the lunge out of velocity while the estimate eases across the offset.
-      relayShift = undefined
-    }
+  while (relayShifts.length && clock > relayShifts[0].until) relayShifts.shift()
+  while (last && relayShifts.length) {
+    const shift = relayShifts[0].delta
+    if (Vector3.dot(Vector3.subtract(player, last.p), shift) <= 0.5 * Vector3.lengthSquared(shift)) break
+    scriptedStep += Vector3.length(shift)
+    relayCombatSettling = true
+    relayCombatSlack = Math.max(1.5, scriptedStep + (relayEstimate ? Vector3.distance(relayEstimate, last.p) : 0) + 0.5)
+    for (const sample of relaySamples) sample.p = Vector3.add(sample.p, shift)
+    // Consume each observed step once, including multiple lunges in one update.
+    relayShifts.shift()
   }
-  if (last && Vector3.distance(player, last.p) > RELAY.jumpDistance) {
+  const sampleElapsed = last ? Math.max(0, clock - last.t) : 0
+  const jumpThreshold = RELAY.jumpDistance + RELAY.maxFollowSpeed * sampleElapsed
+  if (last && Vector3.distance(player, last.p) > jumpThreshold) {
     relaySamples.length = 0
     relayVelocity = Vector3.Zero()
     relayEstimate = undefined
     relayJumpUntil = clock + glideTime
+    relayCombatSettling = false
   }
   relaySamples.push({ t: clock, p: Vector3.clone(player) })
   while (relaySamples.length > 2 && clock - relaySamples[1].t >= RELAY.leadWindow) relaySamples.shift()
@@ -742,10 +798,12 @@ function stepRelay(dt: number, player: Vector3, entryTime = RELAY.entryTime) {
   // our ticks; aimed straight at them, the camera's speed flips every tick and
   // the run stutters. Dead-reckon the player along the windowed velocity and
   // pull toward each sample gently, as the desktop path does.
-  relayEstimate = relayEstimate && dt > 0 && !stopped
+  const settlingCombatStep = relayCombatSettling
+  relayEstimate = relayEstimate && dt > 0 && (!stopped || settlingCombatStep)
     ? Vector3.lerp(Vector3.add(relayEstimate, Vector3.scale(velocity, dt)), player, 1 - Math.exp(-dt * RELAY.playerTrust))
     : Vector3.clone(player)
-  if (Vector3.distance(relayEstimate, player) > Math.max(1.5, scriptedStep + 0.5)) relayEstimate = Vector3.clone(player)
+  if (Vector3.distance(relayEstimate, player) > (settlingCombatStep ? relayCombatSlack : 1.5)) relayEstimate = Vector3.clone(player)
+  if (settlingCombatStep && Vector3.distance(relayEstimate, player) < RELAY.restOffset) relayCombatSettling = false
   const ideal = Vector3.add(desiredPosition(relayEstimate, Vector3.Zero()), kick)
   // The renderer glides at (mount - camera) / glide time, so a mount placed from
   // the hero alone makes the camera's speed depend on how long the last tick
@@ -756,7 +814,7 @@ function stepRelay(dt: number, player: Vector3, entryTime = RELAY.entryTime) {
   // and the position error dies away over a few glides.
   const camera = Transform.getOrNull(engine.CameraEntity)?.position
   let target = ideal
-  if (camera && relayCurrent !== undefined && clock >= relayJumpUntil && Vector3.distance(camera, ideal) < 4) {
+  if (camera && relayCurrent !== undefined && clock >= relayEntryUntil && clock >= relayJumpUntil && Vector3.distance(camera, ideal) < 4) {
     const offset = Vector3.subtract(ideal, camera)
     const resting = Vector3.length(relayVelocity) < RELAY.restSpeed && Vector3.length(offset) < RELAY.restOffset
     if (!resting) {
@@ -773,20 +831,24 @@ function stepRelay(dt: number, player: Vector3, entryTime = RELAY.entryTime) {
   relayLead = Vector3.scale(relayVelocity, glideTime)
   if (relayCurrent !== undefined && relayTarget && Vector3.distance(relayTarget, target) < RELAY.holdEpsilon) return
 
+  gaugePerformance('cameraMounts', relayPool.length + relayRetired.length + (relayCurrent === undefined ? 0 : 1))
   const next = relayMount()
   if (relayCurrent !== undefined) {
     const held = clock - relaySwitched
-    if (held >= relayTime + RELAY.settled) {
+    const observedAtTarget = camera && relayTarget && Vector3.distance(camera, relayTarget) < RELAY.restOffset
+    if (held >= relayTime + RELAY.settled && observedAtTarget) {
       relayPool.push(...relayRetired)
       relayRetired = [relayCurrent]
+      // Only prune after the existing renderer-confirmed safe reuse condition.
+      // Never touch an active or still-retired transition mount.
+      while (relayPool.length > 8) engine.removeEntity(relayPool.pop()!)
     } else if (held >= relayTime - RELAY.reachSlack) {
       relayRetired.push(relayCurrent)
-      if (relayRetired.length > RELAY.maxRetired) relayPool.push(relayRetired.shift()!)
     } else {
       relayPool.push(relayCurrent)
     }
   }
-  relayTime = relayCurrent === undefined ? entryTime : glideTime
+  relayTime = relayCurrent === undefined ? entryTime : Math.max(glideTime, relayEntryUntil - clock)
   const transform = Transform.getMutable(next)
   transform.position = target
   transform.rotation = fixedRotation()

@@ -15,6 +15,8 @@ import { onNet, sendNet } from './net'
 
 /** Seconds a downed hero lies before the host stands them back up at the entrance. */
 export const RECOVER_SECONDS = 4
+/** Rescue window in ordinary dungeon runs. */
+export const DUNGEON_RECOVER_SECONDS = 15
 /** In the Pit a fallen hero waits for an ally this long before the gate takes them. */
 export const RAID_RECOVER_SECONDS = 30
 
@@ -55,6 +57,8 @@ type HeartDrop = { x: number; z: number; hearts: number; age: number; taken: Map
 const vitals = new Map<string, Vitals>()
 const heartDrops: HeartDrop[] = []
 let initialized = false
+let downListener: (id: string) => void = () => {}
+export function onHeroDown(listener: (id: string) => void) { downListener = listener }
 
 // --- buffs (skills' auras, src/shared/skills.ts) -------------------------------------
 //
@@ -209,6 +213,7 @@ export function strikeHero(
   v.health = Math.max(0, v.health - dealt)
   if (v.health === 0) {
     v.deadFor = 0
+    downListener(id.toLowerCase())
     if (deathMetricsFor(id.toLowerCase())) metricsDeath(id)
   }
   sendToPhase('hitPlayer', { id, damage: dealt, stagger, yaw, health: v.health, blocked, dodged }, partyOf(id), id)

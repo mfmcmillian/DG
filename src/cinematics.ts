@@ -26,6 +26,7 @@ import {
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { fxGlitter, fxLootBeam, fxMagicBurst, fxNumber, fxSlam, fxSound, fxWoodHit } from './combatFx'
 import { isDungeonFloor, resumeDungeonCamera, suspendDungeonCamera } from './dungeon'
+import { isMobile } from '@dcl/sdk/platform'
 import { isGodotClient } from './explorerAgent'
 import { showGear } from './gearShow'
 import { t } from './i18n'
@@ -102,6 +103,8 @@ function start(next: Shot): boolean {
   shot = next
   elapsed = 0
   leg = 0
+  // Mobile runs the event beats in the gameplay view without taking the camera.
+  if (isMobile()) return true
   // The follow camera lets go first, then the rig takes MainCamera; the hero is held still.
   suspendDungeonCamera()
   InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
@@ -133,6 +136,10 @@ function start(next: Shot): boolean {
 function release() {
   const ending = shot
   shot = undefined
+  if (isMobile()) {
+    ending?.onEnd?.()
+    return
+  }
   const current = InputModifier.getOrNull(engine.PlayerEntity)
   if (current?.mode?.$case === 'standard' && current.mode.standard.disableAll) InputModifier.deleteFrom(engine.PlayerEntity)
   resumeDungeonCamera()
@@ -153,6 +160,11 @@ function update(dt: number) {
     inputSystem.isTriggered(InputAction.IA_POINTER, PointerEventType.PET_DOWN) ||
     inputSystem.isTriggered(InputAction.IA_JUMP, PointerEventType.PET_DOWN))) {
     release()
+    return
+  }
+  if (isMobile()) {
+    shot.onTick?.(elapsed, step)
+    if (elapsed >= last.at) release()
     return
   }
   if (isGodotClient()) {

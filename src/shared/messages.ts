@@ -26,6 +26,13 @@ const GiftChestSnap = Schemas.Map({
 })
 
 export const Messages = {
+  profileRequest: Schemas.Map({ id: Schemas.String, token: Schemas.Int }),
+  profileEquip: Schemas.Map({ token: Schemas.Int, frame: Schemas.String, title: Schemas.String, background: Schemas.String, featured: Schemas.Array(Schemas.String), tracked: Schemas.String }),
+  profileState: Schemas.Map({ id: Schemas.String, token: Schemas.Int, data: Schemas.String, name: Schemas.String, error: Schemas.String, newIds: Schemas.Array(Schemas.String) }),
+  clearBoardRequest: Schemas.Map({ level: Schemas.Int, diff: Schemas.Int, token: Schemas.Int, run: Schemas.String }),
+  clearBoardState: Schemas.Map({ token: Schemas.Int, run: Schemas.String, data: Schemas.String }),
+  connectionPing: Schemas.Map({ v: Schemas.Int }),
+  connectionPong: Schemas.Map({ v: Schemas.Int }),
   hitEnemy: Schemas.Map({ id: Schemas.String, i: Schemas.Int, motion: Schemas.String, finisher: Schemas.Boolean }),
   /**
    * Server -> all: an enemy blow resolved against a hero. `health` is the
@@ -91,6 +98,9 @@ export const Messages = {
    * is where its effect lands (a zone's centre, the caster for an aura). The
    * server applies auras and zones itself and relays the cast for the FX.
    */
+  skillLoadoutRequest: Schemas.Map({ cid: Schemas.String }),
+  skillLoadoutSet: Schemas.Map({ cid: Schemas.String, skills: Schemas.Array(Schemas.String) }),
+  skillLoadoutState: Schemas.Map({ cid: Schemas.String, skills: Schemas.Array(Schemas.String), error: Schemas.String }),
   skillCast: Schemas.Map({ id: Schemas.String, skill: Schemas.String, x: Schemas.Number, z: Schemas.Number, yaw: Schemas.Number }),
   /** Client -> server: a skill's blow (a strike's arc, a shot's body) landed on enemy `i`. */
   hitSkill: Schemas.Map({ id: Schemas.String, i: Schemas.Int, skill: Schemas.String }),

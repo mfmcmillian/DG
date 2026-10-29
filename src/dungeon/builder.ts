@@ -1,3 +1,5 @@
+import { isMobile } from '@dcl/sdk/platform'
+import { runBuildSteps } from '../performance'
 import {
   Animator,
   AudioSource,
@@ -97,6 +99,15 @@ const FIRE_LOOP = 'sounds/fire_loop.wav'
 export const AMBIENCE_ASSETS = [FIRE_LOOP]
 
 export function buildDungeon(dungeon: Dungeon, style: DungeonStyle, options?: LayoutOptions): DungeonInstance {
+  const steps = buildDungeonSteps(dungeon, style, options)
+  let next = steps.next()
+  while (!next.done) next = steps.next()
+  return next.value
+}
+export function buildDungeonAsync(dungeon: Dungeon, style: DungeonStyle, options?: LayoutOptions): Promise<DungeonInstance> {
+  return runBuildSteps(buildDungeonSteps(dungeon, style, options))
+}
+function* buildDungeonSteps(dungeon: Dungeon, style: DungeonStyle, options?: LayoutOptions): Generator<void, DungeonInstance, void> {
   const T = style.tile
   const H = style.wallHeight
   const layout = layoutDungeon(dungeon, style, options)
@@ -119,7 +130,7 @@ export function buildDungeon(dungeon: Dungeon, style: DungeonStyle, options?: La
   const floorMat = floorMaterial(style)
   const ceilingMat = ceilingMaterial(style)
 
-  layout.placements.forEach((p, index) => {
+  for (const [index, p] of layout.placements.entries()) {
     const e = engine.addEntity()
     entities.push(e)
     switch (p.kind) {
@@ -191,7 +202,8 @@ export function buildDungeon(dungeon: Dungeon, style: DungeonStyle, options?: La
         break
       }
     }
-  })
+    if ((index + 1) % 32 === 0) yield
+  }
   for (const m of modal) setPieceEnabled(m, (m.only === 'cutaway') === cutaway, solid)
 
   if (style.id === 'pit') {
@@ -269,6 +281,17 @@ export function setSpawnMarkers(instance: DungeonInstance, visible: boolean) {
   }
 }
 
+export function destroyDungeonAsync(instance: DungeonInstance): Promise<void> {
+  return runBuildSteps((function* () {
+    let removed = 0
+    for (const e of [...instance.markers, ...instance.entities]) {
+      engine.removeEntity(e)
+      if (++removed % 32 === 0) yield
+    }
+    engine.removeEntity(instance.root)
+    instance.markers.length = 0; instance.entities.length = 0; instance.torches.length = 0
+  })())
+}
 export function destroyDungeon(instance: DungeonInstance) {
   for (const e of instance.markers) engine.removeEntity(e)
   for (const e of instance.entities) engine.removeEntity(e)
@@ -306,7 +329,7 @@ export function setTorchLightTarget(instance: DungeonInstance | undefined) {
   }
   const { torchLightCount, torchLightIntensity, torchLightRange } = instance.style
   const [r, g, b] = instance.style.torchLightColor ?? [1, 0.62, 0.3]
-  while (lightPool.length < torchLightCount) {
+  while (lightPool.length < (isMobile() ? Math.min(3, torchLightCount) : torchLightCount)) {
     const e = engine.addEntity()
     Transform.create(e, { position: Vector3.create(0, -50, 0) })
     LightSource.create(e, {
@@ -380,7 +403,7 @@ function updateTorchLights(dt: number) {
     .map((t, index) => ({ index, d: Vector3.distanceSquared(t.position, player) }))
     .filter(({ d }) => d < limit)
     .sort((a, b) => a.d - b.d)
-    .slice(0, torchLightCount)
+    .slice(0, isMobile() ? Math.min(3, torchLightCount) : torchLightCount)
     .map(({ index }) => index)
   while (lightTorch.length < lightPool.length) lightTorch.push(-1)
   // Stable assignment: lights already on a wanted torch stay put; only the

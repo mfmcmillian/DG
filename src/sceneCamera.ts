@@ -4,6 +4,7 @@ import { setPlayerCharacterSuspended } from './playerCharacter'
 import { COURTYARD, courtyardSpawnCameraTarget, courtyardSpawnPosition, isInCourtyard } from './courtyard'
 import { preparePlayerForCameraReturn } from './playerPlacement'
 import { resumeDungeonCamera, suspendDungeonCamera } from './dungeon'
+import { isGodotClient } from './explorerAgent'
 
 type View = 'title' | 'picker' | 'inventory' | 'combat'
 export type SceneCameraSession = Readonly<{ view: View }>
@@ -82,9 +83,14 @@ export function closeSceneCamera(session: SceneCameraSession | undefined) {
   preparation = undefined
 
   const mainCamera = MainCamera.getMutableOrNull(engine.CameraEntity)
-  if (mainCamera) mainCamera.virtualCameraEntity = undefined
+  if (mainCamera && !isGodotClient()) mainCamera.virtualCameraEntity = undefined
   InputModifier.deleteFrom(engine.PlayerEntity)
   setPlayerCharacterSuspended(false)
   // Blend from the menu straight into the dungeon's follow camera.
   resumeDungeonCamera()
+  // Mobile hands directly to the follow rig; release only if no rig took over.
+  if (isGodotClient()) {
+    const resumed = MainCamera.getMutableOrNull(engine.CameraEntity)
+    if (resumed && resumed.virtualCameraEntity === rig?.camera) resumed.virtualCameraEntity = undefined
+  }
 }

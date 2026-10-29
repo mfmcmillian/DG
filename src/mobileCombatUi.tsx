@@ -44,14 +44,15 @@ function CombatButton({ id, actionText, size, right, bottom, primary, onDown, on
 
 /** Mobile-only right-thumb controls: Light and Heavy. Guard and Dodge are PC only. Native mobile action buttons stay hidden. */
 export function MobileCombatUi() {
-  if (!uiViewport().mobile) return null
+  const viewport = uiViewport()
+  if (!viewport.mobile) return null
   return <UiEntity uiTransform={{
-    positionType: 'absolute', position: { right: 18, bottom: 58 },
-    width: 280, height: 160, pointerFilter: 'none'
+    positionType: 'absolute', position: { right: Math.max(18, viewport.reserved.right), bottom: 18 },
+    width: 232, height: 136, pointerFilter: 'none'
   }}>
-    <CombatButton id="touch-light" actionText="LIGHT" size={150} right={0} bottom={0} primary
+    <CombatButton id="touch-light" actionText="LIGHT" size={112} right={0} bottom={0} primary
       onDown={() => holdTouchCombatAction('light')} onUp={() => holdTouchCombatAction(undefined)} />
-    <CombatButton id="touch-heavy" actionText="HEAVY" size={96} right={170} bottom={54}
+    <CombatButton id="touch-heavy" actionText="HEAVY" size={80} right={132} bottom={44}
       onDown={() => holdTouchCombatAction('heavy')} onUp={() => holdTouchCombatAction(undefined)} />
   </UiEntity>
 }

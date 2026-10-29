@@ -128,7 +128,68 @@ function WeaponCard({ offer, scale: s }: { key?: string; offer: UpgradeOffer; sc
   </UiEntity>
 }
 
+/** Phone layout uses readable type at the mobile virtual resolution, not desktop scaling. */
+function MobileUpgradeUi() {
+  const viewport = uiViewport()
+  const width = viewport.width - 32, height = viewport.height - 32
+  const inner = width - 34
+  const bodyHeight = height - 34 - 64 - 58
+  const gridWidth = inner * .65, detailWidth = inner * .33
+  const offers = upgradeOffers()
+  const pages = Math.max(1, Math.ceil(offers.length / 3))
+  page = Math.min(page, pages - 1)
+  // Opening selects the first affordable offer, which can be beyond the first page.
+  const selectedIndex = offers.findIndex(o => o.uid === selectedId)
+  if (selectedIndex >= 0 && Math.floor(selectedIndex / 3) !== page) page = Math.floor(selectedIndex / 3)
+  const shown = offers.slice(page * 3, page * 3 + 3)
+  const chosen = shown.find(o => o.uid === selectedId) ?? shown[0]
+  const item = chosen ? getEquipmentItemOrNull(chosen.id) : undefined
+  const turn = (step: number) => {
+    page = Math.max(0, Math.min(pages - 1, page + step))
+    selectedId = offers[page * 3]?.uid ?? ''
+  }
+  const text = (value: string, h: number, size = 26, color = white) => <Label value={value} fontSize={size} color={color} textAlign="middle-left" textWrap="wrap" uiTransform={{ width: '100%', height: h, flexShrink: 0, pointerFilter: 'none' }} />
+  return <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }}>
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 16, top: 16 }, width, height, padding: 16, borderWidth: 1, borderColor: goldLine, borderRadius: 10, flexDirection: 'column' }} uiBackground={{ color: sheet }}>
+      <UiEntity uiTransform={{ width: '100%', height: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+        <Label value={t('Upgrade pit')} fontSize={32} color={gold} textAlign="middle-left" uiTransform={{ width: 460, height: 56, margin: { left: 230 } }} />
+        <CoinAmount value={getLootState().coins} scale={1} fontSize={28} width={160} height={52} />
+        <Action id="mobile-up-close" text="×" onClick={closeUpgradePicker} width={64} height={52} scale={1} fontSize={30} />
+      </UiEntity>
+      <UiEntity uiTransform={{ width: '100%', height: bodyHeight, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0 }}>
+        <UiEntity uiTransform={{ width: gridWidth, height: '100%', flexDirection: 'row' }}>
+          {shown.map(offer => {
+            const gear = getEquipmentItemOrNull(offer.id)
+            const active = offer.uid === chosen?.uid
+            return <UiEntity key={offer.uid} uiTransform={{ width: '32%', height: '100%', margin: { right: '1%' }, padding: 12, borderWidth: 2, borderColor: active ? gold : line, borderRadius: 8, flexDirection: 'column', alignItems: 'center', pointerFilter: 'block' }} uiBackground={{ color: active ? Color4.create(.16, .12, .06, 1) : panel }} onMouseDown={() => { selectedId = offer.uid }}>
+              <Label value={offer.equipped ? t('Equipped') : t(RARITIES[offer.rarity].label)} fontSize={22} color={gold} uiTransform={{ width: '100%', height: 34, flexShrink: 0 }} />
+              <UiEntity uiTransform={{ width: 116, height: 116, flexShrink: 0 }} uiBackground={gear?.icon ? { textureMode: 'stretch', texture: { src: gear.icon } } : { color: panel }} />
+              <Label value={gear ? t(gear.name) : offer.id} fontSize={24} color={white} textWrap="wrap" textAlign="middle-center" uiTransform={{ width: '100%', height: 94, flexShrink: 0 }} />
+              <Label value={offer.to ? 'Lv ' + offer.from + ' → ' + offer.to : 'Lv ' + offer.from + ' · Max'} fontSize={26} color={gold} uiTransform={{ width: '100%', height: 40, flexShrink: 0 }} />
+              <Label value={offer.to ? offer.coins + ' coins' : t('Cannot rise further')} fontSize={24} color={offer.to && !offer.affordable ? coral : white} uiTransform={{ width: '100%', height: 38, flexShrink: 0 }} />
+            </UiEntity>
+          })}
+        </UiEntity>
+        <UiEntity uiTransform={{ width: detailWidth, height: '100%', padding: 16, borderWidth: 1, borderColor: goldLine, borderRadius: 8, flexDirection: 'column' }} uiBackground={{ color: panel }}>
+          {text(item ? t(item.name) : t('Select an item'), 88, 28, gold)}
+          {text(chosen?.to ? 'Level ' + chosen.from + ' → Level ' + chosen.to : 'Maximum level ' + MAX_LEVEL, 40)}
+          {text(chosen?.to ? (item?.slot === 'weapon' ? '+' + LEVEL_PERCENT + '% weapon damage and +' + LEVEL_FLAT_DAMAGE + ' flat damage.' : 'Improves this armor’s existing bonuses.') : 'This item is fully upgraded.', 94, 24)}
+          {text(chosen?.to && !chosen.affordable ? 'Need ' + Math.max(0, chosen.coins - getLootState().coins) + ' more coins' : chosen?.to ? 'Guaranteed upgrade' : '', 40, 24, chosen?.to && !chosen.affordable ? coral : muted)}
+          <UiEntity uiTransform={{ flexGrow: 1 }} />
+          <Action id="mobile-up-confirm" text={chosen?.to ? 'Upgrade · ' + chosen.coins + ' coins' : 'Fully upgraded'} onClick={() => { if (chosen) { selectedId = chosen.uid; confirm() } }} width={detailWidth - 34} height={56} scale={1} fontSize={26} primary disabled={!chosen?.to || !chosen.affordable} />
+        </UiEntity>
+      </UiEntity>
+      <UiEntity uiTransform={{ width: '100%', height: 58, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', flexShrink: 0 }}>
+        <Action id="mobile-up-prev" text="‹" onClick={() => turn(-1)} width={72} height={52} scale={1} fontSize={28} disabled={page === 0} />
+        <Label value={(page + 1) + ' / ' + pages} fontSize={26} color={white} uiTransform={{ width: 120, height: 52 }} />
+        <Action id="mobile-up-next" text="›" onClick={() => turn(1)} width={72} height={52} scale={1} fontSize={28} disabled={page >= pages - 1} />
+      </UiEntity>
+    </UiEntity>
+  </UiEntity>
+}
+
 export function UpgradeUi() {
+  if (uiViewport().mobile) return <MobileUpgradeUi />
   const { scale: s, width, height, x, y, inner } = layout()
   const offers = upgradeOffers()
   const pages = Math.max(1, Math.ceil(offers.length / PER_PAGE))

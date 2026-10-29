@@ -62,6 +62,8 @@ export type LocalXp = {
 }
 
 const local: LocalXp = { xp: 0, level: 1, into: 0, span: 100, runGain: 0, levelUp: 0, levelUpFor: 0 }
+let levelUpStarted = 0
+export function dismissLevelUp(){local.levelUp=0;local.levelUpFor=0;levelUpStarted=0}
 const LEVEL_UP_SECONDS = 6
 const LEVEL_UP_DELAY_SECONDS = 0.2
 let wasInRun = false
@@ -71,6 +73,7 @@ let pendingLevelUp = 0
 let pendingLevelUpFor = 0
 
 export function localXp(): Readonly<LocalXp> {
+  if(local.levelUp && levelUpStarted && Date.now()-levelUpStarted >= LEVEL_UP_SECONDS*1000)dismissLevelUp()
   return local
 }
 
@@ -132,13 +135,14 @@ export function initializeHeroXp() {
       pendingLevelUpFor -= dt
       if (pendingLevelUpFor <= 0) {
         local.levelUp = pendingLevelUp
+        levelUpStarted = Date.now()
         local.levelUpFor = 0
         pendingLevelUp = 0
         pendingLevelUpFor = 0
         fxSound('level_up', 0.8)
       }
     } else if (local.levelUp) {
-      local.levelUpFor += dt
+      local.levelUpFor = (Date.now()-levelUpStarted)/1000
       if (local.levelUpFor > LEVEL_UP_SECONDS) {
         local.levelUp = 0
         local.levelUpFor = 0

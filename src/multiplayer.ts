@@ -15,6 +15,7 @@ import { metricsLoot, metricsUpgrade } from './metrics'
 import { enterSolo, isSolo, Name, onNet, Payload, sendNet } from './net'
 import { partyOf } from './partyLookup'
 import { GAME_VERSION } from './version'
+import { isPreview } from './devAccess'
 
 export type NetFighter = CombatPose & {
   address: string
@@ -95,6 +96,13 @@ let initialized = false
 let hostMode = false
 /** Seconds this client has waited for the server's state without an answer. */
 let unsyncedFor = 0
+let pongAge = 0
+let pingAge = 5
+let receivedPong = false
+export function connectionNotice(): string {
+  if (hostMode || isSolo() || unsyncedFor < 5) return ''
+  return receivedPong ? 'Connection interrupted. Reconnecting…' : 'Connecting to the server…'
+}
 /**
  * A client that has waited this long for the server gives up on it and hosts
  * its own fight: enemies, loot and hero health run here, messages loop back
@@ -143,8 +151,21 @@ export function isSoloMode(): boolean {
 
 /** Client: count the wait for the server and, past the limit, go solo. */
 function watchForServer(dt: number) {
-  if (isSolo() || isStateSyncronized()) return
-  unsyncedFor += Number.isFinite(dt) && dt > 0 ? dt : 0
+  if (isSolo()) return
+  const elapsed = Number.isFinite(dt) && dt > 0 ? dt : 0
+  pongAge += elapsed
+  pingAge += elapsed
+  if (pingAge >= 5 && isStateSyncronized()) {
+    pingAge = 0
+    sendNet('connectionPing', { v: 1 })
+  }
+  if (isStateSyncronized() && receivedPong && pongAge < 20) {
+    unsyncedFor = 0
+    return
+  }
+  unsyncedFor += elapsed
+  // Production keeps listening for recovery; offline hosting is preview-only.
+  if (!isPreview() || receivedPong) return
   if (unsyncedFor < SOLO_AFTER_SECONDS) return
   const id = localAddress()
   if (!id) return
@@ -777,6 +798,12 @@ export function setMultiplayerHandlers(handlers: {
 }
 
 function bindClient() {
+  onNet('connectionPong', () => {
+    if (unsyncedFor >= 5) console.log('[DG] server connection recovered')
+    receivedPong = true
+    pongAge = 0
+    unsyncedFor = 0
+  })
   onNet('hitPlayer', (msg) => onHitPlayer?.(msg))
   onNet('heal', (msg) => onHeal?.(msg.id, msg.amount, msg.health))
   onNet('revive', (msg) => onRevive?.(msg.id, msg.health, msg.inPlace))
@@ -866,6 +893,10 @@ function finite(...values: number[]): boolean {
 }
 
 function bindServer() {
+  onNet('connectionPing', (_msg, context) => {
+    if (!context || isSolo() || !relayAllowed(context.from, 'ping', 2, 0.5)) return
+    sendNet('connectionPong', { v: 1 }, { to: [context.from] })
+  })
   // Only a hero's owner may write its synced body and look (src/shared/heroBody.ts):
   // nobody can move, re-arm or "dodge" another player's hero, nor take down their body.
   HeroBody.validateBeforeChange(({ currentValue, newValue, senderAddress, createdBy }) =>
@@ -1019,6 +1050,8 @@ function trackHeroes(dt: number) {
   heartbeatAge += span
   if (heartbeatAge >= HEARTBEAT_SECONDS) {
     heartbeatAge = 0
+    const cutoff = Date.now() - 5 * 60 * 1000
+    for (const [key, bucket] of relayBuckets) if (bucket.at < cutoff) relayBuckets.delete(key)
     console.log(`[Server] heartbeat: ${present.size} player entit(ies), ${withTransform} with transform, ${tracked.size} hero(es)`)
     // Where the runtime says each hero is against where their body says: the two should agree.
     for (const [id, list] of byOwner) {

@@ -6,11 +6,12 @@
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { myBuff, skillBar, skillRefusal, skillSummaryText } from './heroSkills'
-import { SkillDef, skillById } from './shared/skills'
+import { SkillDef, skillById, NEW_VANGUARD_IDS } from './shared/skills'
 import type { HeroClass } from './heroClasses'
 import { t } from './i18n'
 import { localXp } from './heroXp'
 import { tapSkillSlot } from './combatControls'
+import { uiViewport } from './uiScale'
 
 /** Slot size and the gap between slots. */
 const SLOT = 108
@@ -44,12 +45,16 @@ function tint(color: [number, number, number], alpha: number, k = 1): Color4 {
  * Gravecaller temporarily shares the magic row until its own four icons are painted.
  */
 const SHEET = 'images/hud/skills.png'
+const VANGUARD_ART_IDS=['lunge','whirlwind','iron_ward','rally',...NEW_VANGUARD_IDS]
+export function skillTexture(def:SkillDef,locked=false){return def.cls==='blade'?(locked?'https://antrom-profile-assets.vercel.app/vanguard-skills-locked-v2.png':'https://antrom-profile-assets.vercel.app/vanguard-skills-v2.png'):SHEET}
 const SHEET_ROWS: HeroClass[] = ['blade', 'heavy', 'bow', 'magic']
 
 /** UV corners of a skill's cell: bottom-left, top-left, top-right, bottom-right (v runs up). */
-function sheetUvs(def: SkillDef): number[] {
+export function sheetUvs(def: SkillDef): number[] {
+  const index = VANGUARD_ART_IDS.indexOf(def.id)
+  if(index>=0){const pad=.001,u=(index%4)/4+pad,right=(index%4+1)/4-pad,top=1-Math.floor(index/4)/4-pad,bottom=1-(Math.floor(index/4)+1)/4+pad;return [u,bottom,u,top,right,top,right,bottom]}
   const row = def.cls === 'grave' ? SHEET_ROWS.indexOf('magic') : Math.max(0, SHEET_ROWS.indexOf(def.cls))
-  const u0 = def.slot / 4
+  const u0 = (skillById(def.id)?.slot ?? def.slot) / 4
   const u1 = u0 + 1 / 4
   const vTop = 1 - row / 4
   const vBottom = vTop - 1 / 4
@@ -72,6 +77,15 @@ export function SkillBar({ width, bottom, scale: s }: { width: number; bottom: n
   const refusal = skillRefusal()
   const buff = myBuff()
   const buffDef = buff ? skillById(buff.skill) : undefined
+  const viewport = uiViewport()
+  const mobile = viewport.mobile
+  const leftEdge = mobile ? Math.max(220, viewport.reserved.left) : 0
+  const rightEdge = mobile ? Math.max(18, viewport.reserved.right) + 250 : 0
+  const available = Math.max(1, width - leftEdge - rightEdge)
+  if (mobile) {
+    s = Math.min(s, 0.85, available / (slots.length * SLOT + (slots.length - 1) * GAP))
+    bottom = 18
+  }
   const barWidth = slots.length * SLOT * s + (slots.length - 1) * GAP * s
   const refusedSlot = refusal ? slots.find((v) => v.slot === refusal.slot) : undefined
   const hovered = hoveredSlot === undefined ? undefined : slots.find((v) => v.slot === hoveredSlot)
@@ -82,10 +96,10 @@ export function SkillBar({ width, bottom, scale: s }: { width: number; bottom: n
     : hovered ? `${t('{skill} opens at level {n}', { skill: hovered.def.name, n: hovered.def.level })}  ·  ${t('you are level {n}', { n: localXp().level })}`
     : buff && buffDef ? `${buffDef.name}  ·  ${skillSummaryText(buffDef)}  ·  ${Math.ceil(buff.left)} s`
     : ''
-  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - barWidth) / 2, bottom },
-    width: barWidth, height: SKILL_BAR_HEIGHT * s, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
-    {line !== '' && <Label value={line} color={refusal ? refusedRim : hovered ? white : gold} font="sans-serif" fontSize={22 * s} textAlign="middle-center" textWrap="nowrap"
-      uiTransform={{ width: Math.max(barWidth, 900 * s), height: LINE * s, margin: { bottom: 8 * s }, pointerFilter: 'none' }} />}
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: mobile ? leftEdge + (available - barWidth) / 2 : (width - barWidth) / 2, bottom },
+    width: barWidth, height: (mobile ? SLOT + 64 + 8 : SKILL_BAR_HEIGHT) * s, flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
+    {line !== '' && <Label value={line} color={refusal ? refusedRim : hovered ? white : gold} font="sans-serif" fontSize={22 * s} textAlign="middle-center" textWrap={mobile ? "wrap" : "nowrap"}
+      uiTransform={{ width: mobile ? available : Math.max(barWidth, 900 * s), height: (mobile ? 64 : LINE) * s, margin: { bottom: 8 * s }, pointerFilter: 'none' }} />}
     <UiEntity uiTransform={{ width: barWidth, height: SLOT * s, flexDirection: 'row', justifyContent: 'space-between', pointerFilter: 'none' }}>
       {slots.map((v) => {
         const refused = refusal?.slot === v.slot && refusal.age < 0.5
@@ -99,7 +113,7 @@ export function SkillBar({ width, bottom, scale: s }: { width: number; bottom: n
           flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: lockedFace }} onMouseDown={() => tapSkillSlot(v.slot)}
           onMouseEnter={() => { hoveredSlot = v.slot }} onMouseLeave={() => { if (hoveredSlot === v.slot) hoveredSlot = undefined }}>
           <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}
-            uiBackground={{ textureMode: 'stretch', texture: { src: SHEET }, uvs: sheetUvs(v.def), color: v.unlocked ? pictureOpen : pictureLocked }} />
+            uiBackground={{ textureMode: 'stretch', texture: { src: skillTexture(v.def,!v.unlocked) }, uvs: sheetUvs(v.def), color: v.unlocked ? pictureOpen : pictureLocked }} />
           {/* Cooldown: a shade that drains down as the wait runs out, the seconds left over it. */}
           {ratio > 0 && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: `${ratio * 100}%`, pointerFilter: 'none' }}
             uiBackground={{ color: shade }} />}
@@ -117,7 +131,7 @@ export function SkillBar({ width, bottom, scale: s }: { width: number; bottom: n
           </UiEntity>}
           <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: 22 * s, height: 22 * s, pointerFilter: 'none' }}
             uiBackground={{ color: strip }}>
-            <Label value={`${v.slot + 1}`} color={v.unlocked ? white : muted} font="sans-serif" fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
+            <Label value={mobile ? "" : `${v.slot + 1}`} color={v.unlocked ? white : muted} font="sans-serif" fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
               uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
           </UiEntity>
         </UiEntity>

@@ -28,7 +28,7 @@ import { destroyEquipmentAvatar, setEquipmentAvatar, setEquipmentMotion } from '
 import { KIT, KitId } from './dungeon/kit'
 import {
   chunkItems, isObstacle, laneOffset, newRunState, RUN_CHUNK, RUN_LANES, RUN_STEP_SECONDS, RUN_STUMBLE_SECONDS,
-  RunEvent, RunItem, RunState, runItemBounds, runTierEmbers, stepRun
+  RunEvent, RunItem, RunState, runItemBounds, runTierEmbers, runSpeed, stepRun
 } from './shared/barrowRun'
 
 /** Where the road sits: well above the hall, inside the parcels, out of every window. */
@@ -162,6 +162,7 @@ export function initializeBarrowRun() {
     if (!state || phase !== 'running') return
     if (msg.over) {
       state.s = msg.s
+      state.embers = msg.embers
       state.stamina = 0
       state.over = true
       result = { metres: Math.floor(msg.s), paid: msg.paid }
@@ -186,8 +187,9 @@ export function initializeBarrowRun() {
     staminaDrift = Math.abs(staminaGap) > 0.5 ? staminaGap : 0
     if (msg.hits > state.hits) {
       state.hits = msg.hits
-      state.stumble = Math.max(state.stumble, 0.4)
-      fxSound('hurt', 0.6)
+      // This is a historical correction, not a collision at the current position.
+      // Local contact already supplies the immediate hurt sound and stumble.
+      // Keep authoritative totals without replaying a hit on clear road.
     }
     state.embers = Math.max(state.embers, msg.embers)
   })
@@ -556,16 +558,14 @@ function update(dt: number) {
     simAccumulator += elapsed
     let simulated = 0
     while (!st.over && simAccumulator + 1e-9 >= RUN_STEP_SECONDS) {
-      const events = stepRun(st, RUN_STEP_SECONDS, seed)
+      const correctionLimit = runSpeed(st) * RUN_STEP_SECONDS * 0.5
+      const correction = Math.sign(drift) * Math.min(Math.abs(drift), correctionLimit,
+        (DRIFT_RATE + Math.abs(drift) * 0.5) * RUN_STEP_SECONDS)
+      const events = stepRun(st, RUN_STEP_SECONDS, seed, correction)
+      drift -= correction
       for (const ev of events) onEvent(ev)
       simAccumulator -= RUN_STEP_SECONDS
       simulated += RUN_STEP_SECONDS
-    }
-    // Owed corrections, a little a frame, so the host's word never shows as a jump.
-    if (drift !== 0) {
-      const pay = Math.sign(drift) * Math.min(Math.abs(drift), DRIFT_RATE * simulated + Math.abs(drift) * 0.5 * simulated)
-      st.s += pay
-      drift -= pay
     }
     if (staminaDrift !== 0) {
       const pay = Math.sign(staminaDrift) * Math.min(Math.abs(staminaDrift), STAMINA_DRIFT_RATE * simulated)

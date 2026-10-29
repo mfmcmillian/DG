@@ -1,7 +1,7 @@
 import { executeTask } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
-import { buildDungeon, destroyDungeon, DungeonInstance, setDungeonCutaway, setSpawnMarkers, setTorchLightTarget } from './builder'
+import { buildDungeonAsync, destroyDungeonAsync, buildDungeon, destroyDungeon, DungeonInstance, setDungeonCutaway, setSpawnMarkers, setTorchLightTarget } from './builder'
 import { cellCenter, DungeonStyle, floorLift, gridOrigin, StyleId, styleGeneratorOptions, STYLES } from './config'
 import { setCrawlerBoom, setCrawlerCamera } from './crawlerCamera'
 
@@ -89,6 +89,28 @@ export function entrancePosition(dungeon: Dungeon, style: DungeonStyle): Vector3
   const r = dungeon.entrance
   const c = cellCenter(style, r.x + (r.w - 1) / 2, r.y + (r.h - 1) / 2)
   return Vector3.create(c.x, floorLift(style) + 0.2, c.z)
+}
+
+/** Headless host needs topology, not meshes, lights, colliders or camera areas. */
+export function loadDungeonData(seed: number, styleId: StyleId) {
+  state.seed = seed >>> 0
+  state.style = STYLES[styleId]
+  state.dungeon = authoredLayout(state.style) ?? generateDungeon(state.seed, styleGeneratorOptions(state.style))
+}
+
+/** Used only under the transition cover; publish the layout once construction is complete. */
+export async function loadDungeonAsync(seed: number, styleId: StyleId) {
+  setTorchLightTarget(undefined)
+  const previous = state.instance
+  state.instance = undefined
+  if (previous) await destroyDungeonAsync(previous)
+  loadDungeonData(seed, styleId)
+  const style = state.style
+  state.instance = await buildDungeonAsync(state.dungeon!, style, { cutaway: state.camera === 'crawler' && crawlerCameraAvailable(style) })
+  setTorchLightTarget(state.instance)
+  setSpawnMarkers(state.instance, state.showSpawns)
+  applyCamera()
+  for (const listener of loadedListeners) listener(state)
 }
 
 export function loadDungeon(seed: number, styleId: StyleId = state.style.id) {

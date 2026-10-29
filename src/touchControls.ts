@@ -1,13 +1,14 @@
 // The explorer's own on-screen pad on a phone supplies only movement. Its
 // generic Jump/Walk/E/F buttons are hidden: src/mobileCombatUi.tsx draws clear,
 // correctly labelled Light, Heavy, Guard and Dodge controls instead. Skills are
-// tapped on the HUD's own skill bar (skillBarUi.tsx). The joystick is never touched. The
+// tapped on the HUD's own skill bar (skillBarUi.tsx). Inventory hides the joystick; closing restores it. The
 // crosshair is always hidden on a phone: under the overhead camera the pointer
 // goes where the tap is, so a cross in the middle of the screen means nothing.
 // Desktop never sets the component.
 
 import { engine, InputAction, TouchScreenControls } from '@dcl/sdk/ecs'
 import { isGodotClient } from './explorerAgent'
+import { getInventoryState } from './inventory'
 import { HUB } from './partyLookup'
 import { myPhase } from './party'
 import { tutorialActive } from './tutorial'
@@ -25,7 +26,8 @@ export function initializeTouchControls() {
     if (!isGodotClient()) return
     const hall = myPhase() === HUB
     const training = tutorialActive()
-    const mode = training ? 'training' : hall ? 'hall' : 'fortress'
+    const inventory = getInventoryState().open
+    const mode = inventory ? 'inventory' : training ? 'training' : hall ? 'hall' : 'fortress'
     if (mode === shownMode) return
     shownMode = mode
     releaseTouchCombatControls()
@@ -34,7 +36,7 @@ export function initializeTouchControls() {
         inputAction,
         hide: true
       })),
-      hideJoystick: false,
+      hideJoystick: inventory,
       hideCrosshair: true
     })
   }, 0, 'touch-controls')

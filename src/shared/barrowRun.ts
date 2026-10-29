@@ -209,14 +209,15 @@ export function runSpeed(st: RunState): number {
 export type RunEvent = 'hit' | 'ember' | 'lantern' | 'ward' | 'smash' | 'over'
 
 /** One step of the race: the road passes, the meter drains, whatever is in the lane is met. Returns what happened. */
-export function stepRun(st: RunState, dt: number, seed: number): RunEvent[] {
+export function stepRun(st: RunState, dt: number, seed: number, distanceCorrection = 0): RunEvent[] {
   const events: RunEvent[] = []
   if (st.over || dt <= 0) return events
   const s0 = st.s
   const targetX = laneOffset(st.lane)
   const lateralStep = Math.max(RUN_LATERAL_SPEED, runSpeed(st) * RUN_LATERAL_PACE) * dt
   st.x = Math.abs(targetX - st.x) <= lateralStep ? targetX : st.x + Math.sign(targetX - st.x) * lateralStep
-  st.s += runSpeed(st) * dt
+  // Client reconciliation must traverse the same collision sweep as normal travel.
+  st.s += Math.max(0, runSpeed(st) * dt + distanceCorrection)
   st.t += dt
   st.stumble = Math.max(0, st.stumble - dt)
   st.hitGrace = Math.max(0, st.hitGrace - dt)

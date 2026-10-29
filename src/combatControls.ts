@@ -1,3 +1,4 @@
+import { targeting, cancelGroundTarget, setTargetInputKeyboard } from './skillTargeting'
 import { engine, InputAction, inputSystem, PointerEventType, PointerLock } from '@dcl/sdk/ecs'
 
 export type CombatControlAction = 'light' | 'heavy' | 'jump' | 'skill'
@@ -9,6 +10,7 @@ const SKILL_KEYS = [InputAction.IA_ACTION_3, InputAction.IA_ACTION_4, InputActio
 let tappedSlot: number | undefined
 let hudPointerBlockedUntil = 0
 export function tapSkillSlot(slot: number) {
+  setTargetInputKeyboard(false)
   tappedSlot = slot
   // Scene-wide pointer input also sees this click. Keep click-to-move from
   // treating the skill press as a point on the floor behind the HUD.
@@ -75,6 +77,7 @@ export function createCombatControls(): CombatControls {
 }
 
 export function resetCombatControls(controls: CombatControls, delay = 0.2) {
+  cancelGroundTarget()
   releaseTouchCombatControls()
   controls.armed = false
   controls.delay = delay
@@ -122,12 +125,16 @@ export function readCombatControls(controls: CombatControls, dt: number): {
   if (jumpPressed) return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'jump' }
   // A skill key is a tap, never a hold: one press, one cast.
   for (let slot = 0; slot < SKILL_KEYS.length; slot++) {
-    if (inputSystem.isTriggered(SKILL_KEYS[slot], PointerEventType.PET_DOWN)) return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'skill', slot }
+    if (inputSystem.isTriggered(SKILL_KEYS[slot], PointerEventType.PET_DOWN)){setTargetInputKeyboard(true);return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'skill', slot }}
   }
   if (tappedSlot !== undefined) {
     const slot = tappedSlot
     tappedSlot = undefined
     return { acceptsKeys, jumpPressed, blockHeld, dodgePressed, action: 'skill', slot }
+  }
+  if(targeting){
+    if(inputSystem.isTriggered(InputAction.IA_SECONDARY,PointerEventType.PET_DOWN))cancelGroundTarget()
+    return {acceptsKeys,jumpPressed,blockHeld:false,dodgePressed}
   }
   if (tappedAction !== undefined) {
     const action = tappedAction

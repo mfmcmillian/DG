@@ -1,0 +1,31 @@
+{
+  "project": "Dungeons of Antrom",
+  "assetBase": "https://antrom-profile-assets.vercel.app",
+  "generation": "Built-in image generation",
+  "profile-rewards-v1.png": {
+    "layout": "3 columns x 3 rows",
+    "tiles": [
+      "Adventurer",
+      "Veteran",
+      "Guardian",
+      "Unbroken",
+      "Ember (unused)",
+      "Ice (unused)",
+      "First Victory badge",
+      "Helping Hand badge",
+      "Explorer badge"
+    ]
+  },
+  "dungeon-frames-v1.png": {
+    "layout": "3 columns x 2 rows",
+    "tiles": [
+      "Dark Fortress / Warlord",
+      "Frozen Pass / Jarl",
+      "Bogmaw / Goblin King",
+      "Crypt / Morvane the Lich",
+      "Drowned Coast / Admiral",
+      "Impossible flawless prestige"
+    ]
+  },
+  "notes": "Runtime uses exact realm IDs from src/shared/levels.ts. Frame interiors have alpha 0. Profile artwork is not included in the Decentraland scene bundle."
+}

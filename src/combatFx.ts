@@ -2,6 +2,7 @@
 // damage numbers, one-shot sounds and ground telegraph decals. Everything is
 // pooled; nothing here owns gameplay state.
 
+import { isMobile } from '@dcl/sdk/platform'
 import {
   AudioSource, AvatarAttach, Billboard, BillboardMode, engine, Entity, Material, MaterialTransparencyMode,
   MeshRenderer, ParticleSystem, PBParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_PlaybackState,
@@ -96,6 +97,7 @@ const TEX = {
 export function initializeCombatFx() {
   if (initialized) return
   initialized = true
+  if (isHeadless()) { engine.addSystem(update); return }
   for (let i = 0; i < 6; i++) {
     const e = engine.addEntity()
     Transform.create(e, { position: Vector3.clone(HIDDEN) })
@@ -132,10 +134,11 @@ function warmFx() {
 // --- bursts ------------------------------------------------------------------
 
 function burst(kind: BurstKind, position: Vector3, config: PBParticleSystem, lifetime: number, rotation?: Quaternion) {
+  if (isHeadless()) return
   const pool = emitters[kind]
   let slot = pool.find((p) => p.until <= clock)
   if (!slot) {
-    if (pool.length >= 8) {
+    if (pool.length >= (isMobile() ? 4 : 8)) {
       slot = pool.reduce((a, b) => (a.until < b.until ? a : b))
     } else {
       const entity = engine.addEntity()
@@ -149,6 +152,7 @@ function burst(kind: BurstKind, position: Vector3, config: PBParticleSystem, lif
   t.rotation = rotation ?? Quaternion.Identity()
   ParticleSystem.createOrReplace(slot.entity, {
     ...config,
+    ...(isMobile() ? { maxParticles: Math.max(1, Math.ceil((config.maxParticles ?? 32) * 0.5)) } : {}),
     active: true,
     loop: false,
     rate: 0,

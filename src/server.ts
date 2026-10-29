@@ -1,4 +1,5 @@
-import { loadDungeon } from './dungeon'
+import { initializeSkillLoadouts } from './skillLoadouts'
+import { loadDungeonData } from './dungeon'
 import { initializeCombatFx } from './combatFx'
 import { initializeLoot } from './loot'
 import { initializeMultiplayer } from './multiplayer'
@@ -45,10 +46,11 @@ async function reportEnv() {
  */
 export function initServer() {
   console.log('[Server] Dungeons of Antrom host starting')
-  loadDungeon(HUB_LEVEL.seed, HUB_LEVEL.style)
+  initializeMultiplayer(true)
+  initializeSkillLoadouts()
+  loadDungeonData(HUB_LEVEL.seed, HUB_LEVEL.style)
   initializeCombatFx()
   initializeLoot()
-  initializeMultiplayer(true)
   initializeHeroVitals()
   initializeDungeonEnemies()
   initializePartyServer()

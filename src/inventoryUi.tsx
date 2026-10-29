@@ -1,3 +1,4 @@
+import { SkillsInventoryUi,skillsInventoryOpen,openSkillsInventory,closeSkillsInventory } from './skillsInventoryUi'
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import {
@@ -19,7 +20,7 @@ import { isGearNew } from './newGear'
 import { copyCommittedBy, getCommittedCopy } from './equipmentState'
 import { getLootState, spendCoins } from './loot'
 import { sellGear, sellPrice } from './sell'
-import { BAG_STEP, bagExpandCost, BagKind, expandBag } from './shared/gearBag'
+import { BAG_STEP, bagCap, bagCount, bagExpandCost, BagKind, expandBag } from './shared/gearBag'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 
 const { white, muted, gold, green, line, panel, card, selectedGold, goldLine, coral } = menuColors
@@ -298,15 +299,152 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
   </UiEntity>
 }
 
+let mobilePage = 0
+let mobileExpand = false
+let mobileFilterKey = ''
+
+/** Touch inventory: select first, then explicitly equip. No hover interaction required. */
+function MobileInventoryUi() {
+  const state = getInventoryState()
+  const viewport = uiViewport()
+  const width = viewport.width - 32, height = viewport.height - 32
+  const leftPanel = Math.round((width - 44) * 0.30), rightPanel = width - 44 - leftPanel
+  const left = leftPanel - 20, right = rightPanel - 20
+  const contentHeight = height - 96
+  const key = state.characterId + ':' + state.filter
+  if (key !== mobileFilterKey) { mobileFilterKey = key; mobilePage = 0; selectedUid = undefined; mobileExpand = false }
+  const items = getInventoryItems(), pages = Math.max(1, Math.ceil(items.length / 3))
+  mobilePage = Math.min(mobilePage, pages - 1)
+  const visible = items.slice(mobilePage * 3, mobilePage * 3 + 3)
+  const selected = selectedEntry()
+  const inspect = selected ?? visible[0]
+  const equipped = !!inspect && activeUid(inspect.item.id, inspect.item.slot) === inspect.uid
+  const stats = inspect ? hoverStatLine(state.characterId, inspect) : undefined
+  const rarity = inspect ? RARITIES[rarityOf(inspect.item.id, inspect.rank)] : undefined
+  const chars = CHARACTERS.filter(c => isCharacterUnlocked(c.id))
+  const champion = chars.find(c => c.id === state.characterId) ?? chars[0]
+  const switchHero = (step: number) => { selectedUid = undefined; confirmSale = undefined; switchInventoryClass(chars[(chars.indexOf(champion) + step + chars.length) % chars.length].id) }
+  const label = (value: string, h = 32, color = white, size = 26) => <Label value={value} color={color} fontSize={size} textAlign="middle-left" textWrap="wrap" uiTransform={{ width: '100%', height: h, flexShrink: 0, pointerFilter: 'none' }} />
+  const button = (id: string, text: string, click: () => void, w: number, disabled = false, primary = false) => <Action id={'mobile-inv-' + id} text={text} onClick={click} width={w} height={52} scale={1} fontSize={26} disabled={disabled} primary={primary || id === 'auto'} accent={id === 'auto' ? 'green' : 'gold'} active={(id === 'weapons' && state.filter === 'weapon') || (id === 'armor' && state.filter !== 'weapon')} />
+  const tab = state.filter === 'weapon'
+  const tileHeight = Math.min(80, (contentHeight - 140) / 3)
+  // Reserve room for two-line names/stats, comparison, and touch actions.
+  const detailHeight = 234
+  const bagHeight = contentHeight - 58 - detailHeight - 54 - 22
+  const iconSize = Math.min(140, bagHeight - 40, right / 3 - 24)
+  const cost = bagExpandCost(tab ? 'weapon' : 'armor')
+  const price = inspect && sellable(inspect) ? sellPrice(inspect.item.id, inspect.rank, inspect.level) : undefined
+  return <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }}>
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 16, top: 16 }, width, height, padding: 16, borderRadius: 10, borderWidth: 1, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: sheet }}>
+      <UiEntity uiTransform={{ width: '100%', height: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
+        <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', margin: { left: 230 } }}>
+          {button('hero-prev', '‹', () => switchHero(-1), 52)}
+          <UiEntity uiTransform={{ width: 56, height: 56, margin: { left: 8, right: 8 }, pointerFilter: 'none' }} uiBackground={{ textureMode: 'stretch', texture: { src: champion.portrait } }} />
+          <Label value={t(champion.name)} fontSize={32} color={white} uiTransform={{ width: 180, height: 56 }} />
+          {button('hero-next', '›', () => switchHero(1), 52)}
+        </UiEntity>
+        <CoinAmount value={getLootState().coins} scale={1} fontSize={28} width={150} height={52} />
+        {button('close', '×', closeInventory, 64)}
+      </UiEntity>
+      <UiEntity uiTransform={{ width: '100%', height: contentHeight, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0 }}>
+        <UiEntity uiTransform={{ width: leftPanel, height: '100%', padding: 10, borderWidth: 1, borderColor: goldLine, borderRadius: 8, flexDirection: 'column', flexShrink: 0 }} uiBackground={{ color: panel }}>
+          <Label value={t('Equipped')} color={white} fontSize={28} textAlign="middle-center" uiTransform={{ width: '100%', height: 42, flexShrink: 0 }} />
+          {([['weapon'], ['head', 'chest', 'shoulders'], ['hands', 'legs', 'boots']] as EquipmentSlot[][]).map((row, rowIndex) =>
+            <UiEntity key={'equipment-row-' + rowIndex} uiTransform={{ width: '100%', height: tileHeight + 6, flexDirection: 'row', justifyContent: rowIndex === 0 ? 'center' : 'space-between', flexShrink: 0 }}>
+              {row.map(slot => {
+                const worn = wornCopy(slot)
+                const active = state.filter === slot
+                return <UiEntity key={slot} uiTransform={{ width: '31%', height: tileHeight, borderWidth: 2, borderColor: active ? gold : line, borderRadius: 6, alignItems: 'center', flexDirection: 'column', flexShrink: 0, pointerFilter: 'block' }} uiBackground={{ color: active ? selectedGold : panel }} onMouseDown={() => { filterTo(slot); selectedUid = worn.uid; mobilePage = 0 }}>
+                  <ItemIcon item={worn.item} size={Math.max(38, tileHeight - 38)} scale={1} />
+                  <Label value={slotLabel(slot)} color={white} fontSize={22} textAlign="middle-center" textWrap="nowrap" uiTransform={{ width: '100%', height: 30, pointerFilter: 'none' }} />
+                </UiEntity>
+              })}
+            </UiEntity>)}
+          {button('auto', t('Auto Equip'), autoEquipBest, left)}
+        </UiEntity>
+        <UiEntity uiTransform={{ width: rightPanel, height: '100%', padding: 10, borderWidth: 1, borderColor: goldLine, borderRadius: 8, flexDirection: 'column', flexShrink: 0 }} uiBackground={{ color: panel }}>
+          <UiEntity uiTransform={{ width: '100%', height: 58, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0 }}>
+            {button('weapons', t('Weapons'), () => filterTo('weapon'), right * .32)}
+            {button('armor', t('Armor'), () => filterTo('other'), right * .32)}
+            {button('skills', 'Skills', openSkillsInventory, right * .32)}
+          </UiEntity>
+          <UiEntity uiTransform={{ width: '100%', height: bagHeight, flexDirection: 'row', justifyContent: 'flex-start', flexShrink: 0 }}>
+            {visible.map(entry => <UiEntity key={entry.uid} uiTransform={{ width: '32%', height: bagHeight - 8, margin: { bottom: 8, right: '1%' }, flexShrink: 0, borderWidth: 2, borderColor: inspect?.uid === entry.uid ? gold : line, borderRadius: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: inspect?.uid === entry.uid ? selectedGold : panel }} onMouseDown={() => { selectedUid = entry.uid }}>
+              <ItemIcon item={entry.item} size={iconSize} scale={1} />
+              {activeUid(entry.item.id, entry.item.slot) === entry.uid && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6, top: 6 }, width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: green, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0.06, 0.18, 0.09, 1) }}><Label value="✓" fontSize={24} color={green} textAlign="middle-center" uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} /></UiEntity>}
+              <Label value={'Lv ' + entry.level} color={white} fontSize={24} textAlign="middle-center" uiTransform={{ width: '100%', height: 32, flexShrink: 0, pointerFilter: 'none' }} />
+            </UiEntity>)}
+            {!visible.length && label(t('Nothing here yet'), 70, muted)}
+          </UiEntity>
+          <UiEntity uiTransform={{ width: '100%', height: detailHeight, padding: 8, borderRadius: 6, borderWidth: 1, borderColor: line, flexDirection: 'column', flexShrink: 0 }} uiBackground={{ color: sheet }}>
+            <UiEntity uiTransform={{ width: '100%', height: '100%', flexDirection: 'row', alignItems: 'center' }}>
+              <UiEntity uiTransform={{ width: 112, height: '100%', justifyContent: 'center', alignItems: 'center', margin: { right: 12 }, flexShrink: 0 }}>
+                <ItemIcon item={inspect?.item} size={104} scale={1} />
+              </UiEntity>
+              <UiEntity uiTransform={{ flexGrow: 1, flexBasis: 0, height: '100%', flexDirection: 'column' }}>
+                {label(inspect ? gearDisplayName(inspect.item, inspect.affix) + ' · Lv ' + inspect.level : t('Select an item'), 64, white, 26)}
+                {label(stats?.text ?? '', 64, white, 24)}
+                {label(inspect ? (wornByOther(inspect) ? t('Worn by {name}', { name: wornByOther(inspect) }) : equipped ? t(rarity?.label ?? '') : stats?.deltaText ?? '') : '', 36, stats?.better ? green : gold, 22)}
+                <UiEntity uiTransform={{ width: '100%', height: 52, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0 }}>
+                  {button('equip', equipped ? (inspect?.item.slot === 'weapon' ? t('Equipped') : t('Unequip')) : t('Equip'), () => {
+                    if (!inspect) return
+                    if (equipped) unequipInventorySlot(inspect.item.slot)
+                    else equipInventoryEntry(inspect.uid)
+                  }, (right - 144) * .49, !inspect || (equipped && inspect.item.slot === 'weapon'), !equipped)}
+                  {button('sell', price === undefined ? (inspect?.virtual ? t('Starter item') : t('Cannot sell')) : t('Sell') + ' · ' + price, () => { confirmSale = inspect }, (right - 144) * .49, price === undefined)}
+                </UiEntity>
+              </UiEntity>
+            </UiEntity>
+          </UiEntity>
+          <UiEntity uiTransform={{ width: '100%', height: 54, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+            <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', flexGrow: 1 }}>
+              <Label value={'Bag ' + bagCount(tab ? 'weapon' : 'armor') + ' / ' + bagCap(tab ? 'weapon' : 'armor')} color={white} fontSize={26} uiTransform={{ width: 210, height: 52 }} />
+              {button('expand', '+', () => { mobileExpand = true }, 56, !cost)}
+            </UiEntity>
+            {button('prev', '‹', () => { mobilePage--; selectedUid = undefined }, 72, mobilePage === 0)}
+            <Label value={(mobilePage + 1) + ' / ' + pages} color={white} fontSize={26} uiTransform={{ width: 140, height: 52 }} />
+            {button('next', '›', () => { mobilePage++; selectedUid = undefined }, 72, mobilePage >= pages - 1)}
+          </UiEntity>
+        </UiEntity>
+      </UiEntity>
+      {mobileExpand && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'block' }} uiBackground={{ color: veil }}>
+        <UiEntity uiTransform={{ width: Math.min(width - 48, 680), padding: 24, flexDirection: 'column', borderWidth: 2, borderColor: goldLine }} uiBackground={{ color: sheet }}>
+          {label('Add ' + BAG_STEP + (tab ? ' weapon slots?' : ' armor slots?'), 60, gold, 30)}
+          {label(cost + ' coins' + (getLootState().coins < cost ? ' · Not enough coins' : ''), 60)}
+          <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between' }}>
+            {button('cancel-expand', t('Cancel'), () => { mobileExpand = false }, 240)}
+            {button('buy-expand', t('Buy slots'), () => { buyBagRoom(tab ? 'weapon' : 'armor'); mobileExpand = false }, 240, !cost || getLootState().coins < cost, true)}
+          </UiEntity>
+        </UiEntity>
+      </UiEntity>}
+      {confirmSale && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', pointerFilter: 'block' }} uiBackground={{ color: veil }}>
+        <UiEntity uiTransform={{ width: Math.min(width - 48, 680), padding: 24, flexDirection: 'column', borderWidth: 2, borderColor: goldLine }} uiBackground={{ color: sheet }}>
+          {label(t('Sell') + ' ' + gearDisplayName(confirmSale.item, confirmSale.affix) + '?', 80, gold, 30)}
+          {label(String(sellPrice(confirmSale.item.id, confirmSale.rank, confirmSale.level)) + ' coins', 50)}
+          <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between' }}>
+            {button('cancel-sale', t('Cancel'), () => { confirmSale = undefined }, 240)}
+            {button('confirm-sale', t('Sell'), confirmSell, 240, false, true)}
+          </UiEntity>
+        </UiEntity>
+      </UiEntity>}
+    </UiEntity>
+  </UiEntity>
+}
+
 export function InventoryUi() {
   const state = getInventoryState()
   if (!state.open) {
+    closeSkillsInventory()
     selectedUid = undefined
     confirmSale = undefined
+    mobileExpand = false
+    mobilePage = 0
     return null
   }
+  if(skillsInventoryOpen){const v=uiViewport();const bounds=v.mobile?{x:16,y:16,width:v.width-32,height:v.height-32}:layout();return <SkillsInventoryUi bounds={bounds} />}
   // The copy went (sold, or lost from the bag) while its card was up: drop the card.
   if (confirmSale && !inventoryEntry(confirmSale.uid)) confirmSale = undefined
+  if (uiViewport().mobile) return <MobileInventoryUi />
   const selected = selectedEntry()
   const salePrice = selected && sellable(selected) ? sellPrice(selected.item.id, selected.rank, selected.level) : undefined
   const { scale: s, x, y, width, height } = layout()
@@ -375,16 +513,17 @@ export function InventoryUi() {
           <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
             <UiEntity uiTransform={{ margin: { right: 10 * s }, pointerFilter: 'none' }}>
               <Action id="tab-weapons" text={t('Weapons')} onClick={() => filterTo('weapon')}
-                width={126} height={38} scale={s} fontSize={14} accent="gold" active={onWeaponTab} />
+                width={95} height={38} scale={s} fontSize={14} accent="gold" active={onWeaponTab} />
               {freshWeapons && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6 * s, top: 6 * s }, width: 8 * s, height: 8 * s, borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />}
             </UiEntity>
             <UiEntity uiTransform={{ pointerFilter: 'none' }}>
               <Action id="tab-armor" text={t('Armor')} onClick={() => filterTo('other')}
-                width={126} height={38} scale={s} fontSize={14} accent="gold" active={!onWeaponTab} />
+                width={95} height={38} scale={s} fontSize={14} accent="gold" active={!onWeaponTab} />
               {freshArmor && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6 * s, top: 6 * s }, width: 8 * s, height: 8 * s, borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />}
             </UiEntity>
           </UiEntity>
 
+          <Action id="tab-skills" text="Skills" onClick={openSkillsInventory} width={90} height={38} scale={s} fontSize={14} />
           <Action id="inventory-auto-equip" text={t('Auto Equip')} onClick={autoEquipBest}
             width={148} height={38} scale={s} fontSize={13.5} accent="green" primary />
         </UiEntity>

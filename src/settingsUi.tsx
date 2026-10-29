@@ -37,6 +37,7 @@ const BUTTON = { width: 190, height: 52, font: 16 }
 const CONTROLS: Array<[string, string]> = [
   ['E', 'Light hit'], ['F', 'Heavy hit'], ['Space', 'Guard'], ['Ctrl', 'Roll'], ['1-4', 'Skills'], ['E', 'Talk']
 ]
+let mobileSettingsPage: 'display' | 'controls' | 'help' = 'display'
 let adminPage = false
 let devPage = false
 let risingPage = false
@@ -52,7 +53,8 @@ let streamerPage = 0
 function layout() {
   const { width: screenWidth, reserved, mobile } = uiViewport()
   const left = mobile ? 24 : Math.max(screenWidth * 0.25, reserved.left) + 24
-  return sheetLayout(FRAME, { left, right: 24, top: 48, bottom: 24 }, { sidePadding: 24 })
+  const frame = mobile && !adminPage && !devPage ? { width: 820, height: 420 } : FRAME
+  return sheetLayout(frame, { left, right: 24, top: 48, bottom: 24 }, { sidePadding: 24 })
 }
 
 /**
@@ -84,8 +86,8 @@ function Sheet({ title, onClose, closeText = '×', children }: {
 function Row({ caption, scale: s, height = ROW, last, children }: {
   caption: string; scale: number; height?: number; last?: boolean; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[]
 }) {
-  return <UiEntity uiTransform={{ width: '100%', height: height * s, margin: { bottom: last ? 0 : GAP * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-    <Label value={caption} color={gold} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
+  return <UiEntity uiTransform={{ width: '100%', height: height * s, margin: { bottom: last ? 0 : (uiViewport().mobile ? 14 : GAP) * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={caption} color={gold} fontSize={(uiViewport().mobile ? 18 : 13) * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ width: CAPTION * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ flexGrow: 1, height: '100%', flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
       {children}
@@ -99,7 +101,7 @@ function Segmented({ id, options, value, onPick, scale: s }: {
 }) {
   return <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
     {options.map((o, i) => <UiEntity key={`${id}-${o.id}`} uiTransform={{ margin: { right: i < options.length - 1 ? 12 * s : 0 }, pointerFilter: 'none' }}>
-      <Action id={`${id}-${o.id}`} text={o.label} onClick={() => onPick(o.id)} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" active={value === o.id} />
+      <Action id={`${id}-${o.id}`} text={o.label} onClick={() => onPick(o.id)} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={uiViewport().mobile ? 20 : BUTTON.font} accent="gold" active={value === o.id} />
     </UiEntity>)}
   </UiEntity>
 }
@@ -295,6 +297,34 @@ export function SettingsUi() {
   const tools = developer || superAdmin
   const { scale: s } = layout()
   const mobile = uiViewport().mobile
+  if (mobile) return <Sheet title={t('Settings')} onClose={closeSettings}>
+    <UiEntity uiTransform={{ width: '100%', height: 60 * s, margin: { bottom: 14 * s }, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0 }}>
+      {(['display', 'controls', 'help'] as const).map((page) => <Action key={page} id={'mobile-settings-' + page}
+        text={t(page === 'display' ? 'Settings' : page === 'controls' ? 'Controls' : 'Help')} width={244} height={52} scale={s} fontSize={21}
+        accent="gold" active={mobileSettingsPage === page} onClick={() => { mobileSettingsPage = page }} />)}
+    </UiEntity>
+    {mobileSettingsPage === 'display' ? <UiEntity uiTransform={{ width: '100%', flexDirection: 'column' }}>
+      <Row caption={t('LANGUAGE')} scale={s}><LanguageRow scale={s * 1.7} caption="none" /></Row>
+      <Row caption={t('CAMERA')} scale={s}><Segmented id="mobile-camera" scale={s} value={settings.camera}
+        onPick={(id) => setCameraPreference(id as typeof settings.camera)} options={CAMERA_OPTIONS.map(o => ({ id: o.id, label: t(o.name) }))} /></Row>
+      <Row caption={t('BODY')} scale={s} last><Segmented id="mobile-body" scale={s} value={settings.nativeAvatar ? 'avatar' : 'hero'}
+        onPick={(id) => { setNativeAvatar(id === 'avatar'); flushHeroSave() }} options={[{ id: 'hero', label: t('Hero body') }, { id: 'avatar', label: t('My avatar') }]} /></Row>
+    </UiEntity> : mobileSettingsPage === 'controls' ? <UiEntity uiTransform={{ width: '100%', flexDirection: 'column' }}>
+      <Label value="Move with the left joystick." fontSize={23 * s} color={white} textAlign="middle-left" uiTransform={{ width: '100%', height: 54 * s }} />
+      <Label value="Tap or hold LIGHT / HEAVY to attack." fontSize={23 * s} color={white} textAlign="middle-left" uiTransform={{ width: '100%', height: 54 * s }} />
+      <Label value="Tap a skill icon to use it. The number shows its cooldown." fontSize={21 * s} color={muted} textAlign="middle-left" textWrap="wrap" uiTransform={{ width: '100%', height: 72 * s }} />
+    </UiEntity> : <UiEntity uiTransform={{ width: '100%', flexDirection: 'column' }}>
+      <Row caption={t('FEEDBACK')} scale={s}>
+        <Action id="mobile-feedback" text={t('Leave feedback')} onClick={() => { closeSettings(); openFeedbackForm() }} width={270} height={56} scale={s} fontSize={20} accent="gold" />
+        {!feedbackComplete() && <Action id="mobile-feedback-steps" text={t('The wearable steps')} onClick={() => { closeSettings(); showFeedbackNotice() }} width={270} height={56} scale={s} fontSize={19} accent="gold" />}
+      </Row>
+      {chestHost && <Action id="mobile-chest-party" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={270} height={56} scale={s} fontSize={20} accent="gold" />}
+      {tools && <Row caption="TOOLS" scale={s} last>
+        {developer && <Action id="mobile-dev" text="Developer" onClick={() => { devPage = true }} width={270} height={56} scale={s} fontSize={20} accent="gold" />}
+        {superAdmin && <Action id="mobile-admin" text="Streamers" onClick={() => { adminPage = true }} width={270} height={56} scale={s} fontSize={20} accent="gold" />}
+      </Row>}
+    </UiEntity>}
+  </Sheet>
   // Three key caps to a line, with a little slack so rounding never pushes the third one down.
   const capWidth = Math.floor((FRAME.width - 48 - CAPTION) / 3) - 6
 

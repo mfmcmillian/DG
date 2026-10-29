@@ -41,7 +41,9 @@ function Hud({ scale, width, top }: { scale: number; width: number; top: number 
   const view = barrowRunView()
   const { white, muted, panel, line } = menuColors
   const barW = 360 * scale
-  const fill = Math.max(0, Math.min(1, view.stamina / view.staminaMax))
+  const maximum = Math.max(1, view.staminaMax)
+  const current = Math.max(0, Math.min(maximum, view.stamina))
+  const fill = current / maximum
   const low = fill < 0.25
   const colour = low || view.stumble > 0 ? LOW : view.lantern > 0 ? LANTERN : EMBER
   const metres = Math.floor(view.s)
@@ -49,9 +51,9 @@ function Hud({ scale, width, top }: { scale: number; width: number; top: number 
   return (
     <UiEntity uiTransform={{ width, positionType: 'absolute', position: { left: 0, top: top + 14 * scale }, flexDirection: 'column', alignItems: 'center' }}>
       <Label value={`${metres} m`} fontSize={44 * scale} color={white} font="serif" textAlign="middle-center" uiTransform={{ height: 50 * scale }} />
-      <UiEntity uiTransform={{ width: barW, height: 14 * scale, margin: { top: 2 * scale } }} uiBackground={{ color: panel }}>
-        <UiEntity uiTransform={{ width: barW * fill, height: '100%' }} uiBackground={{ color: colour }} />
-        <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 } }} uiBackground={{ color: Color4.create(0, 0, 0, 0) }} />
+      <Label value={t('Endurance: {a} / {b}', { a: Math.ceil(current), b: Math.round(maximum) })} fontSize={18 * scale} color={low ? LOW : white} textAlign="middle-center" uiTransform={{ width: barW, height: 26 * scale, flexShrink: 0 }} />
+      <UiEntity uiTransform={{ width: barW, height: 20 * scale, flexShrink: 0, margin: { top: 2 * scale } }} uiBackground={{ color: panel }}>
+        <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: barW * fill, height: 20 * scale, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: colour }} />
       </UiEntity>
       <UiEntity uiTransform={{ width: barW, height: 1, margin: { top: 2 * scale } }} uiBackground={{ color: line }} />
       <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', margin: { top: 4 * scale } }}>
@@ -113,8 +115,9 @@ function EndCard({ scale, width, height }: { scale: number; width: number; heigh
           </UiEntity>
           <UiEntity uiTransform={{ width: '100%', height: 1, margin: { top: 12 * scale, bottom: 10 * scale } }} uiBackground={{ color: line }} />
           <Label value={t('+{n} embers', { n: view.paid })} fontSize={24 * scale} color={EMBER} textAlign="middle-center" uiTransform={{ height: 30 * scale }} />
-          <Label value={t('{a} for the distance, {b} picked up on the road', { a: view.tierEmbers, b: Math.max(0, view.paid - view.tierEmbers) })}
+          <Label value={t('{a} for the distance, {b} picked up on the road', { a: view.tierEmbers, b: view.embers })}
             fontSize={12 * scale} color={muted} textAlign="middle-center" uiTransform={{ height: 18 * scale }} />
+          {view.paid > view.tierEmbers + view.embers && <Label value={t('Bonus: +{n} embers', { n: view.paid - view.tierEmbers - view.embers })} fontSize={13 * scale} color={EMBER} textAlign="middle-center" uiTransform={{ height: 20 * scale }} />}
           {view.metres >= gw.best && view.metres > 0 && (
             <Label value={t('Your best today.')} fontSize={13 * scale} color={gold} textAlign="middle-center" uiTransform={{ height: 20 * scale }} />
           )}

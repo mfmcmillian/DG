@@ -3,12 +3,13 @@
 // out which phase we are in (our running party, or the hub) and, when that
 // changes, rebuilds the dungeon for it and puts the player on the entrance.
 
+import { isMobile } from '@dcl/sdk/platform'
 import { engine, InputModifier, PointerLock, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { markMilestone } from './clientInfo'
 import { devToolsOn, isPreview } from './devAccess'
 import { COURTYARD } from './courtyard'
-import { getDungeonState, loadDungeon } from './dungeon'
+import { getDungeonState, loadDungeon, loadDungeonAsync } from './dungeon'
 import { YARD_RISING_ENTRY } from './dungeon/barrowYard'
 import { isCrawlerCameraOn, snapCrawlerCameraToPlayer } from './dungeon/crawlerCamera'
 import { PIT_GATE_REACH, PIT_GATE_TAG } from './dungeon/hub'
@@ -16,6 +17,8 @@ import { setClientRun } from './dungeonEnemies'
 import { getLootState, getRunLoot, resetRunLoot } from './loot'
 import { isClientSynced, localAddress } from './multiplayer'
 import { onNet, sendNet } from './net'
+import { initializePlayerProfiles } from './playerProfile'
+import { initializeClearLeaderboard } from './clearLeaderboard'
 import { HUB, partyOf, setPartyLookup } from './partyLookup'
 import { movePlayerToSpawn, movePlayerToSpawnAndWait, preparePlayerForCameraReturn } from './playerPlacement'
 import { applyCameraSetting, getSettings, setGravecallerRevealSeen } from './settings'
@@ -27,7 +30,7 @@ import { COMING_SOON, DIFFICULTIES, difficultyById, HUB_LEVEL, levelById, LEVELS
 import { Parties } from './shared/parties'
 import { ClearRecord, ClearRecords, mergeRecords, parseRecords, rankRun, recordKey } from './shared/ranks'
 import { fxSound } from './combatFx'
-import { beginSceneTransition } from './sceneTransitionUi'
+import { beginSceneTransition, sceneTransitionActive } from './sceneTransitionUi'
 import { isTitleOpen } from './titleScreen'
 import { tutorialActive } from './tutorial'
 import { askAfterRun } from './playtestFeedback'
@@ -220,6 +223,8 @@ let initialized = false
 export function initializeParty() {
   if (initialized) return
   initialized = true
+  initializeClearLeaderboard()
+  initializePlayerProfiles()
   setPartyLookup(phaseOfAddress)
   onNet('progress', (msg) => {
     if (msg.id.toLowerCase() === localAddress()) {
@@ -630,6 +635,7 @@ function syncReadiness(party: PartyInfo | undefined, span: number) {
 }
 
 function enterRun(party: PartyInfo) {
+  if (sceneTransitionActive()) return
   appliedPhase = party.id
   appliedRun = party.run
   state.result = undefined
@@ -645,7 +651,7 @@ function enterRun(party: PartyInfo) {
   beginSceneTransition(t(level.name), async () => {
     setClientRun({ party: party.id, level: party.level, diff: party.diff, crowd: party.crowd, chapter: party.chapter })
     applyCameraSetting()
-    loadDungeon(level.seed, level.style)
+    await loadDungeonAsync(level.seed, level.style)
     if (party.id === RISING_PARTY) {
       const spawn = risingSpawn(localAddress())
       const focus = Vector3.create(88, COURTYARD.characterFloorY + 1.5, YARD_RISING_ENTRY.z)
@@ -672,14 +678,28 @@ function risingSpawn(id: string): Vector3 {
 }
 
 function enterHub() {
+  // Finish the covered rebuild before another phase can change its layout.
+  if (sceneTransitionActive()) return
   const fromRun = appliedPhase !== HUB
   appliedPhase = HUB
   appliedRun = -1
   state.levelId = HUB_LEVEL.id
   setClientRun(undefined)
-  applyCameraSetting()
-  loadDungeon(HUB_LEVEL.seed, HUB_LEVEL.style)
-  movePlayerToSpawn()
+  const rebuildHall = () => {
+    applyCameraSetting()
+    loadDungeon(HUB_LEVEL.seed, HUB_LEVEL.style)
+  }
+  if (isMobile() && fromRun) {
+    beginSceneTransition(t(HUB_LEVEL.name), async () => {
+      applyCameraSetting()
+      await loadDungeonAsync(HUB_LEVEL.seed, HUB_LEVEL.style)
+      await movePlayerToSpawnAndWait()
+      snapCrawlerCameraToPlayer()
+    })
+  } else {
+    rebuildHall()
+    movePlayerToSpawn()
+  }
   if (fromRun) {
     // Back from a fortress: say what it changed, over the hall now and again in
     // the lobby's header when it is next opened (with the party's advanced pick lit).

@@ -244,3 +244,24 @@ models/characters/
 models/combat/equipment/core-*-combat-v2.glb
 # Unused 1024x1024 first-pass swipe flipbook; combatFx uses swipe_02
 images/fx/swipe_01.png
+
+# UI design review artifacts, not runtime assets
+design/ui-mockups-ember-iron/
+
+profile-asset-host/
+
+# Superseded Heavenbreaker visuals retained locally only
+images/fx/heavenbreaker-fracture-v1.png
+models/fx/heavenbreaker-broadsword-v2.glb
+
+# Superseded Vanguard icon atlas
+images/hud/vanguard-skills-v1.png
+
+# Full-quality icon sources; runtime uses compressed JPEG copies
+images/hud/vanguard-skills-v2.png
+images/hud/vanguard-skills-locked-v2.png
+
+# Externally hosted skill art; keep local source copies
+images/hud/vanguard-skills-v2.jpg
+images/hud/vanguard-skills-locked-v2.jpg
+images/fx/vanguard-symbols-v1.png

@@ -1,3 +1,9 @@
+import { vanguardFx, clearVanguardFx } from './vanguardFx'
+import { heavenbreakerLightning,clearHeavenbreakerLightning } from './heavenbreakerLightning'
+import { groundFracture,clearGroundFractures } from './groundFractureFx'
+import { targeting, confirmGroundTarget, consumeGroundTarget, cancelGroundTarget } from './skillTargeting'
+import { tapSkillSlot } from './combatControls'
+import { requiredSkillLevel, serverSkillEquipped } from './skillLoadouts'
 // Roaming enemies and the boss, one per dungeon spawn point. This generalises
 // the old single courtyard rival: the same brain, swings, hit rules, health bars
 // and equipment avatars, but many actors, each leashed to its own room, and
@@ -6,6 +12,9 @@
 // Presentation (particles, numbers, sounds, telegraph decals, camera kicks,
 // hit-stop) lives in combatFx; loot in loot.ts.
 
+import { isMobile } from '@dcl/sdk/platform'
+import { countPerformance, gaugePerformance, peakPerformance } from './performance'
+import { sceneTransitionActive } from './sceneTransitionUi'
 import {
   ColliderLayer, EasingFunction, engine, Entity, GltfContainer, InputAction, InputModifier, inputSystem, LightSource, Material, MaterialTransparencyMode, MeshCollider,
   MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_PlaybackState, pointerEventsSystem, PointerEventType, PointerLock,
@@ -51,7 +60,7 @@ import {
   setPlayerAttackContactHandler, setPlayerAttackStartHandler, setPlayerEnemyWithinHandler, setPlayerFacingOverride, setPlayerStepIn
 } from './playerCharacter'
 import { clearRemoteDemonForms, presentRemoteDemonForm, presentRemoteHeal, presentRemoteHit, presentRemoteRevive, presentRemoteShot } from './remotePlayers'
-import { applyBuff, buffMight, healHero, noteBuff, RAID_RECOVER_SECONDS, RECOVER_SECONDS, strikeHero } from './heroVitals'
+import { applyBuff, buffMight, healHero, heroMaxHealth, noteBuff, DUNGEON_RECOVER_SECONDS, RAID_RECOVER_SECONDS, RECOVER_SECONDS, strikeHero } from './heroVitals'
 import { isDungeonFloor } from './dungeon'
 import { sendNet } from './net'
 import { movePlayerToSpawn } from './playerPlacement'
@@ -313,6 +322,8 @@ type Sim = {
   paused: boolean
   bossDropGiven: boolean
   snapshotAge: number
+  fullSnapshotAge: number
+  lastSnapshots: Map<number, EnemySnap>
   damageScale: number
   coinScale: number
   slain: number
@@ -403,6 +414,7 @@ let respawnAsked = false
 let selectedEnemy: Enemy | undefined
 let heldEnemy: Enemy | undefined
 let selectedMarker: Decal | undefined
+let aimingMarkerVisible=false
 let groundMarker: Decal | undefined
 type PlayerApproach = { target: Enemy; moving: boolean; routeKey: string; cells: Array<{ cx: number; cy: number }> }
 let playerApproach: PlayerApproach | undefined
@@ -543,6 +555,7 @@ export function destroyRunSim(party: string) {
   for (const e of s.enemies) despawn(e)
   destroyGates(s)
   sims.delete(party)
+  simFaults.delete(party)
   if (sim === s) sim = undefined
 }
 
@@ -666,7 +679,7 @@ function createSim(
   const s: Sim = {
     party, level, diff, dungeon, style, enemies: [],
     blockedEdges: new Set(), doorEdges: new Set(),
-    graceSeconds: 1.2, paused: true, bossDropGiven: false, snapshotAge: 0,
+    graceSeconds: 1.2, paused: true, bossDropGiven: false, snapshotAge: 0, fullSnapshotAge: 3, lastSnapshots: new Map(),
     damageScale: level.damage * diff.damage * band.damage, coinScale: level.coins * diff.coins,
     slain: 0, won: false, lost: false, traps: [], zones: [], summons: [], shells: [], bursts: [], chests: []
   }
@@ -811,7 +824,7 @@ function spawnGauntlet(s: Sim, stages: readonly Stage[], roster: Roster, healthS
         let home: CombatPose = { position: Vector3.create(c.x, simFloorY(), c.z), facing: entryYaw }
         const gun = unit === 'gunner' && stage.guns && nextGun < stage.guns.length ? nextGun++ : -1
         if (gun >= 0) home = gunnerPost(stage.guns![gun])
-        const e = spawnEnemy(home, archetype, unit === 'boss', !early.has(si))
+        const e = spawnEnemy(home, archetype, unit === 'boss', !early.has(si) || (isMobile() && (wi > 0 || si !== Math.min(...early))))
         e.maxHealth = Math.round(archetype.health * healthScale)
         e.health = e.maxHealth
         e.asleep = true
@@ -1300,11 +1313,11 @@ function dressAhead(s: Sim, dt: number, fighters: NetFighter[]) {
   let begun = 0
   for (const e of s.enemies) {
     if (e.loading !== 'deferred') continue
-    const near = !e.asleep || ahead.has(e.stage) ||
+    const near = !e.asleep || (ahead.has(e.stage) && (!isMobile() || e.wave === 0)) ||
       fighters.some((f) => (f.position.x - e.home.position.x) ** 2 + (f.position.z - e.home.position.z) ** 2 < DRESS_RANGE * DRESS_RANGE)
     if (!near) continue
     dressEnemy(e)
-    if (++begun >= DRESS_PER_PASS) return
+    if (++begun >= (isMobile() ? 2 : DRESS_PER_PASS)) return
   }
 }
 
@@ -1391,6 +1404,7 @@ function reportSimFault(party: string, error: unknown) {
 }
 
 function updateEnemies(deltaTime: number) {
+  if (!isHeadless() && sceneTransitionActive()) return
   const dt = Number.isFinite(deltaTime) ? Math.max(0, deltaTime) : 0
   elapsed += dt
   noticeSeconds = Math.max(0, noticeSeconds - dt)
@@ -1399,6 +1413,7 @@ function updateEnemies(deltaTime: number) {
     // fenced: the engine runs systems with no guard of its own, so an error
     // left to escape here would skip every later system this tick (runs, hero
     // tracking, the raid) and, if the bad state persisted, every tick after.
+    const started = Date.now()
     const everyone = allFighters()
     for (const s of [...sims.values()]) {
       sim = s
@@ -1408,10 +1423,13 @@ function updateEnemies(deltaTime: number) {
         reportSimFault(s.party, error)
       }
     }
+    peakPerformance('serverSimMaxMs', Date.now() - started)
+    gaugePerformance('activeRuns', sims.size)
     sim = undefined
     return
   }
   if (!clientSim) {
+    cancelGroundTarget()
     clearSelectedEnemy()
     return
   }
@@ -1422,8 +1440,9 @@ function updateEnemies(deltaTime: number) {
   state.visible = !!local
   state.party = fighters.length
   if (local) state.playerHealth = local.health
+  tickZoneFx(dt) // Visual lifetimes continue when combat pauses or finishes.
   stepSim(dt, fighters, local)
-  if (tapWorldControlsEnabled()) {
+  if (tapWorldControlsEnabled() || targeting || aimingMarkerVisible) {
     readGroundClick(dt)
     updateGroundMove()
     updatePlayerApproach()
@@ -1505,7 +1524,6 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
   }
   if (isHost() && sim.chests.length) tickChests(sim, fighters)
   if (!isHeadless()) {
-    tickZoneFx(dt)
     tickHellfireFx(dt)
     tickAuraRings(dt)
     tickBuffAuras(dt)
@@ -1659,10 +1677,22 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
 
   if (isHost()) {
     sim.snapshotAge += dt
+    sim.fullSnapshotAge += dt
     if (sim.snapshotAge >= 0.12) {
       sim.snapshotAge = 0
       // To this party's members only: a client throws away every other party's snapshot anyway.
-      publishEnemies(sim.party, enemySnaps())
+      const full = sim.fullSnapshotAge >= 3
+      if (full) sim.fullSnapshotAge = 0
+      const snapshots = enemySnaps(full)
+      const changed = snapshots.filter((next) => {
+        const old = sim!.lastSnapshots.get(next.i)
+        const dirty = full || !old || next.x !== old.x || next.z !== old.z || next.f !== old.f || next.h !== old.h || next.m !== old.m || next.dead !== old.dead || next.engaged !== old.engaged || next.a !== old.a
+        if (dirty) sim!.lastSnapshots.set(next.i, next)
+        return dirty
+      })
+      countPerformance('enemyRowsSent', changed.length)
+      countPerformance('enemyRowsSkipped', snapshots.length - changed.length)
+      if (changed.length) publishEnemies(sim.party, changed)
     }
     // The verdict: the Warlord fell, or nobody in the party is left standing.
     if (!sim.won && !sim.lost && enemies.length > 0) {
@@ -2603,7 +2633,7 @@ function selectedInRange(attacker: CombatPose, range: number): { e: Enemy; index
 }
 
 function selectEnemy(e: Enemy) {
-  if (!selectable(e) || hudConsumedWorldPointer()) return
+  if (targeting || !selectable(e) || hudConsumedWorldPointer()) return
   lastEnemyPointerAt = elapsed
   cancelGroundMove()
   selectedEnemy = e
@@ -2648,6 +2678,33 @@ function manualMovementPressed(): boolean {
 }
 
 function readGroundClick(dt: number) {
+  if(!targeting&&aimingMarkerVisible){if(groundMarker)updateDecal(groundMarker,false);aimingMarkerVisible=false;return}
+  if(targeting){
+    aimingMarkerVisible=true;heldEnemy=undefined
+    pendingGroundClick=undefined;cancelGroundMove();cancelPlayerApproach()
+    if(clientSim?.paused||defeated||!getPlayerCombatPose()||getPlayerCombatPose()!.health<=0){cancelGroundTarget();return}
+    const e=targeting.def.effect
+    if(e.kind!=='zone'&&e.kind!=='drain')return
+    if(targeting.keyboard){
+      const pose=getPlayerCombatPose()
+      if(pose&&groundMarker){const at=zoneAim(pose,e.aimRange,'');updateDecal(groundMarker,true,at,e.radius,1,Color3.create(.3,1,.65))}
+      return
+    }
+    const ray=PrimaryPointerInfo.getOrNull(engine.RootEntity)?.worldRayDirection
+    const origin=Transform.getOrNull(engine.CameraEntity)?.position
+    const pose=getPlayerCombatPose()
+    if(!ray||!origin||!pose||ray.y>=-.001)return
+    const distance=(simFloorY()-origin.y)/ray.y
+    if(distance<=0)return
+    const at=Vector3.create(origin.x+ray.x*distance,simFloorY(),origin.z+ray.z*distance)
+    const valid=isDungeonFloor(at.x,at.z)&&Math.hypot(at.x-pose.position.x,at.z-pose.position.z)<=e.aimRange
+    if(groundMarker)updateDecal(groundMarker,true,at,e.radius,1,valid?Color3.create(.3,1,.65):Color3.create(1,.2,.2))
+    if(valid&&Date.now()-targeting.since>250&&!hudConsumedWorldPointer()&&!pointerOverExplorerUi()&&inputSystem.isTriggered(InputAction.IA_POINTER,PointerEventType.PET_DOWN)){
+      const slot=confirmGroundTarget(at.x,at.z);if(groundMarker)updateDecal(groundMarker,false);if(slot!==undefined)tapSkillSlot(slot)
+    }
+    return
+  }
+
   if (pendingGroundClick) {
     pendingGroundClick.delay -= dt
     if (pendingGroundClick.delay <= 0) {
@@ -3295,7 +3352,7 @@ function skillBlow(def: SkillDef): { mult: number; stagger: number; knockback: n
   const e = def.effect
   if (e.kind === 'strike' || e.kind === 'zone' || e.kind === 'line') return { mult: e.mult, stagger: e.stagger, knockback: e.knockback }
   if (e.kind === 'drain') return { mult: e.mult, stagger: 0.35, knockback: 0 }
-  if (e.kind === 'shot') return { mult: e.mult, stagger: 0.7, knockback: 0.2 }
+  if (e.kind === 'shot') return { mult: e.mult, stagger: 0.7, knockback: def.id==='crescent_slash'?0:0.2 }
   return { mult: 0, stagger: 0, knockback: 0 }
 }
 
@@ -3342,6 +3399,7 @@ function lockOnSkill(attacker: CombatPose, def: SkillDef) {
 
 /** The contact frame of a skill: deliver what the client delivers, and tell the host where it went. */
 function castSkill(def: SkillDef, attacker: CombatPose) {
+  presentVanguardStrike(def,attacker.position,attacker.facing)
   const e = def.effect
   switch (e.kind) {
     case 'strike':
@@ -3350,7 +3408,7 @@ function castSkill(def: SkillDef, attacker: CombatPose) {
       strikeWithSkill(def, e, attacker)
       break
     case 'zone': {
-      const at = e.at === 'self' ? Vector3.create(attacker.position.x, simFloorY(), attacker.position.z) : zoneAim(attacker, e.aimRange)
+      const at = e.at === 'self' ? Vector3.create(attacker.position.x, simFloorY(), attacker.position.z) : zoneAim(attacker, e.aimRange, def.id)
       publishSkillCast(def.id, at.x, at.z, attacker.facing)
       presentZone(def, at, true)
       break
@@ -3361,14 +3419,14 @@ function castSkill(def: SkillDef, attacker: CombatPose) {
       break
     case 'aura':
       publishSkillCast(def.id, attacker.position.x, attacker.position.z, attacker.facing)
-      presentAura(def, attacker.position)
+      presentAura(def, attacker.position,localAddress())
       break
     case 'line':
       publishSkillCast(def.id, attacker.position.x, attacker.position.z, attacker.facing)
       presentLine(def, attacker.position, attacker.facing)
       break
     case 'drain': {
-      const at = zoneAim(attacker, e.aimRange)
+      const at = zoneAim(attacker, e.aimRange, def.id)
       publishSkillCast(def.id, at.x, at.z, attacker.facing)
       presentDrain(def, at, true)
       break
@@ -3385,7 +3443,9 @@ function castSkill(def: SkillDef, attacker: CombatPose) {
 }
 
 /** Where an aimed zone lands: on the locked target, else `range` ahead, pulled back onto the floor. */
-function zoneAim(attacker: CombatPose, range: number): Vector3 {
+function zoneAim(attacker: CombatPose, range: number, skill:string): Vector3 {
+  const chosen=consumeGroundTarget(skill)
+  if(chosen)return Vector3.create(chosen.x,simFloorY(),chosen.z)
   const target = pickHeroTarget(attacker, range + LOCK_MARGIN, aimCos(), 1.5, true)
   if (target) return Vector3.create(target.e.position.x, simFloorY(), target.e.position.z)
   const sx = Math.sin(attacker.facing)
@@ -3564,7 +3624,7 @@ function applySkillHit(attacker: CombatPose, e: Enemy, def: SkillDef, context: {
 
 /** Whether this hero may use the skill at all: their class owns it and their level has reached it. */
 function skillAllowed(id: string, cid: string | undefined, def: SkillDef): boolean {
-  return (transformedUntil.get(id) ?? 0) <= elapsed && heroClassOf(cid).id === def.cls && heroLevel(id, cid ?? '') >= def.level
+  return (transformedUntil.get(id) ?? 0) <= elapsed && heroClassOf(cid).id === def.cls && heroLevel(id, cid ?? '') >= requiredSkillLevel(def) && serverSkillEquipped(id, cid ?? '', def.id)
 }
 
 /** Host: another client's report that a skill's blow landed on enemy `i`. */
@@ -3612,7 +3672,7 @@ function hostSkillCast(id: string, def: SkillDef, x: number, z: number, yaw: num
   if (e.kind === 'aura') {
     const targets = e.target === 'self' ? [id] : partyNear(id, e.radius)
     for (const t of targets) {
-      if (e.heal > 0) healHero(t, e.heal)
+      if (e.heal > 0) healHero(t, Math.max(e.heal, Math.round(heroMaxHealth(t)*(e.healPercent??0))))
       if (e.seconds > 0 && (e.might !== 1 || e.toughness !== 1)) applyBuff(t, def.id, e.might, e.toughness, e.seconds)
     }
   } else if (e.kind === 'zone') {
@@ -3754,6 +3814,7 @@ function zoneTick(z: Zone) {
   if (!sim || (z.def.effect.kind !== 'zone' && z.def.effect.kind !== 'drain')) return
   const effect = z.def.effect
   const radius = effect.radius
+  const impactDef:SkillDef=effect.kind==='zone'&&z.ticksLeft===effect.ticks&&effect.firstMult!==undefined?{...z.def,effect:{...effect,mult:effect.firstMult,stagger:effect.firstStagger??effect.stagger}}:z.def
   let damage = 0
   for (const e of sim.enemies) {
     if (e.loading !== 'ready' || e.dead || e.asleep) continue
@@ -3762,7 +3823,7 @@ function zoneTick(z: Zone) {
     if (Math.sqrt(dx * dx + dz * dz) > radius + 0.45 * e.archetype.scale) continue
     if (Math.abs(e.position.y - simFloorY()) > 1.5) continue
     const before = e.health
-    applySkillHit(poseToward(Vector3.create(z.x, e.position.y, z.z), e.position), e, z.def, { weapon: z.weapon, might: z.might })
+    applySkillHit(poseToward(Vector3.create(z.x, e.position.y, z.z), e.position), e, impactDef, { weapon: z.weapon, might: z.might })
     const dealt = before - e.health
     damage += dealt
     presentHostHit(sim.party, Vector3.create(e.position.x, e.position.y + 1.15 * e.archetype.scale, e.position.z), dealt)
@@ -3801,11 +3862,16 @@ type ZoneFx = {
 const zoneFx: ZoneFx[] = []
 
 function clearZoneFx() {
+  clearVanguardFx()
+  clearGroundFractures()
+  clearHeavenbreakerLightning()
   for (const z of zoneFx) destroyDecal(z.decal)
   zoneFx.length = 0
   for (const aura of buffAuras) destroyDecal(aura.decal)
   buffAuras.length = 0
   lineFx.length = 0
+  for(const blade of vanguardBladeFx)engine.removeEntity(blade.entity)
+  vanguardBladeFx.length=0
   clearSummonFx()
   clearTransformationFx()
   clearHellfireFx()
@@ -3813,14 +3879,21 @@ function clearZoneFx() {
 
 /** Another hero's cast, from the host's relay: the ground or the glow, where they put it. */
 function presentSkillCast(id: string, def: SkillDef, at: Vector3, yaw: number) {
+  presentVanguardStrike(def,heroPosition(id)??at,yaw)
   if (def.effect.kind === 'zone') presentZone(def, at, false)
-  else if (def.effect.kind === 'aura') presentAura(def, heroPosition(id) ?? at)
+  else if (def.effect.kind === 'aura') presentAura(def, heroPosition(id) ?? at,id)
   else if (def.effect.kind === 'drain') presentDrain(def, at, false)
   else if (def.effect.kind === 'line') {
     const from = heroPosition(id) ?? at
     presentLine(def, from, yaw)
   } else if (def.effect.kind === 'summon') presentSummons(def, id)
   else if (def.effect.kind === 'transform') presentTransformation(def, id, heroPosition(id) ?? at)
+}
+
+function presentVanguardStrike(def:SkillDef,at:Vector3,yaw:number){
+ if(def.id==='lunge')vanguardFx('thrust',at,3,yaw,.3)
+ if(def.id==='whirlwind')vanguardFx('sweep',at,2.7,yaw,.5)
+ if(def.id==='crushing_blow')vanguardFx('impact',Vector3.create(at.x+Math.sin(yaw)*1.8,at.y,at.z+Math.cos(yaw)*1.8),1.2,yaw,.4)
 }
 
 function skillColor(def: SkillDef): Color4 {
@@ -3831,12 +3904,32 @@ function presentZone(def: SkillDef, at: Vector3, mine: boolean) {
   if (def.effect.kind !== 'zone') return
   const decal = createDecal(def.id === 'fire_circle' ? 'crack' : def.effect.at === 'self' ? 'disc' : 'ring')
   zoneFx.push({ def, at: Vector3.clone(at), decal, age: 0, ticked: 0, mine })
+  if(def.id==='heavenbreaker')spawnVanguardBlade(at,Math.PI/4,2.25,true,def.effect.seconds+0.6)
   if (def.effect.at === 'self') fxSound('slam', 0.8)
 }
 
 function presentDrain(def: SkillDef, at: Vector3, mine: boolean) {
   if (def.effect.kind !== 'drain') return
   zoneFx.push({ def, at: Vector3.clone(at), decal: createDecal('ring'), age: 0, ticked: 0, mine })
+}
+
+const vanguardBladeFx: Array<{entity:Entity;at:Vector3;age:number;yaw:number;scale:number;fall:boolean;hold:number}>=[]
+function spawnVanguardBlade(at:Vector3,yaw:number,scale:number,fall=false,hold=0){
+ if(isHeadless()||vanguardBladeFx.length>=12)return
+ const entity=engine.addEntity()
+ Transform.create(entity,{position:Vector3.create(at.x,at.y+(fall?scale*.2+7:1),at.z),rotation:Quaternion.fromEulerDegrees(fall?180:75,yaw*180/Math.PI,0),scale:Vector3.create(scale,scale,scale)})
+ GltfContainer.create(entity,{src:fall?'models/fx/heavenbreaker-broadsword-upright-v3.glb':'models/fx/vanguard-spectral-sword.glb',visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0})
+ vanguardBladeFx.push({entity,at:Vector3.clone(at),age:0,yaw,scale,fall,hold})
+}
+function tickVanguardBlades(dt:number){
+ for(let i=vanguardBladeFx.length-1;i>=0;i--){const b=vanguardBladeFx[i];b.age+=dt
+ const duration=b.fall?ZONE_TELEGRAPH+b.hold:.55
+ if(b.age>=duration){engine.removeEntity(b.entity);vanguardBladeFx.splice(i,1);continue}
+ const t=Transform.getMutable(b.entity)
+ if(b.fall){t.position.y=b.at.y+b.scale*.2+7*(1-Math.min(1,b.age/ZONE_TELEGRAPH))}
+ else {const a=b.yaw+b.age*8;t.position=Vector3.create(b.at.x+Math.sin(a)*1.7,b.at.y+1,b.at.z+Math.cos(a)*1.7);t.rotation=Quaternion.fromEulerDegrees(75,a*180/Math.PI,0)}
+ if(b.age>duration-.2){const k=Math.max(.01,(duration-b.age)/.2)*b.scale;t.scale=Vector3.create(k,k,k)}
+ }
 }
 
 type LineFx = { def: SkillDef; at: Vector3; yaw: number; age: number; next: number }
@@ -3860,7 +3953,8 @@ function tickLineFx(dt: number) {
     while (line.next < count && line.age >= (line.next / Math.max(1, count - 1)) * e.seconds) {
       const distance = e.spacing * (line.next + 1)
       const at = Vector3.create(line.at.x + Math.sin(line.yaw) * distance, line.at.y, line.at.z + Math.cos(line.yaw) * distance)
-      fxSlam(at, e.radius * 0.75)
+      if(line.def.id==='earthsplitter')vanguardFx('chevron',at,e.radius,line.yaw,.5)
+      else fxSlam(at, e.radius * 0.75)
       fxMagicBurst(Vector3.add(at, Vector3.create(0, 0.35, 0)), skillColor(line.def), e.radius * 0.6)
       line.next++
     }
@@ -3983,6 +4077,7 @@ function clearTransformationFx() {
 /** Draw the zones and play each tick as the host's clock would land it. */
 function tickZoneFx(dt: number) {
   tickLineFx(dt)
+  tickVanguardBlades(dt)
   tickSummonFx(dt)
   for (let i = zoneFx.length - 1; i >= 0; i--) {
     const z = zoneFx[i]
@@ -3997,7 +4092,7 @@ function tickZoneFx(dt: number) {
       z.ticked++
     }
     const c = skillColor(z.def)
-    updateDecal(z.decal, z.age < total, z.at, e.radius, Math.min(1, z.age / Math.max(0.01, total - 0.6)), Color3.create(c.r, c.g, c.b))
+    updateDecal(z.decal, z.def.id!=='steel_tempest' && (z.def.id!=='heavenbreaker' || z.age < start) && z.age < total, z.at, e.radius, Math.min(1, z.age / Math.max(0.01, total - 0.6)), Color3.create(c.r, c.g, c.b))
     if (z.age >= total) {
       destroyDecal(z.decal)
       zoneFx.splice(i, 1)
@@ -4017,6 +4112,38 @@ function zoneTickFx(z: ZoneFx) {
     }
     fxSound('heal', 0.35)
   } else switch (z.def.id) {
+    case 'steel_tempest':
+      vanguardFx('sweep',z.at,e.radius,0,.7,true)
+      for(let n=0;n<3;n++)spawnVanguardBlade(z.at,n*Math.PI*2/3,1.5)
+      fxMagicBurst(Vector3.add(z.at,Vector3.create(0,1,0)),c,e.radius*.4)
+      fxSound('swing_heavy',.5)
+      break
+    case 'heavenbreaker':
+      if(z.ticked>0&&clientSim){
+        const from=Vector3.add(z.at,Vector3.create(0,1.125,0))
+        for(const enemy of clientSim.enemies){
+          if(enemy.loading!=='ready'||enemy.dead||enemy.asleep||Math.abs(enemy.position.y-z.at.y)>1.5)continue
+          if(Math.hypot(enemy.position.x-z.at.x,enemy.position.z-z.at.z)>e.radius+.45*enemy.archetype.scale)continue
+          const to=Vector3.add(enemy.position,Vector3.create(0,1.1*enemy.archetype.scale,0))
+          heavenbreakerLightning(from,to)
+          fxMagicBurst(to,Color4.create(1,.9,.5,1),.3)
+        }
+      }
+      if(z.ticked===0){
+        groundFracture(z.at,e.radius*.25,e.seconds+.6)
+        fxMagicBurst(Vector3.add(z.at,Vector3.create(0,.7,0)),c,2.8)
+        fxSound('slam',1)
+      }else{
+        fxMagicBurst(Vector3.add(z.at,Vector3.create(0,.3,0)),c,.9)
+        fxSound('slam',.4)
+      }
+      break
+    case 'thunderous_strike':
+      vanguardFx('ring',z.at,e.radius,0,.55)
+      vanguardFx('impact',z.at,1.4,0,.35)
+      fxMagicBurst(Vector3.add(z.at,Vector3.create(0,.4,0)),c,1.2)
+      fxSound('slam',.75)
+      break
     case 'ground_slam':
       fxSlam(z.at, e.radius)
       kickCrawlerCamera(Vector3.create(0, -0.35, 0))
@@ -4058,9 +4185,21 @@ function zoneTickFx(z: ZoneFx) {
 }
 
 /** An aura going up: a burst of light on the caster (and a ring for a party-wide one). */
-function presentAura(def: SkillDef, at: Vector3) {
+function presentAura(def: SkillDef, at: Vector3,owner=localAddress()) {
   if (def.effect.kind !== 'aura') return
   const c = skillColor(def)
+  if(def.cls==='blade'){
+    const targets=def.effect.target==='party'?partyNear(owner,def.effect.radius):[owner]
+    for(const id of targets){const pos=heroPosition(id)??(id===owner?at:undefined);if(!pos)continue
+      if(def.id==='rallying_cry')vanguardFx('heal',pos,1,0,1.5)
+      else if(def.id==='iron_ward'||def.id==='stand_together')vanguardFx('shield',pos,2,0,1.5)
+      else vanguardFx('sword',pos,.85,0,1.2)
+    }
+    if(def.id==='champions_rally')vanguardFx('lion',at,1.7,0,1.5)
+    if(def.id==='war_cry'||def.id==='rally'||def.id==='champions_rally')vanguardFx('ring',at,2.5,0,.6)
+    fxSound(def.effect.heal>0?'heal':'roar',.65)
+    return
+  }
   const chest = Vector3.create(at.x, at.y + 1.2, at.z)
   fxGlitter(chest, c)
   fxMagicBurst(chest, c, def.effect.target === 'party' ? 1.2 : 0.7)
@@ -5027,7 +5166,7 @@ function onLocalDefeated() {
   defeated = true
   respawnAsked = false
   state.phase = 'defeat'
-  state.respawnSeconds = clientSim?.party === RAID_PARTY || clientSim?.party === RISING_PARTY ? RAID_RECOVER_SECONDS : RECOVER_SECONDS
+  state.respawnSeconds = clientSim?.party === RAID_PARTY || clientSim?.party === RISING_PARTY ? RAID_RECOVER_SECONDS : clientSim && clientSim.party !== HUB ? DUNGEON_RECOVER_SECONDS : RECOVER_SECONDS
   state.telegraph = ''
   setPlayerFacingOverride(undefined)
 }
@@ -5422,4 +5561,16 @@ function stopGlide(e: Enemy) {
   Transform.getMutable(e.root).position = { ...e.position }
   e.glide = undefined
   e.lastSynced = undefined
+}
+
+/** Contextual rescue guidance for the ordinary dungeon HUD. */
+export function dungeonRescueHint(): string {
+  if (!clientSim || clientSim.party === HUB || clientSim.party === RAID_PARTY || clientSim.party === RISING_PARTY) return ''
+  if (defeated) return `Downed: ${Math.ceil(state.respawnSeconds)}s to be rescued`
+  const fighters = allFighters().filter(f => partyOf(f.address) === clientSim!.party)
+  const me = fighters.find(f => f.address === localAddress())
+  if (!me || me.health <= 0) return ''
+  const down = fighters.filter(f => f.address !== me.address && f.health <= 0)
+  if (down.some(f => Math.abs(f.position.y - me.position.y) < 2 && Math.hypot(f.position.x - me.position.x, f.position.z - me.position.z) < 2.4)) return 'Stay nearby for 3 seconds to revive your ally'
+  return down.length ? 'Ally down! Stand beside them to revive' : ''
 }

@@ -1,6 +1,7 @@
 import {
   CameraMode, CameraType, engine, Entity, InputAction, InputModifier, inputSystem, MainCamera, PointerLock, PrimaryPointerInfo, Transform
 } from '@dcl/sdk/ecs'
+import { isMobile } from '@dcl/sdk/platform'
 import { hallPromptActive } from './hallPrompt'
 import { cinematicPlaying } from './cinematics'
 import { Quaternion, Vector3 } from '@dcl/sdk/math'
@@ -277,6 +278,7 @@ function footprintOnFloor(p: Vector3): boolean {
  * and cut at the first wall.
  */
 function glidePlayer(direction: Vector3, distance: number, seconds: number) {
+  if (isMobile()) return
   const player = Transform.getOrNull(engine.PlayerEntity)
   if (!player) return
   const from = player.position
@@ -306,6 +308,7 @@ function glidePlayer(direction: Vector3, distance: number, seconds: number) {
  * travel turns them.
  */
 function turnPlayer(yaw: number): Promise<void> | undefined {
+  if (isMobile()) return
   const player = Transform.getOrNull(engine.PlayerEntity)
   if (!player) return undefined
   const p = player.position

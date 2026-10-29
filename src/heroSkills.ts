@@ -1,3 +1,4 @@
+import { initializeSkillLoadouts, equippedSkills, requiredSkillLevel, requiredSlotLevel, requestSkillLoadout } from './skillLoadouts'
 // The local hero's skill bar: what keys 1–4 hold for this champion at this
 // level, how the last refused tap should be explained, and the buff on us.
 // The fight itself lives in roamingCombat (the cast) and dungeonEnemies (the
@@ -39,8 +40,9 @@ function heroClassId() {
 export function initializeHeroSkills() {
   if (initialized) return
   initialized = true
+  initializeSkillLoadouts()
   setPlayerSkillHandlers(
-    (slot) => isPlayerDemonForm() ? undefined : skillInSlot(heroClassId(), slot, pvpActive() ? SKILL_LEVELS[3] : localXp().level),
+    (slot) => {const def=(pvpActive()?skillsFor(heroClassId()):equippedSkills(getEquippedCharacter().id))[slot];return !isPlayerDemonForm()&&def&&(pvpActive()||localXp().level>=Math.max(requiredSkillLevel(def),requiredSlotLevel(slot)))?def:undefined},
     (slot, why) => {
       refusal = { slot, why, age: 0 }
       if (why !== 'cooldown') fxSound('block', 0.25)
@@ -57,8 +59,9 @@ export function initializeHeroSkills() {
 export function skillBar(): SkillSlotView[] {
   const level = pvpActive() ? SKILL_LEVELS[3] : localXp().level
   const vitals = getPlayerVitals()
-  return skillsFor(heroClassId()).map((def) => ({
-    slot: def.slot, def, unlocked: level >= def.level,
+  if(getEquippedCharacter().id==='vanguard')requestSkillLoadout('vanguard')
+  return (pvpActive()?skillsFor(heroClassId()):equippedSkills(getEquippedCharacter().id)).map((def) => ({
+    slot: def.slot, def, unlocked: level >= Math.max(requiredSkillLevel(def),requiredSlotLevel(def.slot)),
     cooldownLeft: vitals.cooldowns[def.slot] ?? 0, casting: vitals.casting === def.id
   }))
 }
@@ -103,7 +106,7 @@ export function skillSummaryText(def: SkillDef): string {
       : e.variant === 'chain' ? t('Jumps to {n} more enemies', { n: e.chain ?? 0 }) : t('Bursts {n} m around the hit', { n: e.radius ?? 0 })
     case 'aura': {
       const parts: string[] = []
-      if (e.heal) parts.push(t('+{n} health', { n: e.heal }))
+      if (e.heal) parts.push(e.healPercent ? `${Math.round(e.healPercent*100)}% max HP (minimum ${e.heal} HP)` : t('+{n} health', { n: e.heal }))
       if (e.might !== 1) parts.push(t('{pct}% damage dealt', { pct: `${e.might > 1 ? '+' : ''}${Math.round((e.might - 1) * 100)}` }))
       if (e.toughness !== 1) parts.push(t('{pct}% damage taken', { pct: `${e.toughness > 1 ? '+' : ''}${Math.round((e.toughness - 1) * 100)}` }))
       if (e.seconds) parts.push(`${e.seconds} s`)

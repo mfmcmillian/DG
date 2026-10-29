@@ -88,19 +88,22 @@ export type SheetLayout = {
 
 /**
  * Where a fixed-proportion sheet (settings, lobby, Gravewatch…) sits. A monitor
- * fits the whole sheet on screen at its drawn proportions. A phone is short and
- * wide: there the sheet stretches to three quarters of the screen's width and
- * hugs the right edge, leaving the left to the explorer's own controls, so its
- * rows and cards spread across the screen.
+ * fits the whole sheet on screen at its drawn proportions. Mobile uses the
+ * reported HUD reservations rather than a desktop-sized chat column. Keep
+ * the frame and contents at the same scale: widening only the frame stretches
+ * rows and artwork without making controls any more readable.
  */
 export function sheetLayout(frame: { width: number; height: number }, margins: UiEdges,
   { maxScale = 1.45, sidePadding = 40 }: { maxScale?: number; sidePadding?: number } = {}): SheetLayout {
   const { width: screenWidth, height: screenHeight, mobile, reserved } = uiViewport()
-  const m: UiEdges = mobile ? { left: screenWidth * 0.25, right: 16, top: Math.max(12, reserved.top), bottom: 12 } : margins
+  const m: UiEdges = mobile ? {
+    left: Math.max(12, reserved.left), right: Math.max(12, reserved.right),
+    top: Math.max(12, reserved.top), bottom: Math.max(12, reserved.bottom)
+  } : margins
   const availableWidth = Math.max(1, screenWidth - m.left - m.right)
   const availableHeight = Math.max(1, screenHeight - m.top - m.bottom)
   const scale = Math.min(availableWidth / frame.width, availableHeight / frame.height, maxScale)
-  const width = mobile ? availableWidth : frame.width * scale
+  const width = frame.width * scale
   const height = frame.height * scale
   return {
     scale, width, height,

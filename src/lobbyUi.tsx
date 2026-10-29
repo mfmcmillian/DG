@@ -30,6 +30,19 @@ import { getPreloadGroup } from './preload'
 import { isRealmPreloaded, preloadCaption, realmGroupId, requestRealmPreload } from './preloadPlan'
 import { t, tn } from './i18n'
 
+import { showPlayerProfile, ensureProfile } from './playerProfile'
+import { ProfileLink, ProfilePortrait } from './playerProfileUi'
+import { ClearLeaderboardPage, openClearLeaderboard } from './clearLeaderboardUi'
+let boardOpen = false
+function closeLobbySheet() {
+  boardOpen = false
+  closeLobby()
+}
+function showClearBoard() {
+  const pick = getLobbyPick()
+  openClearLeaderboard(pick.level, pick.diff)
+  boardOpen = true
+}
 let requestedRealm = ''
 
 /**
@@ -151,6 +164,7 @@ function MapCard({ scale: s, canPick }: { scale: number; canPick: boolean }) {
     <Label value={note} color={coral} fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 22 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     {level && <RealmLootStrip level={level} scale={s} />}
+
   </UiEntity>
 }
 
@@ -298,7 +312,7 @@ function OpenPartyRow({ scale: s, party: p, width }: { key?: string; scale: numb
   return <UiEntity uiTransform={{ width: '100%', height: 58 * s, margin: { bottom: 8 * s }, padding: { left: 14 * s, right: 10 * s },
     borderRadius: 4 * s, borderWidth: s, borderColor: line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}
     uiBackground={{ color: panel }}>
-    <UiEntity uiTransform={{ width: (width - 420) * s, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ width: (width - 458) * s, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
       <Label value={`${partyTitle(p)}  ·  ${levelById(p.level).name}`} color={white} fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: '100%', height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
       <Label value={tooHard ? `${t(diff?.name ?? '')}  ·  ${t('Level {n} needed', { n: diff?.level ?? 1 })}` : `${t(diff?.name ?? '')}  ·  ${describeDifficulty(p.diff)}`}
@@ -313,6 +327,7 @@ function OpenPartyRow({ scale: s, party: p, width }: { key?: string; scale: numb
       <Label value={full ? t('Full') : wait > 0 ? t('Doors close in {n}s', { n: Math.ceil(wait) }) : t('Waiting for friends')}
         color={full ? coral : wait > 0 && wait < 5 ? gold : muted} fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
         uiTransform={{ width: 130 * s, height: 20 * s, margin: { right: 14 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+      <ProfileLink id={p.leader} size={32*s}/>
       <Action id={`join-${p.id}`} text={t('Join')} accent="gold" width={92} height={32} scale={s} fontSize={13}
         disabled={full || tooHard} onClick={() => joinParty(p.id)} />
     </UiEntity>
@@ -372,6 +387,10 @@ function ChoosePage({ scale: s, width, party }: { scale: number; width: number; 
       <Action id="choose-join-go" text={open > 0 ? `${t('Join')}  ·  ${open}` : t('Join')} onClick={() => setLobbyPage('join')} width={200} height={54} scale={s} fontSize={20} accent="gold" active={open > 0} disabled={!!party} />)}
     {card('choose-arena', t('Arena'), t('Player battles are being prepared.'),
       <Action id="choose-arena-go" text={t('Coming soon')} onClick={() => undefined} width={200} height={54} scale={s} fontSize={20} accent="gold" disabled />)}
+    <UiEntity uiTransform={{width:rowWidth*s,height:48*s,flexDirection:'row',justifyContent:'space-between',flexShrink:0}}>
+    <Action id="choose-profile" text="Player profile" onClick={() => showPlayerProfile()} width={rowWidth*.44} height={44} scale={s} fontSize={18} />
+    <Action id="choose-leaderboards" text="Fastest clears · Weekly / All-time" onClick={showClearBoard} width={rowWidth*.54} height={44} scale={s} fontSize={18} />
+    </UiEntity>
   </UiEntity>
 }
 
@@ -414,6 +433,7 @@ function Seats({ scale: s, party }: { scale: number; party?: PartyInfo }) {
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', flexShrink: 0, margin: { top: 12 * s }, pointerFilter: 'none' }}>
     {Array.from({ length: MAX_PARTY }, (_, i) => {
       const member = members[i]
+      if(member)ensureProfile(member)
       const invited = member ? undefined : asked[i - members.length]
       const empty = !member && !invited
       const key = `seat-${i}`
@@ -422,16 +442,17 @@ function Seats({ scale: s, party }: { scale: number; party?: PartyInfo }) {
       const lastRow = Math.floor(i / cols) === rows - 1
       return <UiEntity key={key} uiTransform={{ width: seatWidth * s, height: 44 * s, margin: { bottom: lastRow ? 0 : gap * s }, padding: { left: 10 * s, right: 10 * s },
         borderRadius: 6 * s, borderWidth: s, borderColor: empty ? (hover ? goldLine : faint) : line, flexDirection: 'column', justifyContent: 'center',
-        flexShrink: 0, pointerFilter: empty && canAsk ? 'block' : 'none' }}
+        flexShrink: 0, pointerFilter: member || empty && canAsk ? 'block' : 'none' }}
         uiBackground={{ color: empty ? (hover ? card : Color4.create(0, 0, 0, 0)) : panel }}
         onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
-        onMouseDown={empty && canAsk ? () => { hovered = ''; pickerOpen = true } : undefined}>
+        onMouseDown={member ? () => showPlayerProfile(member) : empty && canAsk ? () => { hovered = ''; pickerOpen = true } : undefined}>
+        {member&&<UiEntity uiTransform={{positionType:'absolute',position:{right:5*s,top:3*s},width:36*s,height:36*s,pointerFilter:'none'}}><ProfilePortrait id={member} size={36*s}/></UiEntity>}
         <Label value={member ? `${member === leader ? '♛ ' : ''}${member === me ? t('You') : heroLabel(member)}` : invited ? heroLabel(invited.id) : canAsk ? `+ ${t('Invite')}` : t('Open seat')}
           color={member ? white : invited ? muted : canAsk ? gold : Color4.create(0.5, 0.55, 0.6, 0.8)} fontSize={14 * s} textAlign={empty ? 'middle-center' : 'middle-left'} textWrap="nowrap"
-          uiTransform={{ width: '100%', height: empty ? '100%' : 20 * s, flexShrink: 0, pointerFilter: 'none' }} />
+          uiTransform={{ width: member ? (seatWidth-62)*s : '100%', height: empty ? '100%' : 20 * s, flexShrink: 0, pointerFilter: 'none' }} />
         {!empty && <Label value={member ? (member === me ? t(playerClassLabel()) : t(classOf(member))) : t('Invited')}
           color={invited ? gold : muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: '100%', height: 16 * s, flexShrink: 0, pointerFilter: 'none' }} />}
+          uiTransform={{ width: member ? (seatWidth-62)*s : '100%', height: 16 * s, flexShrink: 0, pointerFilter: 'none' }} />}
       </UiEntity>
     })}
   </UiEntity>
@@ -513,7 +534,7 @@ function Sheet({ frame, title, back, children }: { frame: { width: number; heigh
   const banner = getLobbyState().banner
   const pad = frame === FRAME || frame === FRAME_CHOOSE ? 24 : 40
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
-    <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }} onMouseDown={closeLobby} />
+    <UiEntity uiTransform={{ ...wholeCanvas(), pointerFilter: 'block' }} uiBackground={{ color: veil }} onMouseDown={closeLobbySheet} />
     <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
       padding: pad * s, borderRadius: 10 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }}
       uiBackground={{ color: sheet }}>
@@ -524,7 +545,7 @@ function Sheet({ frame, title, back, children }: { frame: { width: number; heigh
           <Label value={title} font="serif" color={white} fontSize={30 * s} textAlign="middle-left" textWrap="nowrap"
             uiTransform={{ width: 500 * s, height: '100%', pointerFilter: 'none' }} />
         </UiEntity>
-        <SheetClose id="lobby-close" onClick={closeLobby} scale={s} />
+        <SheetClose id="lobby-close" onClick={closeLobbySheet} scale={s} />
       </UiEntity>
       {banner && <UiEntity uiTransform={{ width: '100%', height: 30 * s, margin: { bottom: 12 * s }, padding: { left: 14 * s, right: 14 * s },
         borderRadius: 4 * s, borderWidth: s, borderColor: goldLine, alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
@@ -557,6 +578,10 @@ function CreateOrParty({ party }: { party?: PartyInfo }) {
 }
 
 export function LobbyUi() {
+  if (boardOpen) {
+    const { scale: s } = layout(FRAME)
+    return <Sheet frame={FRAME} title="Fastest clears" back={() => { boardOpen = false }}><ClearLeaderboardPage scale={s} /></Sheet>
+  }
   const party = myParty()
   const page = getLobbyState().page
   if (!getLobbyState().open) pickerOpen = false

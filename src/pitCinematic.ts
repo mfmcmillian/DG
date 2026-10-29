@@ -16,6 +16,9 @@ import { onDungeonLoaded, resumeDungeonCamera, suspendDungeonCamera } from './du
 import { presentRemoteLegend } from './cinematics'
 import { getEquipmentItemOrNull } from './equipmentCatalog'
 import { showGear } from './gearShow'
+import { isMobile } from '@dcl/sdk/platform'
+import { isGodotClient } from './explorerAgent'
+import { snapCrawlerCameraToPlayer } from './dungeon/crawlerCamera'
 import { flushHeroSave } from './heroSave'
 import { t } from './i18n'
 import { PitEventNet, publishPitEvent, setPitEventHandler } from './multiplayer'
@@ -168,8 +171,8 @@ export function startPitCinematic(upgrade: UpgradeResult): boolean {
   result = upgrade
   const mouth = Vector3.create(fire.x, fire.y + PIT_FLAME_HEIGHT, fire.z)
   // The hero steps to the mark first, so the shot is framed the same every time.
-  const player = Vector3.create(fire.x + MARK_OFFSET.x, current.y, fire.z + MARK_OFFSET.z)
-  movePlayerTo({ newRelativePosition: player, avatarTarget: mouth }).catch((error: unknown) => console.log('pit mark failed', error))
+  const player = isMobile() ? Vector3.clone(current) : Vector3.create(fire.x + MARK_OFFSET.x, current.y, fire.z + MARK_OFFSET.z)
+  if (!isMobile()) movePlayerTo({ newRelativePosition: player, avatarTarget: mouth }).catch((error: unknown) => console.log('pit mark failed', error))
   // The hero faces the pot; the camera stands off to one side, a little in front of the hero, looking across at the fire.
   const toFire = Vector3.create(fire.x - player.x, 0, fire.z - player.z)
   const dist = Math.max(0.01, Vector3.length(toFire))
@@ -182,11 +185,15 @@ export function startPitCinematic(upgrade: UpgradeResult): boolean {
   if (!rigEntities) rigEntities = { rig: engine.addEntity(), focus: engine.addEntity() }
   const { rig, focus } = rigEntities
   Transform.createOrReplace(focus, { position: mid })
-  Transform.createOrReplace(rig, { position: Vector3.clone(from), rotation: Quaternion.lookRotation(Vector3.subtract(mid, from), Vector3.Up()) })
-  VirtualCamera.createOrReplace(rig, { lookAtEntity: focus, defaultTransition: { transitionMode: VirtualCamera.Transition.Time(CUT_SECONDS) } })
-  suspendDungeonCamera()
-  InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
-  MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: rig })
+  // Mobile holds a wide shot: the scene effects animate without tick-driven camera motion.
+  const cameraPosition = isGodotClient() ? (isLegend(upgrade) ? crane : to) : from
+  Transform.createOrReplace(rig, { position: Vector3.clone(cameraPosition), rotation: Quaternion.lookRotation(Vector3.subtract(mid, cameraPosition), Vector3.Up()) })
+  VirtualCamera.createOrReplace(rig, { lookAtEntity: isGodotClient() ? undefined : focus, defaultTransition: { transitionMode: VirtualCamera.Transition.Time(CUT_SECONDS) } })
+  if (!isMobile()) {
+    suspendDungeonCamera()
+    InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
+    MainCamera.createOrReplace(engine.CameraEntity, { virtualCameraEntity: rig })
+  }
   shot = {
     t: 0, rig, focus, from, to, crane, legendBeat: 0, shake: 0,
     hand: Vector3.create(player.x + dir.x * 0.45 + right.x * 0.25, player.y + 1.25, player.z + dir.z * 0.45 + right.z * 0.25),
@@ -195,7 +202,7 @@ export function startPitCinematic(upgrade: UpgradeResult): boolean {
   }
   phase = 'shot'
   // Facing: yaw 0 looks down +Z, so the angle comes from (dx, dz).
-  playScriptedMotion('flourish', 1.8, Math.atan2(dir.x, dir.z))
+  if (!isMobile()) playScriptedMotion('flourish', 1.8, Math.atan2(dir.x, dir.z))
   return true
 }
 
@@ -252,13 +259,15 @@ function clearAll() {
 }
 
 function release() {
-  if (!shot) return
+  if (!shot || isMobile()) return
   const current = InputModifier.getOrNull(engine.PlayerEntity)
   if (current?.mode?.$case === 'standard' && current.mode.standard.disableAll) InputModifier.deleteFrom(engine.PlayerEntity)
   // The follow camera comes back first, while MainCamera still names the rig. The
   // rig stays where it is, VirtualCamera and all, so the Explorer has something
   // to blend out from. Only if nothing took MainCamera is it let go.
   resumeDungeonCamera()
+  // On mobile, leave the pit with a fresh follow target and no inherited return blend.
+  if (isGodotClient()) snapCrawlerCameraToPlayer()
   const mainCamera = MainCamera.getMutableOrNull(engine.CameraEntity)
   if (mainCamera?.virtualCameraEntity === shot.rig) mainCamera.virtualCameraEntity = undefined
 }
@@ -331,12 +340,12 @@ function update(dt: number) {
     const rig = Transform.getMutable(s.rig)
     let at = Vector3.lerp(s.from, s.to, d)
     if (legend && s.t > T_RESULT) at = Vector3.lerp(s.to, s.crane, ease((s.t - T_RESULT) / (T_LEGEND_END - T_RESULT)))
-    if (s.shake > 0) {
+    if (s.shake > 0 && !isGodotClient()) {
       s.shake = Math.max(0, s.shake - step)
       const k = s.shake * 0.12
       at = Vector3.add(at, Vector3.create((Math.random() - 0.5) * k, (Math.random() - 0.5) * k, (Math.random() - 0.5) * k))
     }
-    rig.position = at
+    if (!isGodotClient()) rig.position = at
     // The throw: the weapon leaves the hand on a low arc and drops into the pot.
     if (s.t >= T_THROW && !s.thrown) {
       s.thrown = true
@@ -375,7 +384,7 @@ function update(dt: number) {
         hoverLight = engine.addEntity()
         Transform.create(hoverLight, { parent: shown, position: Vector3.create(0, 0.4, 0) })
         LightSource.create(hoverLight, { type: LightSource.Type.Point({}), color: Color3.create(1, 0.8, 0.35), intensity: 0, range: 12, shadow: false, active: true })
-        playScriptedMotion('menace_enter', 2.4, Math.atan2(s.mouth.x - s.hand.x, s.mouth.z - s.hand.z))
+        if (!isMobile()) playScriptedMotion('menace_enter', 2.4, Math.atan2(s.mouth.x - s.hand.x, s.mouth.z - s.hand.z))
       } else if (result.success) {
         fxLootBeam(s.mouth, color)
         fxGlitter(above(s.mouth, 0.5), color)

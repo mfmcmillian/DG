@@ -1,9 +1,11 @@
+import { sceneTransitionActive } from './sceneTransitionUi'
 import { ColliderLayer, engine, executeTask, MeshCollider, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
 import { rearmAvatarHiding } from './avatarHiding'
 import { COURTYARD, courtyardSpawnCameraTarget, courtyardSpawnPosition, floorY, isInCourtyard } from './courtyard'
 import { isCrawlerCameraOn } from './dungeon/crawlerCamera'
+import { isGodotClient } from './explorerAgent'
 
 const CHECK_INTERVAL = 0.25
 const RETRY_INTERVAL = 1
@@ -66,7 +68,7 @@ export function movePlayerToSpawn() {
   executeTask(async () => {
     try {
       if (movement) await movement
-      await requestMove(courtyardSpawnPosition(), courtyardSpawnCameraTarget())
+      await requestMove(courtyardSpawnPosition(), isGodotClient() && isCrawlerCameraOn() ? undefined : courtyardSpawnCameraTarget())
     } catch (error) {
       console.log('Player respawn failed', error)
     } finally {
@@ -146,6 +148,8 @@ function updatePlayerPlacement(dt: number) {
       expired.reject(new Error('Player did not arrive at the return position'))
     }
   }
+  // Covered rebuilds temporarily remove floors; explicit arrival checks above still run.
+  if (sceneTransitionActive()) return
   retryAfter = Math.max(0, retryAfter - dt)
   elapsed += dt
   if (elapsed < CHECK_INTERVAL || movement || arrival || retryAfter > 0) return

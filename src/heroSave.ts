@@ -43,6 +43,7 @@ const COIN_SAVE_SECONDS = 10
 const SAVE_SECONDS = 1
 
 let requested = false
+let loadRetryAge = 0
 /** The set each class started in before 2.8.0, by character id. */
 const LEGACY_STARTERS: Record<string, string> = { scout: 'elf', striker: 'sorc', vanguard: 'paladin', brute: 'viking' }
 
@@ -55,7 +56,7 @@ export function initializeHeroSave() {
   if (initialized) return
   initialized = true
   onNet('savedHero', (msg) => {
-    if (msg.id.toLowerCase() !== localAddress()) return
+    if (msg.id.toLowerCase() !== localAddress() || state.loaded) return
     state.loaded = true
     state.tutorial = Math.max(0, Math.floor(msg.tutorial))
     setYardCoveredByTutorial(state.tutorial >= TUTORIAL_VERSION)
@@ -139,6 +140,14 @@ export function initializeHeroSave() {
     console.log(`[DG] saved hero found: ${msg.cid}, ${msg.coins} coins, ${msg.unlocks.length} unlock(s)`)
   })
   engine.addSystem(update)
+}
+
+/** Retry the read without creating or overwriting a saved champion. */
+export function retryHeroLoad(): void {
+  if (state.loaded) return
+  state.waited = 0
+  requested = false
+  loadRetryAge = 0
 }
 
 export function getHeroSaveState(): Readonly<SaveState> {
@@ -235,8 +244,10 @@ function update(dt: number) {
   const span = Number.isFinite(dt) && dt > 0 ? dt : 0
   if (!state.loaded) state.waited += span
   if (!isClientSynced()) return
-  if (!requested) {
+  loadRetryAge += span
+  if (!state.loaded && (!requested || loadRetryAge >= 10)) {
     requested = true
+    loadRetryAge = 0
     sendNet('loadHero', { v: 1 })
   }
   if (!getPickerState().hasCreatedCharacter) return

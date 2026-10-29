@@ -1,5 +1,7 @@
+import { knownHeroVitals } from './allyVitals'
+import { HUB } from './partyLookup'
 import { AvatarAnchorPointType, AvatarAttach, engine, Entity, PlayerIdentityData, Transform } from '@dcl/sdk/ecs'
-import { Quaternion, Vector3 } from '@dcl/sdk/math'
+import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { rearmAvatarHiding } from './avatarHiding'
 import { crawlerTickNote } from './dungeon/crawlerCamera'
 import { isGodotClient } from './explorerAgent'
@@ -18,7 +20,7 @@ import {
 } from './multiplayer'
 import { setLegendaryAura } from './legendaryAura'
 import { legendaryPieces } from './weapons'
-import { createHeroNameTag, destroyHeroNameTag, updateHeroNameTag } from './heroNameTag'
+import { createHeroNameTag, destroyHeroNameTag, updateHeroNameTag, setNameTagText } from './heroNameTag'
 import { heroLevel } from './heroXp'
 import { syncNativeExclusions, syncNativeWeapon } from './nativeHero'
 import { partyOf } from './partyLookup'
@@ -378,7 +380,12 @@ function updateRemotePlayers(dt: number) {
     const native = hero.native && !!reported && speaking && partyOf(id) === myPhase
     if (native && reported) natives.push(reported)
     setEquipmentVisible(replica.root, shown && !native && (!near || near.has(id)))
-    updateHeroNameTag(replica.nameTag, id, shown && !native, heroLevel(id, hero.cid))
+    const rescuable = myPhase !== HUB && partyOf(id) === myPhase && knownHeroVitals(id)?.health === 0
+    if (rescuable) setNameTagText(replica.nameTag, 'ALLY DOWN\nStand nearby for 3 seconds to revive', shown || native, Color4.create(1, .82, .3, 1))
+    else {
+      setNameTagText(replica.nameTag, '', false, Color4.create(.93, .82, .52, 1))
+      updateHeroNameTag(replica.nameTag, id, shown && !native, heroLevel(id, hero.cid))
+    }
     if (speaking) syncNativeWeapon(id, native ? reported : undefined, hero.loadout.weapon, replica.weaponLegendary)
     // The anchor turns with the native avatar, which the renderer interpolates
     // smoothly; the body normally adds nothing, so a turn shows the instant the

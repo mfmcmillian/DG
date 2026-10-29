@@ -282,7 +282,7 @@ const COAST_STYLE: DungeonStyle = {
     [COAST_TEXTURES.planks_grey]: COAST_TEXTURES.planks_grey_n,
     [COAST_TEXTURES.planks]: COAST_TEXTURES.planks_n
   },
-  camera: { height: 18, pitch: 50 },
+  // Use the standard dungeon camera; no coastal zoom override.
   island: { depth: 10, texture: COAST_TEXTURES.rock, pier: 'coast_bridge' },
   // Over the water, not in it: the cliffs and the sea lie below the decks,
   // and the Explorer draws nothing under y = 0.

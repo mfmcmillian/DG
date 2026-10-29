@@ -1,3 +1,4 @@
+import { crescentMesh, spectralSwordTrail, vanguardFx } from './vanguardFx'
 // Arrows, bolts and orbs: what the ranged classes' contact frame fires instead
 // of a sword reaching an enemy. A projectile flies straight, is tested every
 // frame as a sphere against the ready enemies, stops at the first one (or at
@@ -175,7 +176,14 @@ function create(kind: ProjectileKind): Projectile {
   let glow: Entity | undefined
   let tracer: Entity | undefined
   let tracerPlanes: Entity[] | undefined
-  if (kind === 'arrow') {
+  if (kind === 'crescent') {
+    crescentMesh(entity)
+  } else if (kind === 'sword') {
+    spectralSwordTrail(entity)
+    const blade=engine.addEntity()
+    Transform.create(blade,{parent:entity,rotation:Quaternion.fromEulerDegrees(90,0,0),scale:Vector3.create(1.4,1.4,1.4)})
+    GltfContainer.create(blade,{src:'models/fx/vanguard-spectral-sword.glb',visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0})
+  } else if (kind === 'arrow') {
     GltfContainer.create(entity, { src: ARROW_MODEL, visibleMeshesCollisionMask: 0, invisibleMeshesCollisionMask: 0 })
     // The tracer hangs behind the head along the arrow's -Z, its planes' U
     // (bright end at u = 1) pointing up the shaft toward the head.
@@ -262,7 +270,7 @@ function retire(p: Projectile) {
 function place(p: Projectile) {
   const t = Transform.getMutable(p.entity)
   t.position = Vector3.clone(p.position)
-  if (p.kind === 'arrow') {
+  if (p.kind === 'arrow' || p.kind === 'sword' || p.kind === 'crescent') {
     // The arrow model runs along +Z; look down the velocity so the tip leads.
     const dir = Vector3.normalize(p.velocity)
     t.rotation = Quaternion.fromLookAt(Vector3.Zero(), dir)
@@ -317,6 +325,7 @@ function updateProjectiles(dt: number) {
     // Orbs drift; arrows and bolts fly true.
     if (p.kind === 'orb') p.velocity = Vector3.add(p.velocity, Vector3.create(0, -1.2 * step, 0))
     place(p)
+    if(p.kind==='sword' && Math.floor(p.travelled*3)!==Math.floor((p.travelled-length)*3))fxMagicBurst(p.position,p.burst?Color4.create(1,.72,.25,1):Color4.create(.4,.78,1,1),.18)
     if (p.travelled >= p.range) {
       // A goblin's shot ends where it was aimed: the host has already said whether it hurt.
       if (p.kind !== 'arrow' || p.hostile) strike(p, p.position)
@@ -346,6 +355,7 @@ function firstHit(at: Vector3, radius: number, targets: ProjectileTarget[], skip
 
 /** The projectile found a body. Orbs go off and take everyone nearby with them. */
 function land(p: Projectile, at: Vector3, hit: ProjectileTarget, targets: ProjectileTarget[]) {
+  if(p.kind==='sword'&&p.burst)vanguardFx('shards',Vector3.create(at.x,at.y-1,at.z),p.burst,0,.55)
   if (p.kind === 'arrow') {
     fxImpact(at, p.finisher || !!p.burst, false)
     // An explosive arrow: the blast, dust and all.

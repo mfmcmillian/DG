@@ -1,3 +1,5 @@
+import { armGroundTarget, needsGroundTarget, hasGroundTarget, cancelGroundTarget } from './skillTargeting'
+import { pvpActive } from './pvp'
 import { Entity } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import {
@@ -265,6 +267,7 @@ export function updateRoamingCombat(
   hooks: RoamingCombatHooks = {}
 ): EquipmentMotion | undefined {
   if (!Number.isFinite(dt) || dt <= 0) return currentMotion(combat)
+  if(!armed||combat.health<=0)cancelGroundTarget()
   const previous = combat.previousPosition
   // A teleport is neither a jump nor a new attack input. Dodge hops are our own teleports.
   if (previous && !combat.dodge && Vector3.distance(position, previous) > Math.max(1.5, dt * 16)) {
@@ -380,9 +383,14 @@ export function updateRoamingCombat(
   if (wantedAction === 'skill' && armed && wantedSlot !== undefined) {
     const refused = skillRefusal(combat, wantedSlot, hooks)
     if (refused) {
+      cancelGroundTarget()
       hooks.onSkillRefused?.(wantedSlot, refused)
       wantedAction = undefined
       wantedSlot = undefined
+    } else {
+      const def=hooks.skillInSlot?.(wantedSlot)
+      if(def&&!needsGroundTarget(def))cancelGroundTarget()
+      if(def&&!pvpActive()&&needsGroundTarget(def)&&!hasGroundTarget(def.id)){if(!armGroundTarget(def,wantedSlot)){wantedAction=undefined;wantedSlot=undefined}}
     }
   }
   // Space holds the guard up whenever the fighter is otherwise free. An attack

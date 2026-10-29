@@ -6,6 +6,7 @@
 // same runtime registered, server ones included, as if it had come back over
 // the wire from ourselves.
 
+import { countPerformance } from './performance'
 import { EventTypes } from '@dcl/sdk/network/events/registry'
 import { Messages, room } from './shared/messages'
 
@@ -16,6 +17,7 @@ type Handler<K extends Name> = (msg: Payload<K>, context?: Context) => void
 
 let solo = false
 let soloAddress = ''
+let lastSendError = -Infinity
 const local = new Map<Name, Handler<Name>[]>()
 
 /** From now on messages loop back locally; `address` is who they are from. */
@@ -38,7 +40,14 @@ export function onNet<K extends Name>(type: K, handler: Handler<K>) {
 /** `to` (server only) narrows the recipients to those addresses; solo has only ourselves anyway. */
 export function sendNet<K extends Name>(type: K, msg: Payload<K>, options?: { to?: string[] }) {
   if (!solo) {
-    void room.send(type, msg, options)
+    countPerformance('messagesSent')
+    void room.send(type, msg, options).catch(() => {
+      const now = Date.now()
+      if (now - lastSendError >= 10000) {
+        lastSendError = now
+        console.log('[DG network] send failed:', type)
+      }
+    })
     return
   }
   const handlers = local.get(type)

@@ -1,0 +1,60 @@
+{
+  "style": "Create a high-fidelity AAA fantasy game UI concept board, landscape 3:2, very high resolution. EXACTLY four distinct complete screen mockups in a neat 2x2 grid, each small screen landscape, thin gutters and clear numbered caption above each. All four must be readable, visually polished, and different in functional layout. Use attached Wildbond image ONLY as style reference: rich illustrated torchlit stone, charcoal leather/iron panels, warm antique gold edging, glowing amber selected states, gorgeous large artwork. NOT a generic flat dashboard, NOT tiny art thumbnails, NOT excessive filigree over text. Brand is DUNGEONS OF ANTROM, NOT WILDBOND. Keep modern large sans serif body type, occasional elegant serif headings. Clear primary CTA, consistent Back bottom right and close top right, safe Decentraland HUD/chat margins. All quantities/sample player names are illustrative. Do not add monetization, blockchain purchases, pets or Pokemon mechanics. Use original stylized armored human heroes, low-poly 3D world for action HUD views, painted hero/gear cards for menus. This is an approval mock only; faithfully depict described mechanics. Avoid em dashes. Four panels in reading order: ",
+  "boards": [
+    [
+      "01-entry",
+      "Entry and onboarding",
+      "Title screen: DUNGEONS OF ANTROM logo, castle hall artwork, primary Enter Antrom, secondary Choose champion, quiet language selector. Loading screen: same hall art, concise Loading your champion progress and reconnect status. Updates screen: readable compact Gravewatch news card and Back, no wall of text. Tutorial overlay: large E light attack, F heavy attack, Space block, Ctrl dodge, concise Next / Skip."
+    ],
+    [
+      "02-champion",
+      "Champion selection",
+      "Choose champion: four large illustrated cards Vanguard shield tank, Berserker axe bruiser, Scout archer, Striker agile swordsman, one clear selected hero and Enter hall button. Appearance editor: large full body hero preview, hair/skin controls and Save / Back. Outfit presets: large costume cards beside same hero preview and Apply outfit. Returning champion / connection recovery: saved hero level and gear, Continue, and a small Reconnect status variant; never suggest deleting save."
+    ],
+    [
+      "03-party",
+      "Dungeons and party",
+      "Dungeon chooser: cinematic realm art for Dark Fortress, Fallen Crown, Dwarven Forge, Crypt; selected fortress details and Create party. Join party browser: readable rows host, dungeon, difficulty, 2/4 seats, Join; honest empty state. Party ready room: four large hero portraits, selected dungeon art, invite and Ready/Start, captain controls only. Invite dialog: nearby players, selected invitee, Send invite, plus small incoming invitation Accept / Decline state."
+    ],
+    [
+      "04-inventory",
+      "Inventory and gear",
+      "Inventory: big full-body Vanguard preview left, equipment slots framing hero, middle readable icon grid, selected item right with Equip and stats. Compare gear: two large sword illustrations, current versus selected, damage/defense changes with + and - symbols not color alone. Sell confirmation: one selected item, coin return, clear Sell / Cancel, preserve equipped protection. Bag capacity: compact capacity meter, expandable weapon/armor tabs and Expand bag coin cost confirmation, no invented premium currency."
+    ],
+    [
+      "05-upgrades",
+      "Upgrade Pit and settings",
+      "Upgrade Pit: forge illustration, large selected weapon, current/next level stats, coins cost and primary Offer to the fire; no random success chance invented. Upgrade confirmation/result: same weapon glowing, level-up stat deltas, Done / Back. Settings: clean aligned rows for six languages, shoulder/overhead camera, Hero body/My avatar, Feedback. Controls/help: readable keyboard diagrams and four skill slots 1-4 unlock levels 2/5/9/14; Back."
+    ],
+    [
+      "06-gameplay",
+      "Gameplay and results",
+      "Hall exploration HUD: third-person low-poly knight in torchlit 3D hall, compact health/stamina/XP top, party silhouettes and menu icons, center completely clear, an NPC interaction prompt. Dungeon combat HUD: low-poly over-shoulder action, boss bar top, health/stamina left, four cooldown skills bottom, room objective, minimap right and run clock, minimal frame ornament. Mobile combat HUD: same scene with large reachable light/heavy/block/dodge touch controls, thumb-safe bottom corners, small skills. Run results screen: victory prominent loot illustrations, coins XP time rank and Return to hall; a small clearly labeled defeat variant with Retry / Return, no invented rewards."
+    ],
+    [
+      "07-arena-raid",
+      "Arena and raid",
+      "Arena lobby: friendly PvP selection and teams, four-player party context, Join arena button, readable consent. PvP active HUD: two teams health top, compact score/time, skill bar and mostly open 3D combat view. Pit of Chains entry: dramatic eight-hero raid art, 8 slots, join/ready controls and Back. Raid combat: enormous colossus boss bar, readable phase objective, compact eight-player status list and personal skills without filling screen."
+    ],
+    [
+      "08-barrow",
+      "Gravewatch and Barrow Run",
+      "Gravewatch event home: torchlit cemetery illustration, embers balance, big activity cards Barrow Run, Wheel of Bones, Gravewalk, The Rising, Reliquary, Back. Barrow Run menu: haunted road art, personal best distance, Start run, reward milestones. Training and leaderboard: understandable stat training cards with mileage cost and Endurance, Speed, Luck choices, adjacent distance leaderboard no fake real player names. Barrow Run gameplay/result: ghoul chase HUD with distance and embers, clear leave prompt and compact run complete result overlay showing reached milestone."
+    ],
+    [
+      "09-events",
+      "Gravewatch activities",
+      "Wheel of Bones: large gold and bone wheel, free daily spin state, next free spin countdown and one Spin button, reward result inset. Gravewalk: big readable board, dice and current tile highlight, embers balance, Roll dice, short move outcome, no invented payment transaction. The Rising: cinematic demon raid art, schedule Saturday 9:15 PM ET, event phase/countdown, next objective and participation CTA. Reliquary: three large wearable reward cards, earned ember requirement/progress and Claim disabled/available states."
+    ],
+    [
+      "10-dialogs",
+      "Dialogs and transitions",
+      "NPC conversation: painted guide portrait, short two-line dialogue and relevant action, Back to world visible. Leave-run confirmation: dark translucent overlay, concise consequence, Stay primary safe choice and Leave run secondary. Rewards and transitions: compact loot toast with item art, level-up notice, unobtrusive loading veil and skip control only where applicable; show all as separate components within this panel. Feedback and wearable steps: feedback entry form plus short numbered eligibility steps and progress, clear Submit / Back; distinguish feedback from wearable claim."
+    ],
+    [
+      "11-admin",
+      "Staff-only tools",
+      "Developer tools screen with obvious STAFF ONLY header, grouped test toggles and scene diagnostic values, muted amber charcoal theme and safe close. Rising admin screen with explicit event controls, current chapter and guarded confirmation before consequential commands. Streamer admin screen: wallet list, add/remove controls, chest party eligibility, destructive confirmation modal. Dungeon diagnostics: compact systems readout and weapon tuning panel, clearly labeled DEBUG and no intrusion into player navigation."
+    ]
+  ]
+}
