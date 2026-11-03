@@ -685,6 +685,7 @@
     "USE_FETCH"
   ],
   "allowedMediaHostnames": [
+    "antrom-profile-assets.vercel.app",
     "media.decentraland-dashboard.org",
     "decentracraft.app"
   ],

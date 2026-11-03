@@ -1,0 +1,1 @@
+Built-in image_gen. 4x4 atlas, rows increasing tiers; columns cleave, party support, rage/speed, slam. Crimson/bronze physical warrior theme, dark backgrounds, inset bronze frames, no text. Locked variant preserves compositions, desaturated grey at 40% brightness; runtime adds locks.

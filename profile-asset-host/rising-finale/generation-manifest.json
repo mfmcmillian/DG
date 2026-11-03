@@ -1,0 +1,33 @@
+{
+  "model": "gen4.5",
+  "durationSeconds": 8,
+  "creditsTotal": 480,
+  "retries": 0,
+  "clips": [
+    {
+      "name": "opening",
+      "taskId": "9b3c336e-cf06-42b5-b1d1-e15f18a4db4b",
+      "url": "https://antrom-profile-assets.vercel.app/rising-finale/opening-v1.mp4"
+    },
+    {
+      "name": "gargoyle",
+      "taskId": "431b3c79-020f-4b05-b6f3-153b2bc82bb4",
+      "url": "https://antrom-profile-assets.vercel.app/rising-finale/gargoyle-v1.mp4"
+    },
+    {
+      "name": "lich",
+      "taskId": "32023b11-98c2-4b1b-9697-b14e6a5e157e",
+      "url": "https://antrom-profile-assets.vercel.app/rising-finale/lich-v1.mp4"
+    },
+    {
+      "name": "gravekeeper",
+      "taskId": "df8ff965-770c-4052-b1c7-43fb744e6953",
+      "url": "https://antrom-profile-assets.vercel.app/rising-finale/gravekeeper-v1.mp4"
+    },
+    {
+      "name": "victory",
+      "taskId": "11978636-e780-4f69-9039-01ac72214f87",
+      "url": "https://antrom-profile-assets.vercel.app/rising-finale/victory-v1.mp4"
+    }
+  ]
+}
