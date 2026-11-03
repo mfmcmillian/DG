@@ -41,6 +41,9 @@ export type Stage = {
   gates?: Array<[[number, number], [number, number]]>
   /** Where the boss stands instead of the wave line (fractional cell): the Rising's Demon on the yard's circle. */
   bossAt?: [number, number]
+  /** Rising finale: the master and crowd-health share for this stage. */
+  risingChapter?: number
+  risingHealthShare?: number
   /** Where a wave's units stand instead of the wave line (fractional cells, by wave then unit): the Kraken's arms round the Teeth. */
   spots?: Array<Array<[number, number] | undefined>>
   /** The stage's cannons: a wave's `gunner`s take them in order and fire them at the party while they live. */

@@ -57,17 +57,17 @@ export function initializeHeroSave() {
   initialized = true
   onNet('savedHero', (msg) => {
     if (msg.id.toLowerCase() !== localAddress() || state.loaded) return
-    state.loaded = true
     state.tutorial = Math.max(0, Math.floor(msg.tutorial))
     setYardCoveredByTutorial(state.tutorial >= TUTORIAL_VERSION)
     state.found = msg.found && CHARACTERS.some((c) => c.id === msg.cid)
     setProgress(msg.progress, parseRecords(msg.records))
-    if (!state.found) return
+    if (!state.found) { state.loaded = true; return }
     // A champion made this session while the answer was on its way is the
     // player's choice: it replaces the save (the writer below sends it), and
     // only the level progress, which belongs to the wallet, is taken up.
     if (getPickerState().hasCreatedCharacter) {
       state.found = false
+      state.loaded = true
       return
     }
     state.cid = msg.cid
@@ -137,6 +137,7 @@ export function initializeHeroSave() {
     // What came back is what is stored; do not write it straight back.
     lastSaved = fingerprint(msg.cid)
     lastSavedCoins = msg.coins
+    state.loaded = true
     console.log(`[DG] saved hero found: ${msg.cid}, ${msg.coins} coins, ${msg.unlocks.length} unlock(s)`)
   })
   engine.addSystem(update)
@@ -243,14 +244,15 @@ function fingerprint(cid: string): string {
 function update(dt: number) {
   const span = Number.isFinite(dt) && dt > 0 ? dt : 0
   if (!state.loaded) state.waited += span
-  if (!isClientSynced()) return
+  // The room queues requests until transport is ready; loading saves does not need the scene snapshot.
+  if (!localAddress()) return
   loadRetryAge += span
   if (!state.loaded && (!requested || loadRetryAge >= 10)) {
     requested = true
     loadRetryAge = 0
-    sendNet('loadHero', { v: 1 })
+    sendNet('loadHero', { v: 2 })
   }
-  if (!getPickerState().hasCreatedCharacter) return
+  if (!state.loaded || !isClientSynced() || !getPickerState().hasCreatedCharacter) return
   sinceSave += span
   const cid = getEquippedCharacter().id
   const now = fingerprint(cid)
@@ -272,7 +274,7 @@ function update(dt: number) {
 
 /** Send the hero immediately (developer toggle, so the host sees `dev: 1` before the next party create). */
 export function flushHeroSave() {
-  if (!isClientSynced() || !getPickerState().hasCreatedCharacter) return
+  if (!state.loaded || !isClientSynced() || !getPickerState().hasCreatedCharacter) return
   const cid = getEquippedCharacter().id
   const a = getCommittedAppearance(cid)
   const coins = getLootState().coins

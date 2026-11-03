@@ -104,6 +104,12 @@ async function loadDials() {
   } catch (error) {
     console.log('[Rising] could not read the dials', error)
   }
+  // Tonight's finale is explicitly scheduled to launch automatically.
+  const finale = Date.UTC(2026, 10, 1, 1, 15)
+  if (Date.now() >= finale - 24 * 60 * 60 * 1000 && Date.now() < finale + GW_RISING_OPEN_MS) {
+    dials.auto = true
+    await saveDials()
+  }
   console.log(`[Rising] dials: 9:15 start ${dials.auto ? 'automatic' : 'by hand'}, a win pays ${dials.embers} embers`)
 }
 

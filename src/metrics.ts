@@ -596,11 +596,11 @@ function pvpStats(day: DayStats): PvpStats {
   })
 }
 
-export function metricsPvpQueue(mode: 1 | 2, players: number) {
+export function metricsPvpQueue(mode: 1 | 2 | 4, players: number) {
   withDay((day) => bump(pvpStats(day).queues, `${mode}v${mode}`, players))
 }
 
-export function metricsPvpMatch(mode: 1 | 2, teamA: string[], teamB: string[]) {
+export function metricsPvpMatch(mode: 1 | 2 | 4, teamA: string[], teamB: string[]) {
   withDay((day) => {
     const stats = pvpStats(day)
     bump(stats.matches, `${mode}v${mode}`)

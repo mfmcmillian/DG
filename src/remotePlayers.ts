@@ -245,7 +245,7 @@ export function presentRemoteShot(p: { id: string; motion: string; x: number; y:
     const def = skillById(p.motion.slice(6))
     const profile = def ? skillShotProfile(def) : undefined
     if (!def || !profile) return
-    launchShot({ origin: Vector3.create(p.x, p.y, p.z), yaw: p.yaw, pitch: p.pitch, profile, motion: def.motion as HeroAttackMotion, finisher: false })
+    launchShot({ origin: Vector3.create(p.x, p.y, p.z), yaw: p.yaw, pitch: p.pitch, profile, skillId:(def.cls==='bow'||def.cls==='magic')?def.id:undefined, motion: def.motion as HeroAttackMotion, finisher: false })
     return
   }
   const motion = p.motion as HeroAttackMotion

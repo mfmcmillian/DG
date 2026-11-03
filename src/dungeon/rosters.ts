@@ -312,7 +312,14 @@ export const RISING_LICH: Archetype = {
   role: 'boss', raidBoss: true
 }
 /** The Rising's masters by chapter (src/shared/gravewatch.ts risingChapter): index 0 is Chapter I. */
-export const RISING_BOSSES: readonly Archetype[] = [RISING_DEMON, RISING_GARGOYLE, RISING_LICH]
+export const RISING_GRAVEKEEPER: Archetype = {
+  name: 'The Gravekeeper', characterId: 'gravecaller', weapon: 'gc-scythe-01',
+  armor: { head: 'gravelord-head', chest: 'gravelord-chest', shoulders: 'gravelord-shoulders', hands: 'gravelord-hands', legs: 'gravelord-legs', boots: 'gravelord-boots' },
+  health: 6000, scale: 2.5, damageScale: 2.8, aggro: 20, leash: 45, speed: 0.88,
+  profile: { blockChance: 0.08, pace: 0.85, pattern: ['attack_heavy', 'slam', 'attack_light', 'slam', 'attack_light2'], slamRange: 6.5 },
+  role: 'boss', raidBoss: true
+}
+export const RISING_BOSSES: readonly Archetype[] = [RISING_DEMON, RISING_GARGOYLE, RISING_LICH, RISING_GRAVEKEEPER]
 
 // The Drowned Coast's pirates: Sidekick characters in the wardrobe's Pirate
 // Realm sets (Freebooter, Corsair, Buccaneer, Admiral) with the pack's cutlass

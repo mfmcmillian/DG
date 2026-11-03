@@ -1,3 +1,4 @@
+import { PVP_MAP_SEED } from '../shared/pvpMap'
 // Which styles are drawn by hand rather than generated. Shared by the client
 // (loadDungeon) and the server (createRunSim), so both build the same rooms.
 
@@ -15,9 +16,9 @@ import { coastDungeon, COAST_OPEN_FOR_TESTING, COAST_STAGES, COAST_UNGATED_FOR_T
 import { Stage } from './stages'
 
 /** The authored layout for a style, or undefined when the style is generated from a seed. */
-export function authoredLayout(style: DungeonStyle): Dungeon | undefined {
+export function authoredLayout(style: DungeonStyle, seed?: number): Dungeon | undefined {
   if (style.id === 'hall') return hubDungeon(style.torchEvery)
-  if (style.id === 'pit') return pitDungeon(style.torchEvery)
+  if (style.id === 'pit') return pitDungeon(style.torchEvery, seed === PVP_MAP_SEED)
   if (style.id === 'gauntlet') return gauntletDungeon(style.torchEvery)
   if (style.id === 'pass') return passDungeon(style.torchEvery)
   if (style.id === 'bog') return bogDungeon(style.torchEvery)

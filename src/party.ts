@@ -1,3 +1,4 @@
+import { risingFilm } from './raid/risingFilms'
 // Client mirror of the host's parties, and the lobby actions. The host's
 // `parties` broadcast is the truth; this module keeps the latest copy, works
 // out which phase we are in (our running party, or the hub) and, when that
@@ -40,6 +41,7 @@ let pickLevel = 0
 let pickDiff = 0
 /** The party the pick was last lined up with, so a new one starts the pages at its level. */
 let pickedFor = ''
+let joinedPartyPage: 'create' | 'arena' | undefined
 
 /**
  * The page and difficulty the war table shows. In a party that is the party's,
@@ -188,6 +190,12 @@ const RISING_INTROS: Record<number, {
   chapter: { eyebrow: string; title: string; lines: string[]; seconds: number }
   outro: { videoUrl: string; videoSeconds: number }
 }> = {
+  4: {
+    videoUrl: risingFilm('opening'), videoSeconds: 8,
+    chapter: { eyebrow: 'THE RISING / FINALE', title: 'THE LAST SEAL',
+      lines: ['The Demon. The Gargoyle. Morvane.', 'Defeat the three masters. Face the Gravekeeper.'], seconds: 5 },
+    outro: { videoUrl: risingFilm('victory'), videoSeconds: 8 }
+  },
   2: {
     videoUrl: 'https://decentracraft.app/media/the-rising-intro-v4.mp4', videoSeconds: 32.4,
     chapter: {
@@ -293,7 +301,7 @@ export function invitePending(address: string): boolean {
 
 export function acceptInvite(invite: Invite) {
   invites.length = 0
-  joinParty(invite.party)
+  joinParty(invite.party, invite.activity === 'arena' ? 'arena' : 'create')
   if (invite.activity === 'arena') {
     if (state.open) state.page = 'arena'
     else openLobby('arena')
@@ -390,7 +398,7 @@ export function openParties(): PartyInfo[] {
 export function openLobby(page: LobbyPage = 'choose') {
   if (state.open || !getPickerState().hasCreatedCharacter || myPhase() !== HUB) return
   state.open = true
-  state.page = page
+  state.page = page === 'choose' && myParty()?.state === 'open' ? 'create' : page
   InputModifier.createOrReplace(engine.PlayerEntity, { mode: InputModifier.Mode.Standard({ disableAll: true }) })
   PointerLock.createOrReplace(engine.CameraEntity, { isPointerLocked: false })
 }
@@ -429,8 +437,29 @@ const LEAVE_IN_FLIGHT_SECONDS = 4
  * the hall can step in before they do, and the leader can close them at once
  * (startRun) or hold them (holdDoors).
  */
+let pendingGo: { level: number; diff: number; age: number; retries: number } | undefined
+export function runStartPending(): boolean { return !!pendingGo }
 export function goRun(level = 0, diff = 0) {
+  if (pendingGo) return
+  if (!isClientSynced()) { state.banner = t('Not connected. Please try again in a moment.'); return }
+  joinedPartyPage = 'create'
+  pendingGo = { level, diff, age: 0, retries: 0 }
+  state.banner = t('Creating your party...')
   act('go', '', level, diff)
+}
+function tickPendingGo(span: number) {
+  if (!pendingGo) return
+  if (myParty()) { pendingGo = undefined; state.banner = ''; return }
+  pendingGo.age += span
+  if (pendingGo.age >= 12) {
+    pendingGo = undefined
+    state.banner = t('The server did not confirm your party. Press Go to retry.')
+    return
+  }
+  if (pendingGo.age >= (pendingGo.retries + 1) * 3 && pendingGo.retries < 2) {
+    pendingGo.retries++
+    act('go', '', pendingGo.level, pendingGo.diff)
+  }
 }
 
 /** Leader: stop the doors closing, or start the timer again. */
@@ -444,8 +473,8 @@ export function doorsWait(party: PartyInfo): number {
   return Math.max(0, party.wait - state.silence)
 }
 
-export function joinParty(id: string) {
-  act('join', id)
+export function joinParty(id: string, page: 'create' | 'arena' = 'create') {
+  if (act('join', id)) joinedPartyPage = page
 }
 
 export function leaveParty() {
@@ -559,7 +588,18 @@ function readParties() {
     const key = mine ? mine.id : ''
     if (key !== pickedFor) {
       pickedFor = key
-      if (mine) pickLevel = mine.level
+      if (mine) {
+        pickLevel = mine.level
+        // Navigate only after the host confirms membership. Do not reopen on
+        // subsequent snapshots if the player closes the panel to walk around.
+        if (mine.state === 'open') {
+          const destination = joinedPartyPage ?? (state.page === 'arena' ? 'arena' : 'create')
+          state.banner = ''
+          if (state.open) setLobbyPage(destination)
+          else openLobby(destination)
+        }
+        joinedPartyPage = undefined
+      }
     }
     return
   }
@@ -569,6 +609,7 @@ function update(dt: number) {
   const span = Number.isFinite(dt) && dt > 0 ? dt : 0
   state.silence += span
   readParties()
+  tickPendingGo(span)
   tickInvites(span)
   if (state.noticeFor > 0) {
     state.noticeFor -= span

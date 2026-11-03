@@ -16,7 +16,7 @@ import type { SkillDef } from './shared/skills'
 export type HeroClass = 'blade' | 'heavy' | 'bow' | 'magic' | 'grave'
 
 /** `venom` is the goblin shaman's green bolt: an enemy's shot, never a hero's. */
-export type ProjectileKind = 'arrow' | 'bolt' | 'orb' | 'venom' | 'sword' | 'crescent'
+export type ProjectileKind = 'arrow' | 'bolt' | 'orb' | 'venom' | 'sword' | 'crescent' | 'gull'
 
 /** How a ranged motion's projectile flies. Damage comes from `resolveCombatHit`, like a swing. */
 export type ShotProfile = {
@@ -184,7 +184,7 @@ export function skillShotProfile(def: SkillDef): ShotProfile | undefined {
   const e = def.effect
   if (e.kind !== 'shot') return undefined
   return {
-    kind: def.id === 'crescent_slash' ? 'crescent' : def.cls === 'blade' ? 'sword' : def.cls === 'bow' ? 'arrow' : 'bolt', speed: e.speed, range: e.range, radius: 0.6, count: 1, spread: 0,
+    kind: def.id === 'deadeye' ? 'gull' : def.id === 'crescent_slash' ? 'crescent' : def.cls === 'blade' ? 'sword' : def.cls === 'bow' ? 'arrow' : 'bolt', speed: e.speed, range: e.range, radius: 0.6, count: def.id==='scatterburst'?5:1, spread: def.id==='scatterburst'?40:0,
     burst: e.variant === 'burst' ? e.radius : undefined, pierce: e.variant === 'pierce'
   }
 }

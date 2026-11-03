@@ -1,0 +1,1 @@
+Textures extracted from user-supplied POLYGON Particle FX Unity 2022.3 v1.4.1 by Synty. Licensed third-party assets, not original project artwork. Source prefab: FX_LightningStrike_01. Runtime is an SDK7 adaptation, not the Unity particle system. Keep source assets under the applicable Synty license.

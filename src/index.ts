@@ -1,3 +1,5 @@
+import { initializeBerserkerFx } from './berserkerFx'
+import { initializeStormFx } from './stormFx'
 // First, so every system added after it is timed (the developer panel's Systems readout).
 import { initializePerformance } from './performance'
 import { onSystemProfile, systemProfileText } from './sysProfile'
@@ -101,6 +103,8 @@ function initClient() {
     runSpeed: 6.5
   })
   initializeCombatFx()
+  initializeStormFx()
+  initializeBerserkerFx()
   initializeProjectiles()
   initializeLoot()
   initializeMultiplayer(false)

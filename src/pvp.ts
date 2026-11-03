@@ -1,25 +1,35 @@
-import { engine, executeTask, InputModifier } from '@dcl/sdk/ecs'
+import { pvpPathClear } from './shared/pvpMap'
+import { GuideInput, guideBearing, observePvpGuide, pvpGuide, resetPvpGuide } from './pvpGuidance'
+import { fxSound } from './combatFx'
+import { heroClassOf } from './heroClasses'
+import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
+import { BattleObject, BattleEvent, matchHealth, spawnPoint, canAttackObject } from './shared/pvpBattle'
+import { clearBattleView, renderBattleObjects, updateBattleGuideView } from './pvpBattleView'
+import { engine, executeTask, InputModifier, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { attackRange, CombatPose, facesCombatant, HeroAttackMotion, isRangedAttack } from './combatActions'
 import { COURTYARD } from './courtyard'
 import { loadDungeon } from './dungeon'
 import { snapCrawlerCameraToPlayer } from './dungeon/crawlerCamera'
-import { endPlayerDemonForm, getPlayerCombatPose, getPlayerVitals, setPlayerFacingOverride, setPlayerStepIn } from './playerCharacter'
+import { getPlayerCharacterState, resetPlayerMatchCombat, endPlayerDemonForm, getPlayerCombatPose, getPlayerVitals, setPlayerFacingOverride, setPlayerStepIn } from './playerCharacter'
 import { beginSceneTransition, sceneTransitionActive } from './sceneTransitionUi'
 import { knownHeroVitals } from './allyVitals'
 import { heroOwner, heroPosition, localAddress, remoteHeroes } from './multiplayer'
-import { onNet, sendNet } from './net'
+import { isSolo, onNet, sendNet } from './net'
 import { closeLobby } from './party'
 import { setPartyOverride } from './partyLookup'
 import { preparePlayerForCameraReturn } from './playerPlacement'
 import { applyCameraSetting } from './settings'
 import { HUB_LEVEL, PVP_LEVEL } from './shared/levels'
 import { AttackContext, setHealthOverride } from './roamingCombat'
-import { SkillDef } from './shared/skills'
+import { SkillDef, skillsFor } from './shared/skills'
 import { clearRemoteDemonForms } from './remotePlayers'
 
 export type PvpPhase = '' | 'countdown' | 'fight' | 'overtime' | 'round' | 'done'
 export type PvpState = {
+  revision: number
+  queue4: number
+  battle: string
   queue1: number
   queue2: number
   queuedMode: number
@@ -42,15 +52,56 @@ export type PvpState = {
 }
 
 const state: PvpState = {
-  queue1: 0, queue2: 0, queuedMode: 0, queueWait: 0, mode: 0, id: '', phase: '', round: 0, scoreA: 0, scoreB: 0,
+  revision: 0, queue4: 0, battle: '', queue1: 0, queue2: 0, queuedMode: 0, queueWait: 0, mode: 0, id: '', phase: '', round: 0, scoreA: 0, scoreB: 0,
   left: 0, boundary: 0, winner: 0, rematch: 0, members: [], teamA: [], teamB: [], activeIds: [], activeMatches: []
 }
 const phases = new Map<string, string>()
-const PVP_HEALTH = 120
 let initialized = false
 let appliedMatch = ''
 let placedRound = 0
 let controlsLocked = false
+
+type BattlePlayer = { id: string; connected: boolean; protected: boolean; shield: number; health: number; max: number; level: number; xp: number; boost: string; boostLeft: number; respawn: number; serial: number }
+let snapshotAge = 0
+export function pvpConnectionDelayed() { return pvpActive() && snapshotAge > 3 }
+let battlefield: { ready: number; events: BattleEvent[]; objects: BattleObject[]; players: BattlePlayer[]; clock: number } = { ready: 0, events: [], objects: [], players: [], clock: 0 }
+let respawnSerial = 0
+export function pvpGuideInput(): GuideInput {
+  return { key: `${state.id}:${state.round}`, phase: state.phase, clock: battlefield.clock, left: state.left,
+    team: state.teamA.includes(localAddress()) ? 1 : 2, scoreA: state.scoreA, scoreB: state.scoreB,
+    objects: battlefield.objects, player: myBattleProgress(), position: getPlayerCombatPose()?.position }
+}
+export function pvpGuideDirection(target: BattleObject) {
+  const p = getPlayerCombatPose()?.position
+  const camera = Transform.getOrNull(engine.CameraEntity)
+  if (!p) return ''
+  const dx = target.x - p.x, dz = target.z - p.z, meters = Math.round(Math.hypot(dx, dz))
+  if (meters < 3) return 'HERE'
+  if (!camera) return `${meters} m away`
+  const forward = Vector3.rotate(Vector3.Forward(), camera.rotation)
+  const right = Vector3.rotate(Vector3.Right(), camera.rotation)
+  return `${guideBearing(dx, dz, forward, right)} · ${meters} m`
+}
+
+export function getBattlefield() { return battlefield }
+export function myBattleProgress() { return battlefield.players.find(p => p.id === localAddress()) }
+export function pvpLevel() { return myBattleProgress()?.level ?? 1 }
+export function inPvpSpawn() {
+  const p = getPlayerCombatPose()?.position
+  return pvpActive() && !!p && Math.abs(p.z - 43) < 10 && (state.teamA.includes(localAddress()) ? p.x < 26 : p.x > 70)
+}
+export function claimPvpChest(id: string) { sendNet('pvpAct', { action: `chest:${id}` }) }
+export function nearestPvpChest(): BattleObject | undefined {
+  const p = getPlayerCombatPose()?.position
+  return p && battlefield.objects.find(o => o.kind === 'chest' && o.hp > 0 && Math.hypot(o.x - p.x, o.z - p.z) <= 2.8 &&
+    !battlefield.objects.some(m => m.id.startsWith(`monster:${o.id.split(':').slice(1).join(':')}:`) && m.hp > 0))
+}
+export function respawnInPvp(): boolean {
+  if (!pvpActive()) return false
+  const spawn = spawnFor(localAddress())
+  executeTask(async () => { await preparePlayerForCameraReturn(spawn.at, spawn.look); snapCrawlerCameraToPlayer() })
+  return true
+}
 
 export function getPvpState(): Readonly<PvpState> {
   return state
@@ -64,7 +115,7 @@ export function pvpFighting(): boolean {
   return pvpActive() && (state.phase === 'fight' || state.phase === 'overtime')
 }
 
-export function togglePvpQueue(mode: 1 | 2) {
+export function togglePvpQueue(mode: 4) {
   sendNet('pvpAct', { action: state.queuedMode === mode ? 'leave' : `queue${mode}` })
 }
 
@@ -92,10 +143,12 @@ function myTeam(): string[] {
 export function pvpOpponents(): string[] {
   if (!pvpActive()) return []
   const mine = myTeam()
-  return state.members.filter((id) => !mine.includes(id))
+  return [...state.members.filter((id) => !mine.includes(id)), ...battlefield.objects.filter(o => canAttackObject(o, state.teamA.includes(localAddress()) ? 1 : 2)).map(o => o.id)]
 }
 
 function targetPose(id: string): CombatPose | undefined {
+  const object = battlefield.objects.find(o => o.id === id)
+  if (object) return { position: Vector3.create(object.x, getPlayerCombatPose()?.position.y ?? COURTYARD.characterFloorY, object.z), facing: object.facing }
   const position = heroPosition(id)
   if (!position) return undefined
   for (const [entity, hero] of remoteHeroes()) {
@@ -107,9 +160,9 @@ function targetPose(id: string): CombatPose | undefined {
 function bestOpponent(attacker: CombatPose, range: number, minDot: number): { id: string; pose: CombatPose; distance: number } | undefined {
   let best: { id: string; pose: CombatPose; distance: number } | undefined
   for (const id of pvpOpponents()) {
-    if ((knownHeroVitals(id)?.health ?? 1) <= 0) continue
+    if (!battlefield.objects.some(o => o.id === id) && (knownHeroVitals(id)?.health ?? 1) <= 0) continue
     const pose = targetPose(id)
-    if (!pose) continue
+    if (!pose || !pvpPathClear(attacker.position, pose.position)) continue
     const dx = pose.position.x - attacker.position.x
     const dz = pose.position.z - attacker.position.z
     const distance = Math.hypot(dx, dz)
@@ -130,7 +183,8 @@ function skillRange(def: SkillDef): number {
 
 /** Called before the local swing: face and step toward the nearest opposing hero. */
 export function pvpAttackStart(motion: HeroAttackMotion, context: AttackContext): boolean {
-  if (!pvpFighting()) return false
+  if (!pvpActive()) return false
+  if (!pvpFighting()) return true
   const attacker = getPlayerCombatPose()
   if (!attacker || getPlayerVitals().health <= 0) return true
   if (context.skill) {
@@ -154,7 +208,8 @@ export function pvpAttackStart(motion: HeroAttackMotion, context: AttackContext)
 
 /** Called on the contact frame; the host independently checks this target and blow. */
 export function pvpAttackContact(motion: HeroAttackMotion, context: AttackContext): boolean {
-  if (!pvpFighting()) return false
+  if (!pvpActive()) return false
+  if (!pvpFighting()) return true
   const attacker = getPlayerCombatPose()
   if (!attacker || getPlayerVitals().health <= 0) return true
   if (context.skill) {
@@ -188,8 +243,7 @@ function spawnFor(id: string): { at: Vector3; look: Vector3 } {
   const teamA = state.teamA.includes(id)
   const team = teamA ? state.teamA : state.teamB
   const slot = Math.max(0, team.indexOf(id))
-  const x = teamA ? 31 : 65
-  const z = slot === 0 ? 35 : 51
+  const { x, z } = spawnPoint(teamA ? 1 : 2, slot)
   return {
     at: Vector3.create(x, COURTYARD.characterFloorY, z),
     look: Vector3.create(teamA ? 48 : 48, COURTYARD.characterFloorY + 1.2, z)
@@ -202,6 +256,7 @@ function placeForRound() {
   const spawn = spawnFor(localAddress())
   executeTask(async () => {
     try {
+      resetPlayerMatchCombat()
       endPlayerDemonForm()
       clearRemoteDemonForms()
       await preparePlayerForCameraReturn(spawn.at, spawn.look)
@@ -219,6 +274,7 @@ function enterArena() {
   placedRound = 0
   closeLobby()
   beginSceneTransition('THE ANTROM ARENA', async () => {
+    resetPlayerMatchCombat()
     loadDungeon(PVP_LEVEL.seed, PVP_LEVEL.style)
     applyCameraSetting()
     const spawn = spawnFor(localAddress())
@@ -231,6 +287,9 @@ function enterArena() {
 
 function returnToHall() {
   appliedMatch = ''
+  clearBattleView()
+  resetPvpGuide()
+  battlefield = { ready: 0, events: [], objects: [], players: [], clock: 0 }
   placedRound = 0
   setLocked(false)
   beginSceneTransition('THE HALL OF ANTROM', async () => {
@@ -257,7 +316,12 @@ function setLocked(locked: boolean) {
 }
 
 function applyState(msg: Omit<PvpState, 'phase'> & { phase: string }) {
+  if (!Number.isFinite(msg.revision) || msg.revision <= state.revision) return
+  let incoming = battlefield
+  try { if (msg.battle) incoming = JSON.parse(msg.battle) } catch { return }
+  snapshotAge = 0
   const was = state.id
+  const previousRound = state.round
   Object.assign(state, {
     ...msg,
     phase: (msg.phase === 'countdown' || msg.phase === 'fight' || msg.phase === 'overtime' || msg.phase === 'round' || msg.phase === 'done' ? msg.phase : '') as PvpPhase,
@@ -267,10 +331,19 @@ function applyState(msg: Omit<PvpState, 'phase'> & { phase: string }) {
     activeIds: msg.activeIds.map((id) => id.toLowerCase()),
     activeMatches: [...msg.activeMatches]
   })
+  battlefield = incoming
+  if (was !== state.id || previousRound !== state.round) respawnSerial = 0
+  if (state.id && observePvpGuide(pvpGuideInput(), skillsFor(heroClassOf(getPlayerCharacterState().characterId).id).map(s => s.name))) fxSound('reveal', 0.22)
+  if (state.id) {
+    setHealthOverride(matchHealth(pvpLevel()))
+    const serial = myBattleProgress()?.serial ?? 0
+    if (serial > respawnSerial) { respawnSerial = serial; respawnInPvp() }
+    if (was === state.id && !sceneTransitionActive()) renderBattleObjects(battlefield.objects, battlefield.clock, claimPvpChest, state.teamA.includes(localAddress()) ? 1 : 2, getPlayerCombatPose()?.position)
+  }
   phases.clear()
   for (let i = 0; i < state.activeIds.length; i++) phases.set(state.activeIds[i], state.activeMatches[i] ?? '')
   if (!was && state.id) {
-    setHealthOverride(PVP_HEALTH)
+    setHealthOverride(matchHealth(pvpLevel()))
     enterArena()
   } else if (was && !state.id) {
     setHealthOverride(undefined)
@@ -278,21 +351,24 @@ function applyState(msg: Omit<PvpState, 'phase'> & { phase: string }) {
   }
 }
 
-function update() {
+function update(dt: number) {
+  if (Number.isFinite(dt) && dt > 0) snapshotAge += dt
   // The transition owns the shared input lock until the Arena has fully appeared.
   if (sceneTransitionActive()) return
   if (!pvpActive()) {
     setLocked(false)
     return
   }
-  setLocked(state.phase !== 'fight' && state.phase !== 'overtime' && state.phase !== 'done')
+  setLocked(state.phase === 'countdown')
   if (state.phase === 'countdown') placeForRound()
+  const cue = pvpGuide(pvpGuideInput())
+  updateBattleGuideView(dt, state.phase === 'fight' && !myBattleProgress()?.respawn ? cue.target : undefined, cue.kind)
 }
 
 export function initializePvp() {
   if (initialized) return
   initialized = true
   setPartyOverride((id) => phases.get(id.toLowerCase()))
-  onNet('pvpState', applyState)
+  onNet('pvpState', (msg, ctx) => { if (isSolo() || ctx?.from === AUTH_SERVER_PEER_ID) applyState(msg) })
   engine.addSystem(update)
 }

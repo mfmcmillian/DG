@@ -1,3 +1,11 @@
+import { berserkerSupport, berserkerTier, berserkerCleave, berserkerSlam, berserkerWeapon, berserkerBuff, clearBerserkerFx } from './berserkerFx'
+import { frozenGround, sanctuary, stormRush, cataclysmStorm, cataclysmPulse } from './strikerCoreFx'
+import { thunderArc, auroraHeal, emberRushAura, winterVolley, winterImpact, chainLightning, healingPlus, mendPulse, renewalAura, spellweaveAura, meteorFall, meteorExplosion, surgeDome, fireRing, clearStrikerCoreFx } from './strikerCoreFx'
+import { showStrikerBuffSymbol, tickStrikerBuffSymbols, clearStrikerBuffSymbols } from './strikerBuffSymbols'
+import { strikerFx, clearStrikerFx } from './strikerFx'
+import { hunterBird, hunterDive, clearHunterBirds } from './hunterBird'
+import { HUNTER_MARK } from './shared/skills'
+import { scoutFx, clearScoutFx } from './scoutFx'
 import { vanguardFx, clearVanguardFx } from './vanguardFx'
 import { heavenbreakerLightning,clearHeavenbreakerLightning } from './heavenbreakerLightning'
 import { groundFracture,clearGroundFractures } from './groundFractureFx'
@@ -14,7 +22,8 @@ import { requiredSkillLevel, serverSkillEquipped } from './skillLoadouts'
 
 import { isMobile } from '@dcl/sdk/platform'
 import { countPerformance, gaugePerformance, peakPerformance } from './performance'
-import { sceneTransitionActive } from './sceneTransitionUi'
+import { beginSceneTransition, sceneTransitionActive } from './sceneTransitionUi'
+import { risingFilm, RISING_STAGE_TITLES } from './raid/risingFilms'
 import {
   ColliderLayer, EasingFunction, engine, Entity, GltfContainer, InputAction, InputModifier, inputSystem, LightSource, Material, MaterialTransparencyMode, MeshCollider,
   MeshRenderer, ParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_PlaybackState, pointerEventsSystem, PointerEventType, PointerLock,
@@ -41,6 +50,7 @@ import { clearProjectiles, launchShot, ProjectileTarget, setProjectileTargets, S
 import { BOG_GONG } from './dungeon/bogmaw'
 import { CRYPT_CIRCLE, LICH_NAME } from './dungeon/crypt'
 import { risingStages, YARD_CIRCLE } from './dungeon/barrowYard'
+import { risingCryptStages } from './dungeon/risingCrypt'
 import { risingAddsPerRaise, risingAt, risingChapter } from './shared/gravewatch'
 import { BogTrapHost, buildBogTraps, clearBogTraps, createBogTrapHost, presentBogTrapFx, tickBogTraps, tickBogTrapsHost } from './bogTraps'
 import { buildCoastTraps, clearCoastTraps, CoastTrapHost, createCoastTrapHost, presentCoastTrapFx, tickCoastTraps, tickCoastTrapsHost } from './coastTraps'
@@ -60,7 +70,7 @@ import {
   setPlayerAttackContactHandler, setPlayerAttackStartHandler, setPlayerEnemyWithinHandler, setPlayerFacingOverride, setPlayerStepIn
 } from './playerCharacter'
 import { clearRemoteDemonForms, presentRemoteDemonForm, presentRemoteHeal, presentRemoteHit, presentRemoteRevive, presentRemoteShot } from './remotePlayers'
-import { applyBuff, buffMight, healHero, heroMaxHealth, noteBuff, DUNGEON_RECOVER_SECONDS, RAID_RECOVER_SECONDS, RECOVER_SECONDS, strikeHero } from './heroVitals'
+import { activeBuffs, heroHealth, applyBuff, buffMight, healHero, reviveHero, heroMaxHealth, noteBuff, DUNGEON_RECOVER_SECONDS, RAID_RECOVER_SECONDS, RECOVER_SECONDS, strikeHero } from './heroVitals'
 import { isDungeonFloor } from './dungeon'
 import { sendNet } from './net'
 import { movePlayerToSpawn } from './playerPlacement'
@@ -68,7 +78,7 @@ import { DungeonState, getDungeonState, onDungeonLoaded } from './dungeon'
 import { cellCenter, DungeonStyle, gridOrigin, StyleId, STYLES, styleGeneratorOptions } from './dungeon/config'
 import { chestTag, DOOR_OPENINGS, KIT, openedChestId } from './dungeon/kit'
 import { edgeMidpoint, sideInward, sideYaw } from './dungeon/layout'
-import { Archetype, risingRoster, Roster, rosterFor } from './dungeon/rosters'
+import { Archetype, RISING_BOSSES, risingRoster, Roster, rosterFor } from './dungeon/rosters'
 import { Dungeon, generateDungeon, RoomKind, Side } from './dungeon/generator'
 import { authoredLayout, isCryptKit, stagesFor } from './dungeon/layouts'
 import { Stage, stageAtCell, StageGun, WAVE_GAP_SECONDS, wavePlaces, WaveUnit } from './dungeon/stages'
@@ -94,7 +104,7 @@ import { newGearUid } from './shared/gearBag'
 import { AttackContext, maxHealth } from './roamingCombat'
 import { tapWorldControlsEnabled } from './settings'
 import { noteAllyHealth } from './allyVitals'
-import { pvpActive, pvpAttackContact, pvpAttackStart, pvpEnemyWithin } from './pvp'
+import { respawnInPvp, pvpActive, pvpAttackContact, pvpAttackStart, pvpEnemyWithin } from './pvp'
 import {
   allFighters, EnemyFxNet, EnemySnap, heroArmorAffixOf, heroArmorLevelOf, heroArmorRankOf, heroCharacters, HeroHit, heroMembers, heroLoadout, heroPosition, heroWeapon, heroWeaponAffix, heroWeaponLevel, heroWeaponRank, ImpactNet, isHeadless, isHost, localAddress, NetFighter, publishEnemies,
   publishEnemyFx, publishHitEnemy, publishHitSkill, publishImpact, publishLoot, publishRespawn, publishShot, publishSkillCast, setMultiplayerHandlers
@@ -169,6 +179,8 @@ type Enemy = CombatPose & {
   fuse: number
   exploded: boolean
   /** Anchored boss: seconds to the next hellfire, and the one marked and burning down. */
+  risingPhase?: number
+  risingBarrage?: Array<{ at: Vector3; age: number; announced: boolean }>
   hellfireIn: number
   hellfire?: { at: Vector3; age: number }
   /** Coast: the stage gun this gunner mans (an index into the stage's `guns`; -1 for everyone else). */
@@ -212,7 +224,7 @@ export function enemyPreloadAssets(styleId: StyleId = 'open'): string[] {
   const archetypes = [roster.striker, roster.scout, roster.guard, roster.boss]
   for (const extra of [roster.posted, roster.archer, roster.bomber, roster.shaman, roster.totem, roster.beast, roster.gunner, roster.tentacle, roster.mate]) if (extra) archetypes.push(extra)
   // The yard is the Rising's arena too: this chapter's master downloads with it.
-  if (styleId === 'yard') archetypes.push(risingRoster(risingChapter(risingAt(Date.now()).start)).boss)
+  if (styleId === 'yard' || styleId === 'crypt') archetypes.push(...RISING_BOSSES)
   const paths: string[] = []
   for (const archetype of archetypes) {
     paths.push(...equipmentModelPaths(archetype.characterId, archetypeLoadout(archetype), archetype.role === 'boss' ? BOSS_APPEARANCE : undefined))
@@ -450,6 +462,7 @@ export function initializeDungeonEnemies() {
       applyHeroHit(hit)
     },
     heal: (id, amount, health) => {
+      if(!isHeadless()&&amount>0&&samePhase(id)){const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);const pos=follow();if(pos)healingPlus(pos,follow)}
       if (id === localAddress()) healPlayer(amount, health)
       else {
         noteAllyHealth(id, health)
@@ -571,7 +584,7 @@ export function tuneRunBoss(party: string, maxHealth: number, damageMul: number)
   for (const e of s.enemies) {
     if (!e.boss || e.dead) continue
     const share = e.maxHealth > 0 ? e.health / e.maxHealth : 1
-    e.maxHealth = Math.max(1, Math.round(maxHealth))
+    e.maxHealth = Math.max(1, Math.round(maxHealth * (s.gauntlet?.stages[e.stage]?.risingHealthShare ?? 1)))
     e.health = Math.max(1, Math.round(e.maxHealth * share))
   }
 }
@@ -585,7 +598,7 @@ export function holdRun(party: string, seconds: number) {
 /** Host: the run's boss, for the raid HUD and the logs. */
 export function runBoss(party: string): { name: string; health: number; max: number; awake: boolean; dead: boolean } | undefined {
   const s = simFor(party)
-  const boss = s?.enemies.find((e) => e.boss)
+  const boss = s?.enemies.find((e) => e.boss && !e.dead && !e.asleep) ?? s?.enemies.find((e) => e.boss && !e.dead) ?? s?.enemies.filter((e) => e.boss).pop()
   if (!boss) return undefined
   return { name: boss.archetype.name, health: boss.health, max: boss.maxHealth, awake: !boss.asleep, dead: boss.dead }
 }
@@ -676,11 +689,17 @@ function createSim(
   // A ladder run's `crowd` is the party that walked in; the Rising's is the server's crowd, sized its own way below.
   const rising = party === RISING_PARTY
   const band = rising || party === RAID_PARTY ? { extra: 0, health: 1, damage: 1 } : partyScaling(crowd)
+  // The first Easy dungeon is an onboarding run, including its Warden and Warlord.
+  // Apply on both host and client; never change global Easy or event balance.
+  const beginner = !rising && party !== RAID_PARTY && level.id === 0 && diff.id === 0
+  const soloHelp = beginner && crowd <= 1 ? 0.8 : 1
+  const beginnerHealth = beginner ? 0.45 * soloHelp : 1
+  const beginnerDamage = beginner ? 0.25 * soloHelp : 1
   const s: Sim = {
     party, level, diff, dungeon, style, enemies: [],
     blockedEdges: new Set(), doorEdges: new Set(),
     graceSeconds: 1.2, paused: true, bossDropGiven: false, snapshotAge: 0, fullSnapshotAge: 3, lastSnapshots: new Map(),
-    damageScale: level.damage * diff.damage * band.damage, coinScale: level.coins * diff.coins,
+    damageScale: level.damage * diff.damage * band.damage * beginnerDamage, coinScale: level.coins * diff.coins,
     slain: 0, won: false, lost: false, traps: [], zones: [], summons: [], shells: [], bursts: [], chests: []
   }
   indexEdges(s)
@@ -695,10 +714,10 @@ function createSim(
   if (style.id === 'coast') s.coastTraps = createCoastTrapHost()
   const previous = sim
   sim = s
-  const healthScale = level.health * diff.health * band.health
-  // The Rising is the yard's sealed Lychgate followed by the Demon, both sized to the crowd (src/dungeon/barrowYard.ts).
+  const healthScale = level.health * diff.health * band.health * beginnerHealth
+  // Chapter IV reuses the Crypt map with event-only waves; earlier chapters retain the yard.
   const roster = rising ? risingRoster(chapter) : rosterFor(style.id)
-  const stages = rising ? risingStages(risingAddsPerRaise(crowd)) : sizedStages(stagesFor(style.id), crowd)
+  const stages = rising ? (chapter >= 4 ? risingCryptStages(crowd) : risingStages(risingAddsPerRaise(crowd))) : sizedStages(stagesFor(style.id), crowd)
   if (stages) {
     spawnGauntlet(s, stages, roster, healthScale, diff.extra + band.extra)
     sim = previous ?? s
@@ -751,7 +770,7 @@ function wardenOf(roster: Roster, name: string): Archetype {
 
 function unitArchetype(unit: WaveUnit, roster: Roster, stage: Stage): Archetype {
   switch (unit) {
-    case 'boss': return roster.boss
+    case 'boss': return stage.risingChapter ? risingRoster(stage.risingChapter).boss : roster.boss
     case 'warden': return wardenOf(roster, stage.name.replace(/^The /, ''))
     case 'guard': return roster.guard
     case 'scout': return roster.scout
@@ -827,6 +846,9 @@ function spawnGauntlet(s: Sim, stages: readonly Stage[], roster: Roster, healthS
         const e = spawnEnemy(home, archetype, unit === 'boss', !early.has(si) || (isMobile() && (wi > 0 || si !== Math.min(...early))))
         e.maxHealth = Math.round(archetype.health * healthScale)
         e.health = e.maxHealth
+        if (s.party === RISING_PARTY && stage.risingChapter && unit === 'totem') {
+          e.archetype = { ...e.archetype, name: 'Soul Anchor' }
+        }
         e.asleep = true
         e.stage = si
         e.wave = wi
@@ -1061,9 +1083,22 @@ function tickStage(s: Sim, si: number, dt: number, fighters: NetFighter[]) {
       g.hold -= dt
       return
     }
-    const inside = fighters.some((f) => f.health > 0 && stageAtCell(g.stages, simCell(f.position.x, f.position.z).cx, simCell(f.position.x, f.position.z).cy) === si)
+    const rect = g.stages[si].rect
+    const inside = fighters.some((f) => {
+      const { cx, cy } = simCell(f.position.x, f.position.z)
+      return f.health > 0 && cx >= rect.x && cx < rect.x + rect.w && cy >= rect.y && cy < rect.y + rect.h
+    })
     if (!inside) return
     const stage = g.stages[si]
+    if (s.party === RISING_PARTY && (stage.risingChapter ?? 0) > 1) {
+      if (g.introAt[si] === undefined) {
+        // Eight-second film plus bounded loading and title card; no enemies wake during it.
+        g.introAt[si] = elapsed + 30
+        emitEnemyFx({ kind: 'rising_stage', i: -1, j: stage.risingChapter!, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, r: 0 })
+        return
+      }
+      if (elapsed < g.introAt[si]) return
+    }
     if (stage.intro === 'kraken') {
       // The Kraken shows itself first: its arms come up all over the islet for the party to see, and only then does it fight.
       if (g.introAt[si] === undefined) {
@@ -1696,7 +1731,7 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
     }
     // The verdict: the Warlord fell, or nobody in the party is left standing.
     if (!sim.won && !sim.lost && enemies.length > 0) {
-      if (enemies.some((e) => e.boss && e.dead)) sim.won = true
+      if (enemies.some((e) => e.boss) && (sim.party === RISING_PARTY ? enemies.filter((e) => e.boss).every((e) => e.dead) : enemies.some((e) => e.boss && e.dead))) sim.won = true
       // An arena with nobody in it yet (the Rising's, before the move) is not a wipe.
       else if (sim.party !== HUB && fighters.length > 0 && fighters.every((f) => f.health <= 0)) sim.lost = true
     }
@@ -2232,7 +2267,7 @@ function detonate(e: Enemy, radius: number, fighters: NetFighter[]) {
 
 /** Host: a blow on an enemy from something other than a hero (a goblin's bomb). */
 function hurtEnemy(e: Enemy, damage: number) {
-  e.health = Math.max(0, e.health - damage)
+  e.health = Math.max(0, e.health - risingDamage(e, damage))
   if (e.health === 0) {
     e.swing = undefined
     e.slamming = false
@@ -2346,6 +2381,34 @@ function presentEnemyFx(fx: EnemyFxNet) {
   if (isHeadless()) return
   const at = Vector3.create(fx.x, fx.y, fx.z)
   switch (fx.kind) {
+    case 'rising_phase': {
+      const boss = sim?.enemies[fx.i]
+      const messages: Record<number, string> = {
+        2: 'SOUL SHIELD: destroy both Soul Anchors!',
+        3: 'SHIELD BROKEN: strike now!',
+        4: 'THE LAST SEAL BREAKS! Dodge the final storm!'
+      }
+      showNotice(messages[fx.j] ?? '', 5)
+      if (boss) raidRaiseFx(boss.position)
+      fxSound(fx.j === 4 ? 'roar' : 'gong', 0.8)
+      return
+    }
+    case 'rising_stage': {
+      const film = ({ 2: 'gargoyle', 3: 'lich', 4: 'gravekeeper' } as Record<number, string>)[fx.j]
+      if (film) beginSceneTransition('', () => undefined, {
+        videoUrl: risingFilm(film), videoSeconds: 8,
+        chapter: { eyebrow: 'THE RISING / ' + fx.j + ' OF 4', title: RISING_STAGE_TITLES[fx.j] ?? 'The Rising',
+          lines: ['Your party has recovered. Prepare for the next master.'], seconds: 3 }
+      })
+      return
+    }
+
+    case 'hunter_mark': {
+      const scene=clientSim
+      hunterBird(fx.tx,()=>{const enemy=scene?.enemies[fx.i];return scene===clientSim&&enemy&&!enemy.dead&&!enemy.returningHome?Vector3.clone(enemy.position):undefined},fx.r)
+      return
+    }
+    case 'hunter_dive': hunterDive(fx.tx,fx.j===0); return
     case 'arrow':
     case 'venom': {
       const to = Vector3.create(fx.tx, fx.ty, fx.tz)
@@ -3188,7 +3251,7 @@ function applyRemoteHit(id: string, index: number, motion: string, finisher: boo
   const cid = heroCharacters((owner) => owner === id)[0]
   if (!heroClassMotionAllowed(id, cid, attack)) return
   // The weapon is read off the hero's synced body: the client never states its own damage.
-  const hit = { finisher, weapon: weaponStats(heroWeapon(id), true, heroWeaponRank(id), heroWeaponLevel(id), heroWeaponAffix(id)), might: hostMight(id, cid) }
+  const hit = { finisher, owner:id, weapon: weaponStats(heroWeapon(id), true, heroWeaponRank(id), heroWeaponLevel(id), heroWeaponAffix(id)), might: hostMight(id, cid) }
   applyPlayerHit(attacker, e, attack, hit)
   const wide = isHeavyMotion(attack) || finisher
   for (const other of cleaveFrom(attacker, e, attack, wide)) {
@@ -3235,7 +3298,7 @@ function enemySnaps(all = false): EnemySnap[] {
   const enemies = sim?.enemies ?? []
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]
-    if (!all && (e.asleep || (e.dead && e.deadSeconds > 3))) continue
+    if (!all && ((e.asleep && !e.dead) || (e.dead && e.deadSeconds > 3))) continue
     out.push({ i, x: e.position.x, z: e.position.z, f: e.facing, h: e.health, m: e.motion, dead: e.dead, engaged: e.engaged, a: !e.asleep })
   }
   return out
@@ -3248,7 +3311,7 @@ function heroClassMotionAllowed(id: string, cid: string | undefined, motion: Her
 }
 
 function applyPlayerHit(
-  attacker: CombatPose, e: Enemy, motion: HeroAttackMotion, context: { finisher: boolean; weapon: WeaponModifiers; might: number }
+  attacker: CombatPose, e: Enemy, motion: HeroAttackMotion, context: { finisher: boolean; weapon: WeaponModifiers; might: number; owner?: string }
 ) {
   // A blow from inside the territory starts the fight. One from beyond the leash (an
   // arrow from the next room) only provokes: the enemy answers at its edge, and the
@@ -3266,7 +3329,8 @@ function applyPlayerHit(
   const dealt = withMight(hit.damage, context.might)
   const warded = e.archetype.kind !== 'totem' && nearestTotem(e) !== undefined
   const damage = armored ? Math.max(1, Math.round(dealt * 0.55)) : warded ? Math.max(1, Math.round(dealt * TOTEM_WARD)) : dealt
-  e.health = Math.max(0, e.health - damage)
+  const birdDamage=motion==='bow_shoot'||motion==='bow_volley'?consumeHunterMark(context.owner??localAddress(),e,context.weapon,context.might):0
+  e.health = Math.max(0, e.health - risingDamage(e, damage + birdDamage))
   // The clash carries: anyone idle within earshot turns toward it (the heavy blows further).
   hearNoise(attacker, heavy || context.finisher ? HEAR_RANGE * 1.3 : HEAR_RANGE, e)
   if (e.health === 0) {
@@ -3514,13 +3578,16 @@ function shootWithSkill(def: SkillDef, e: Extract<SkillDef['effect'], { kind: 's
   }
   const simAtLaunch = sim
   const chained = new Set<number>()
+  const fanHits = new Set<number>()
   launchShot({
-    origin, yaw, pitch, profile, motion: def.motion as HeroAttackMotion, finisher: false,
+    origin, yaw, pitch, profile, skillId: (def.cls==='bow'||def.cls==='magic')?def.id:undefined, motion: def.motion as HeroAttackMotion, finisher: false,
     onHit: (t, at) => {
       if (simAtLaunch !== clientSim || !clientSim || clientSim.paused || defeated) return
       sim = clientSim
+      if(def.id==='scatterburst'){if(fanHits.has(t.index))return;fanHits.add(t.index)}
       landSkillShot(def, t, at, attacker)
       if (e.variant === 'chain' && !chained.size) {
+        def.id==='thunder_chain'?thunderArc(origin,at):chainLightning(origin,at)
         chained.add(t.index)
         chainFrom(def, e, t, at, attacker, chained)
       }
@@ -3532,6 +3599,7 @@ function shootWithSkill(def: SkillDef, e: Extract<SkillDef['effect'], { kind: 's
 /** A skill's projectile reached a body: present the blow and put it on the host's path. */
 function landSkillShot(def: SkillDef, t: ProjectileTarget, at: Vector3, attacker: CombatPose) {
   if (!sim) return
+  if(def.cls==='magic')strikerFx(def.id,at,def.effect.kind==='shot'?(def.effect.radius??.6):.6,.5)
   const shooter = getPlayerCombatPose() ?? attacker
   if (t.index < 0) {
     const dummy = trainingTargets()[trainingIndex(t.index)]
@@ -3569,7 +3637,7 @@ function chainFrom(
     if (!best) break
     hit.add(best.index)
     const to = Vector3.create(best.position.x, best.position.y + Math.min(1.2, best.height * 0.6), best.position.z)
-    fxChainArc(lastAt, to)
+    def.id==='thunder_chain'?thunderArc(lastAt,to,(n+1)*.07):fxChainArc(lastAt,to)
     landSkillShot(def, best, to, attacker)
     last = best
     lastAt = to
@@ -3578,17 +3646,31 @@ function chainFrom(
 
 /** The arc between two chained bodies: a run of sparks along the line. */
 function fxChainArc(from: Vector3, to: Vector3) {
-  const steps = Math.max(2, Math.ceil(Vector3.distance(from, to) / 0.7))
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps
-    fxMagicBurst(Vector3.create(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + Math.sin(t * Math.PI) * 0.3, from.z + (to.z - from.z) * t),
-      Color4.create(0.55, 0.75, 1, 1), 0.3)
-  }
-  fxSound('swing_heavy', 0.35)
+  chainLightning(from,to)
+  fxSound('swing_heavy',.25)
+}
+
+// One mark per Scout. Enemy identity prevents marks leaking into another run.
+const hunterMarks=new Map<string,{enemy:Enemy;until:number;charges:number}>()
+function hunterKey(owner:string){let h=0;for(let i=0;i<owner.length;i++)h=(Math.imul(h,31)+owner.charCodeAt(i))|0;return h}
+function setHunterMark(owner:string,enemy:Enemy){
+ for(const [id,m] of hunterMarks)if(m.until<=elapsed||m.enemy.dead)hunterMarks.delete(id)
+ hunterMarks.set(owner,{enemy,until:elapsed+HUNTER_MARK.seconds,charges:HUNTER_MARK.charges})
+ emitEnemyFx({kind:'hunter_mark',i:enemyIndex(enemy),j:3,x:enemy.position.x,y:enemy.position.y,z:enemy.position.z,tx:hunterKey(owner),ty:0,tz:0,r:HUNTER_MARK.seconds})
+}
+function consumeHunterMark(owner:string,enemy:Enemy,weapon:WeaponModifiers,might:number){
+ const mark=hunterMarks.get(owner)
+ if(!mark)return 0
+ if(mark.until<=elapsed||mark.enemy.dead||mark.enemy.returningHome){hunterMarks.delete(owner);return 0}
+ if(mark.enemy!==enemy||mark.charges<=0)return 0
+ mark.charges--
+ emitEnemyFx({kind:'hunter_dive',i:enemyIndex(enemy),j:mark.charges,x:enemy.position.x,y:enemy.position.y,z:enemy.position.z,tx:hunterKey(owner),ty:0,tz:0,r:0})
+ if(mark.charges===0)hunterMarks.delete(owner)
+ return withMight(resolveSkillHit(HUNTER_MARK.diveMult,0,0,false,weapon).damage,might)
 }
 
 /** Host: a skill's blow on an enemy, from a strike's arc, a shot, or a zone's tick. */
-function applySkillHit(attacker: CombatPose, e: Enemy, def: SkillDef, context: { weapon: WeaponModifiers; might: number }) {
+function applySkillHit(attacker: CombatPose, e: Enemy, def: SkillDef, context: { weapon: WeaponModifiers; might: number; owner?: string }) {
   if (inTerritory(e, attacker)) e.engaged = true
   else if (!e.engaged) {
     e.provoked = PROVOKED_SECONDS
@@ -3598,7 +3680,10 @@ function applySkillHit(attacker: CombatPose, e: Enemy, def: SkillDef, context: {
   const guarded = e.blocking && facesCombatant(e, attacker, 0.1)
   const hit = skillHit(def, guarded, context.weapon)
   // Skills carry a heavy's weight: hyper armour does not blunt them.
-  e.health = Math.max(0, e.health - withMight(hit.damage, context.might))
+  const owner=context.owner??localAddress()
+  const birdDamage=def.cls==='bow'&&def.effect.kind==='shot'&&def.id!=='deadeye'?consumeHunterMark(owner,e,context.weapon,context.might):0
+  e.health = Math.max(0, e.health - risingDamage(e, withMight(hit.damage, context.might) + birdDamage))
+  if(def.id==='deadeye'&&e.health>0)setHunterMark(owner,e)
   if (e.health === 0) {
     kill(e)
     return
@@ -3646,7 +3731,7 @@ function applyRemoteSkillHit(id: string, index: number, skill: string) {
   if (reach === 0 || combatDistance(attacker, e) > reach) return
   if (Math.abs(attacker.position.y - e.position.y) > COMBAT_RULES.maximumVerticalReach + (eff.kind === 'shot' ? 2 : 0.5)) return
   if (!claimSkillHit(id, def)) return
-  applySkillHit(poseToward(attacker.position, e.position), e, def, { weapon: weaponStats(heroWeapon(id), true, heroWeaponRank(id), heroWeaponLevel(id), heroWeaponAffix(id)), might: hostMight(id, cid) })
+  applySkillHit(poseToward(attacker.position, e.position), e, def, { owner:id, weapon: weaponStats(heroWeapon(id), true, heroWeaponRank(id), heroWeaponLevel(id), heroWeaponAffix(id)), might: hostMight(id, cid) })
 }
 
 /** Host: a blow belongs to a cast the hero made recently, and that cast has blows left to give. */
@@ -3654,7 +3739,7 @@ function claimSkillHit(id: string, def: SkillDef): boolean {
   const rec = casts.get(`${id}|${def.id}`)
   if (!rec || elapsed - rec.at > CAST_CLAIM_SECONDS) return false
   const eff = def.effect
-  const limit = eff.kind === 'strike' ? (eff.all ? 16 : 2) : eff.kind === 'shot' ? (eff.variant === 'chain' ? (eff.chain ?? 0) + 1 : 16) : 0
+  const limit = def.id==='deadeye'?1:eff.kind === 'strike' ? (eff.all ? 16 : 2) : eff.kind === 'shot' ? (eff.variant === 'chain' ? (eff.chain ?? 0) + 1 : 16) : 0
   if (rec.hits >= limit) return false
   rec.hits++
   return true
@@ -3670,8 +3755,9 @@ function hostSkillCast(id: string, def: SkillDef, x: number, z: number, yaw: num
   casts.set(key, { at: elapsed, hits: 0 })
   const e = def.effect
   if (e.kind === 'aura') {
-    const targets = e.target === 'self' ? [id] : partyNear(id, e.radius)
+    const targets = e.target === 'self' ? [id] : e.wholeParty ? [id, ...allFighters().filter(f => f.address !== id && !!partyOf(id) && partyOf(f.address) === partyOf(id)).map(f => f.address)] : partyNear(id, e.radius)
     for (const t of targets) {
+      if (e.revive) reviveHero(t, true)
       if (e.heal > 0) healHero(t, Math.max(e.heal, Math.round(heroMaxHealth(t)*(e.healPercent??0))))
       if (e.seconds > 0 && (e.might !== 1 || e.toughness !== 1)) applyBuff(t, def.id, e.might, e.toughness, e.seconds)
     }
@@ -3681,6 +3767,7 @@ function hostSkillCast(id: string, def: SkillDef, x: number, z: number, yaw: num
     const here = heroPosition(id)
     // The circle lands within the skill's aim of the caster, or not at all.
     if (here && Math.hypot(x - here.x, z - here.z) > e.aimRange + 3) return
+    if (e.movement) applyBuff(id, def.id, 1, 1, e.seconds)
     s.zones.push({
       def, x, z, ticksLeft: e.ticks, interval: e.ticks > 1 ? e.seconds / (e.ticks - 1) : 0,
       // An aimed circle is a telegraph first; a slam lands with the blow.
@@ -3803,6 +3890,17 @@ function tickZones(dt: number) {
     const z = sim.zones[i]
     z.timer -= dt
     if (z.timer > 0) continue
+    // Preserve elapsed remainder for Striker's timed fields, matching the
+    // client timeline instead of adding one frame of delay to every pulse.
+    if (z.def.cls === 'magic') {
+      while (z.timer <= 0 && z.ticksLeft > 0) {
+        zoneTick(z)
+        z.ticksLeft--
+        if (z.ticksLeft > 0) z.timer += z.interval
+      }
+      if (z.ticksLeft <= 0) sim.zones.splice(i, 1)
+      continue
+    }
     zoneTick(z)
     z.ticksLeft--
     if (z.ticksLeft <= 0) sim.zones.splice(i, 1)
@@ -3851,6 +3949,7 @@ function presentHostHit(party: string, at: Vector3, damage: number) {
 const ZONE_TELEGRAPH = 0.35
 
 type ZoneFx = {
+  winterLaunched?: number
   def: SkillDef
   at: Vector3
   decal: Decal
@@ -3863,12 +3962,17 @@ const zoneFx: ZoneFx[] = []
 
 function clearZoneFx() {
   clearVanguardFx()
+  clearScoutFx()
+  clearStrikerFx()
+  clearHunterBirds()
   clearGroundFractures()
   clearHeavenbreakerLightning()
   for (const z of zoneFx) destroyDecal(z.decal)
   zoneFx.length = 0
   for (const aura of buffAuras) destroyDecal(aura.decal)
   buffAuras.length = 0
+  clearStrikerBuffSymbols()
+  clearStrikerCoreFx(); clearBerserkerFx()
   lineFx.length = 0
   for(const blade of vanguardBladeFx)engine.removeEntity(blade.entity)
   vanguardBladeFx.length=0
@@ -3891,6 +3995,7 @@ function presentSkillCast(id: string, def: SkillDef, at: Vector3, yaw: number) {
 }
 
 function presentVanguardStrike(def:SkillDef,at:Vector3,yaw:number){
+ if(def.cls==='heavy'&&def.effect.kind==='strike')berserkerCleave(at,yaw,def.effect.range,berserkerTier(def.level),def.effect.arc)
  if(def.id==='lunge')vanguardFx('thrust',at,3,yaw,.3)
  if(def.id==='whirlwind')vanguardFx('sweep',at,2.7,yaw,.5)
  if(def.id==='crushing_blow')vanguardFx('impact',Vector3.create(at.x+Math.sin(yaw)*1.8,at.y,at.z+Math.cos(yaw)*1.8),1.2,yaw,.4)
@@ -3902,6 +4007,7 @@ function skillColor(def: SkillDef): Color4 {
 
 function presentZone(def: SkillDef, at: Vector3, mine: boolean) {
   if (def.effect.kind !== 'zone') return
+  if(def.id==='meteor_strike')meteorFall(at,ZONE_TELEGRAPH)
   const decal = createDecal(def.id === 'fire_circle' ? 'crack' : def.effect.at === 'self' ? 'disc' : 'ring')
   zoneFx.push({ def, at: Vector3.clone(at), decal, age: 0, ticked: 0, mine })
   if(def.id==='heavenbreaker')spawnVanguardBlade(at,Math.PI/4,2.25,true,def.effect.seconds+0.6)
@@ -4087,12 +4193,13 @@ function tickZoneFx(dt: number) {
     const start = e.kind === 'drain' || e.at === 'aim' ? ZONE_TELEGRAPH : 0
     const interval = e.ticks > 1 ? e.seconds / (e.ticks - 1) : 0
     const total = start + interval * (e.ticks - 1) + 0.6
+    if(z.def.id==='frost_nova'){while((z.winterLaunched??0)<e.ticks&&z.age>=interval*(z.winterLaunched??0)){const remaining=start+interval*(z.winterLaunched??0)-z.age;if(remaining>0)winterVolley(z.at,e.radius,remaining);z.winterLaunched=(z.winterLaunched??0)+1}}
     while (z.ticked < e.ticks && z.age >= start + interval * z.ticked) {
       zoneTickFx(z)
       z.ticked++
     }
     const c = skillColor(z.def)
-    updateDecal(z.decal, z.def.id!=='steel_tempest' && (z.def.id!=='heavenbreaker' || z.age < start) && z.age < total, z.at, e.radius, Math.min(1, z.age / Math.max(0.01, total - 0.6)), Color3.create(c.r, c.g, c.b))
+    updateDecal(z.decal, ((z.def.cls!=='bow'&&z.def.cls!=='magic'&&z.def.cls!=='heavy') || z.age < start) && z.def.id!=='steel_tempest' && (z.def.id!=='heavenbreaker' || z.age < start) && z.age < total, z.at, e.radius, Math.min(1, z.age / Math.max(0.01, total - 0.6)), Color3.create(c.r, c.g, c.b))
     if (z.age >= total) {
       destroyDecal(z.decal)
       zoneFx.splice(i, 1)
@@ -4145,21 +4252,39 @@ function zoneTickFx(z: ZoneFx) {
       fxSound('slam',.75)
       break
     case 'ground_slam':
-      fxSlam(z.at, e.radius)
-      kickCrawlerCamera(Vector3.create(0, -0.35, 0))
+    case 'faultbreaker':
+    case 'seismic_crash':
+    case 'worldbreaker':
+      berserkerWeapon(z.at,berserkerTier(z.def.level),.7)
+      berserkerSlam(z.at,e.radius,berserkerTier(z.def.level))
+      fxSound('slam',.75)
       break
+    case 'pinning_volley':
+    case 'starfall_volley':
+    case 'skybreaker':
     case 'arrow_rain': {
-      // A volley out of the sky: arrows for show, falling onto the circle.
-      const profile = shotProfile('scout', 'bow_shoot')
-      for (let n = 0; n < 5 && profile; n++) {
-        const a = Math.random() * Math.PI * 2
-        const r = Math.random() * e.radius * 0.9
-        const from = Vector3.create(z.at.x + Math.sin(a) * r, z.at.y + Math.min(COURTYARD.wallHeight - 0.25, 5), z.at.z + Math.cos(a) * r)
-        launchShot({ origin: from, yaw: a, pitch: -Math.PI / 2 + 0.02, profile: { ...profile, range: 6, speed: 24 }, motion: 'bow_shoot', finisher: false })
-      }
+      scoutFx(z.def.id,z.at,e.radius,z.def.id==='pinning_volley'?1.1:.75,z.ticked)
+      if(z.def.id==='skybreaker'&&z.ticked===0)scoutFx('skybow',z.at,1,e.seconds+.1)
+      fxSound(z.def.id==='skybreaker'&&z.ticked===0?'slam':'bow',z.def.id==='skybreaker'?.65:.3)
       break
     }
+    case 'meteor_strike':
+      meteorExplosion(z.at,e.radius)
+      fxSound('slam',.9)
+      break
+    case 'frost_nova':
+      if(z.ticked===0)frozenGround(z.at,e.radius,e.seconds)
+      winterImpact(z.at,e.radius)
+      fxSound('swing_heavy',.45)
+      break
+    case 'winterfall':
+    case 'cataclysm':
+      if(z.ticked===0)cataclysmStorm(z.at,e.radius,e.seconds)
+      cataclysmPulse(z.at,e.radius,z.ticked===0)
+      fxSound('slam',.6)
+      break
     case 'fire_circle':
+      if(z.ticked===0)fireRing(z.at,e.radius,e.seconds)
       for (let n = 0; n < 6; n++) {
         const a = Math.random() * Math.PI * 2
         const r = Math.random() * e.radius
@@ -4188,6 +4313,17 @@ function zoneTickFx(z: ZoneFx) {
 function presentAura(def: SkillDef, at: Vector3,owner=localAddress()) {
   if (def.effect.kind !== 'aura') return
   const c = skillColor(def)
+  if(def.cls==='heavy'){
+    if(def.effect.target==='party'){
+      berserkerSupport(at,berserkerTier(def.level))
+      for(const id of partyNear(owner,def.effect.radius)){
+        const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id)
+        const pos=follow();if(pos&&def.effect.heal>0)healingPlus(pos,follow)
+      }
+    }
+    fxSound(def.effect.heal>0?'heal':'roar',.6)
+    return
+  }
   if(def.cls==='blade'){
     const targets=def.effect.target==='party'?partyNear(owner,def.effect.radius):[owner]
     for(const id of targets){const pos=heroPosition(id)??(id===owner?at:undefined);if(!pos)continue
@@ -4199,6 +4335,23 @@ function presentAura(def: SkillDef, at: Vector3,owner=localAddress()) {
     if(def.id==='war_cry'||def.id==='rally'||def.id==='champions_rally')vanguardFx('ring',at,2.5,0,.6)
     fxSound(def.effect.heal>0?'heal':'roar',.65)
     return
+  }
+  if(def.cls==='bow'){
+    const targets=def.effect.target==='party'?partyNear(owner,def.effect.radius):[owner]
+    for(const id of targets){const pos=heroPosition(id)??(id===owner?at:undefined);if(!pos)continue
+      scoutFx(def.id,pos,1,def.id==='sheltering_wind'?2:1.4,0,()=>heroPosition(id))
+    }
+    fxSound(def.effect.heal>0?'heal':'roar',.5)
+    return
+  }
+  if(def.cls==='magic'){
+    if(def.id==='mend'){mendPulse(at);fxSound('heal',.6);return}
+    if(def.id==='renewal'){renewalAura(at,def.effect.radius);fxSound('heal',.65);return}
+    if(def.id==='aurora'){for(const id of partyNear(owner,def.effect.radius)){const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);const pos=follow();if(pos)auroraHeal(pos,follow)}fxSound('heal',.7);return}
+    if(def.id==='arcane_shield'||def.id==='spellweave'||def.id==='cinder_orb'||def.id==='winterfall'||def.id==='crystal_ward')return
+    const targets=def.effect.target==='party'?(def.effect.wholeParty?[owner,...allFighters().filter(f=>f.address!==owner&&!!partyOf(owner)&&partyOf(f.address)===partyOf(owner)).map(f=>f.address)]:partyNear(owner,def.effect.radius)):[owner]
+    for(const id of targets){const pos=heroPosition(id)??(id===owner?at:undefined);if(pos)strikerFx(def.id,pos,1,Math.max(1.6,def.effect.seconds),()=>heroPosition(id))}
+    fxSound(def.effect.heal>0?'heal':'roar',.6);return
   }
   const chest = Vector3.create(at.x, at.y + 1.2, at.z)
   fxGlitter(chest, c)
@@ -4235,10 +4388,16 @@ const buffAuras: BuffAuraFx[] = []
 
 /** A buff landed on a hero in our phase: a glint, plus Berserk's active ground aura. */
 function presentBuff(id: string, skill: string, seconds: number) {
+  showStrikerBuffSymbol(id, skill)
+  if(skill==='winterfall'||skill==='crystal_ward'){const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);const pos=follow();if(pos){if(skill==='crystal_ward')sanctuary(pos,seconds,follow);else stormRush(pos,seconds,follow)}}
+  if(skill==='arcane_shield'){const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);const pos=follow();if(pos)surgeDome(pos,seconds,follow)}
+  if(skill==='spellweave'){const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);const pos=follow();if(pos)spellweaveAura(pos,seconds,follow)}
+  if(skill==='cinder_orb'){const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);const pos=follow();if(pos)emberRushAura(pos,seconds,follow)}
   const def = skillById(skill)
   const at = id === localAddress() ? getPlayerCombatPose()?.position : heroPosition(id)
   if (!def || !at) return
   fxGlitter(Vector3.create(at.x, at.y + 1.3, at.z), skillColor(def))
+  if(def.cls==='heavy'&&def.effect.kind==='aura'){const follow=()=>{if(heroHealth(id)<=0||!activeBuffs(id).some(b=>b.skill===skill))return undefined;return id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id)};berserkerBuff(at,berserkerTier(def.level),seconds,follow,def.effect.target==='party',id+'|'+skill);return}
   if (skill !== 'berserk') return
   const previous = buffAuras.findIndex((aura) => aura.id === id)
   if (previous >= 0) {
@@ -4249,6 +4408,7 @@ function presentBuff(id: string, skill: string, seconds: number) {
 }
 
 function tickBuffAuras(dt: number) {
+  tickStrikerBuffSymbols()
   for (let i = buffAuras.length - 1; i >= 0; i--) {
     const aura = buffAuras[i]
     aura.left -= dt
@@ -4293,6 +4453,23 @@ function kill(e: Enemy) {
   presentDeath(e)
   if (!isHost() || !sim) return
   sim.slain++
+  if (sim.party === RISING_PARTY && e.boss && sim.gauntlet?.stages[e.stage]?.risingChapter) {
+    // Clear this master's summons without awarding kill loot or touching later masters.
+    for (const add of sim.enemies) if (add.stage === e.stage && add !== e && !add.dead) {
+      if (add.asleep) { add.dead = true; add.health = 0; add.deadSeconds = 0 }
+      else presentDeath(add)
+      sim.slain++
+    }
+    sim.zones = []; sim.shells = []; sim.bursts = []
+    // Only the final master pays boss loot and the Rising's victory reward.
+    if (sim.enemies.some((other) => other.boss && !other.dead)) {
+      for (const member of heroMembers((id) => partyOf(id) === RISING_PARTY)) {
+        reviveHero(member.id, true)
+        healHero(member.id, heroMaxHealth(member.id))
+      }
+      return
+    }
+  }
   // A death is heard further than a blow; and a boss who sees one of his own go down answers it.
   hearNoise(e, HEAR_RANGE * 1.5, e)
   if (!e.boss) bossAvenges(e)
@@ -4343,6 +4520,9 @@ function grantLoot(party: string, x: number, z: number, coin: number, heart: num
 function presentDeath(e: Enemy) {
   if (e.dead) return
   e.dead = true
+  e.risingBarrage = undefined
+  e.hellfire = undefined
+  if (e.boss && sim?.party === RISING_PARTY && !isHeadless()) clearHellfireFx()
   e.deadSeconds = 0
   e.engaged = false
   e.targetId = undefined
@@ -4419,6 +4599,72 @@ function slamRadiusOf(e: Enemy): number {
   return e.bossBrain?.phase === 3 ? 4.1 : SLAM_RADIUS
 }
 
+/** Event-only shields cannot be bypassed by a large burst; anchors spawn once. */
+function risingDamage(e: Enemy, amount: number): number {
+  const stage = sim?.gauntlet?.stages[e.stage]
+  if (!sim || sim.party !== RISING_PARTY || sim.style.id !== 'crypt' || !e.boss || (stage?.risingChapter ?? 0) < 3) return amount
+  const anchors = sim.enemies.filter((other) => other.stage === e.stage && other.archetype.kind === 'totem')
+  if (!anchors.length) return amount
+  const threshold = Math.ceil(e.maxHealth * 0.65)
+  if (!e.risingPhase && e.health - amount <= threshold) {
+    e.risingPhase = 2
+    e.risingBarrage = undefined
+    for (const anchor of anchors) wake(anchor)
+    emitEnemyFx({ kind: 'rising_phase', i: enemyIndex(e), j: 2, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, r: 0 })
+    return Math.max(0, e.health - threshold)
+  }
+  if (e.risingPhase === 2 && anchors.some((anchor) => !anchor.dead)) return 0
+  return amount
+}
+
+/** Reuses the pirate-style fixed ground warning: never follows a player after being marked. */
+function tickRisingFinale(e: Enemy, dt: number, fighters: NetFighter[]) {
+  if (!sim) return
+  const stage = sim.gauntlet?.stages[e.stage]
+  if (!stage?.risingChapter) return
+  if (e.risingPhase === 2) {
+    if (sim.enemies.some((other) => other.stage === e.stage && other.archetype.kind === 'totem' && !other.dead)) return
+    e.risingPhase = 3
+    e.hellfireIn = 7
+    emitEnemyFx({ kind: 'rising_phase', i: enemyIndex(e), j: 3, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, r: 0 })
+  }
+  if (stage.risingChapter === 4 && e.risingPhase === 3 && e.health / e.maxHealth <= 0.3) {
+    e.risingPhase = 4
+    e.hellfireIn = 4
+    emitEnemyFx({ kind: 'rising_phase', i: enemyIndex(e), j: 4, x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, r: 0 })
+  }
+  const pending = e.risingBarrage ?? []
+  for (const blast of pending) {
+    blast.age += dt
+    if (blast.age < 0) continue
+    if (!blast.announced) {
+      blast.announced = true
+      blast.age = 0
+      emitEnemyFx({ kind: 'hellfire', i: enemyIndex(e), j: -1, x: blast.at.x, y: blast.at.y, z: blast.at.z, tx: 0, ty: 0, tz: 0, r: HELLFIRE_RADIUS })
+    }
+    if (blast.age >= HELLFIRE_WINDUP) {
+      strikeAround(blast.at, HELLFIRE_RADIUS, Math.round(22 * sim.damageScale), 0.35, fighters)
+    }
+  }
+  e.risingBarrage = pending.filter((blast) => blast.age < HELLFIRE_WINDUP)
+  if (e.risingBarrage.length || !e.engaged) return
+  e.hellfireIn -= dt
+  if (e.hellfireIn > 0) return
+  const rect = stage.rect
+  const candidates = fighters.filter((f) => f.health > 0 &&
+    f.position.x >= rect.x * 10 + 3 && f.position.x <= (rect.x + rect.w) * 10 - 3 &&
+    f.position.z >= rect.y * 10 + 3 && f.position.z <= (rect.y + rect.h) * 10 - 3)
+  const marks: Vector3[] = []
+  const limit = stage.risingChapter === 1 || e.risingPhase === 4 ? 3 : 2
+  // Separated circles leave safe ground, including the narrow Catacombs.
+  for (const f of candidates.sort(() => Math.random() - 0.5)) {
+    if (marks.every((at) => Vector3.distance(at, f.position) >= 8)) marks.push(Vector3.create(f.position.x, e.position.y, f.position.z))
+    if (marks.length >= limit) break
+  }
+  e.risingBarrage = marks.map((at, i) => ({ at, age: -i * 0.7, announced: false }))
+  e.hellfireIn = e.risingPhase === 4 ? 5 : 8
+}
+
 /**
  * Host: the public raid boss marks hellfire under a hero who stands off beyond his
  * slam (anyone, if all are close), and it burns after the wind-up. Clients get
@@ -4426,6 +4672,10 @@ function slamRadiusOf(e: Enemy): number {
  */
 function tickHellfire(e: Enemy, dt: number, fighters: NetFighter[]) {
   if (e.dead || e.health <= 0) return
+  if (sim?.party === RISING_PARTY && sim.style.id === 'crypt') {
+    tickRisingFinale(e, dt, fighters)
+    return
+  }
   if (e.hellfire) {
     e.hellfire.age += dt
     if (e.hellfire.age < HELLFIRE_WINDUP) return
@@ -5166,7 +5416,7 @@ function onLocalDefeated() {
   defeated = true
   respawnAsked = false
   state.phase = 'defeat'
-  state.respawnSeconds = clientSim?.party === RAID_PARTY || clientSim?.party === RISING_PARTY ? RAID_RECOVER_SECONDS : clientSim && clientSim.party !== HUB ? DUNGEON_RECOVER_SECONDS : RECOVER_SECONDS
+  state.respawnSeconds = pvpActive() ? 8 : clientSim?.party === RAID_PARTY || clientSim?.party === RISING_PARTY ? RAID_RECOVER_SECONDS : clientSim && clientSim.party !== HUB ? DUNGEON_RECOVER_SECONDS : RECOVER_SECONDS
   state.telegraph = ''
   setPlayerFacingOverride(undefined)
 }
@@ -5185,7 +5435,7 @@ function recoverPlayer(inPlace = false) {
   state.respawnSeconds = 0
   state.playerHealth = maxHealth()
   state.message = ''
-  if (!inPlace) movePlayerToSpawn()
+  if (!inPlace && !respawnInPvp()) movePlayerToSpawn()
 }
 
 function applyEnemySnapshots(party: string, list: EnemySnap[]) {
@@ -5198,6 +5448,13 @@ function applyEnemySnapshots(party: string, list: EnemySnap[]) {
     e.facing = snap.f
     e.health = snap.h
     e.engaged = snap.engaged
+    // A defeated Rising master dismisses summons that never spawned.
+    if (snap.dead && e.asleep) {
+      if (!e.dead) clientSim.slain++
+      e.dead = true
+      e.health = 0
+      continue
+    }
     if (snap.a && e.asleep) wake(e)
     if (e.asleep) continue
     if (snap.dead && !e.dead) clientSim.slain++

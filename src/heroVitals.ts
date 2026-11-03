@@ -1,3 +1,4 @@
+import { skillById } from './shared/skills'
 // Server authority over hero health. The headless host is the only writer:
 // enemy blows, heart pickups and revives all resolve here and are broadcast,
 // so every client (the struck hero included) renders the same number and sees
@@ -109,6 +110,8 @@ export function noteBuff(id: string, skill: string, might: number, toughness: nu
   buffs.set(id, active)
 }
 
+export function activeBuffs(id:string):ReadonlyArray<Readonly<Buff>> { return [...(buffs.get(id.toLowerCase())?.values()??[])] }
+
 export function activeBuff(id: string): Readonly<Buff> | undefined {
   const active = buffs.get(id.toLowerCase())
   return active ? [...active.values()][active.size - 1] : undefined
@@ -122,6 +125,16 @@ export function buffMight(id: string): number {
 }
 
 /** Multiplier on the damage this hero takes right now (1 without a buff). */
+/** Active movement bonuses add together; each server-confirmed buff owns its lifetime. */
+export function buffMovement(id: string): number {
+  let speed = 1
+  for (const buff of buffs.get(id.toLowerCase())?.values() ?? []) {
+    const effect = skillById(buff.skill)?.effect
+    if (effect?.kind === 'aura' || effect?.kind === 'zone') speed += Math.max(0, (effect.movement ?? 1) - 1)
+  }
+  return speed
+}
+
 export function buffToughness(id: string): number {
   let total = 1
   for (const buff of buffs.get(id.toLowerCase())?.values() ?? []) total *= buff.toughness
@@ -252,6 +265,7 @@ export function rememberHeartDrop(x: number, z: number, hearts: number) {
 }
 
 function claimHeart(id: string, x: number, z: number) {
+  if (partyOf(id).startsWith('pvp:')) return // Arena healing comes only from its own rules.
   const v = record(id)
   if (v.health <= 0 || v.health >= heroMaxHealth(id)) return
   const here = heroPosition(id)

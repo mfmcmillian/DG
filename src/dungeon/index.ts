@@ -1,3 +1,4 @@
+import { PVP_MAP_SEED, pvpWalkable } from '../shared/pvpMap'
 import { executeTask } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { movePlayerTo } from '~system/RestrictedActions'
@@ -58,6 +59,7 @@ export function dungeonBounds(): { minX: number; maxX: number; minZ: number; max
 export function isDungeonFloor(x: number, z: number): boolean {
   const d = state.dungeon
   if (!d) return false
+  if (state.style.id === 'pit' && state.seed === PVP_MAP_SEED && !pvpWalkable(x, z)) return false
   const o = gridOrigin(state.style)
   const cx = Math.floor((x - o.x) / state.style.tile)
   const cy = Math.floor((z - o.z) / state.style.tile)
@@ -95,7 +97,7 @@ export function entrancePosition(dungeon: Dungeon, style: DungeonStyle): Vector3
 export function loadDungeonData(seed: number, styleId: StyleId) {
   state.seed = seed >>> 0
   state.style = STYLES[styleId]
-  state.dungeon = authoredLayout(state.style) ?? generateDungeon(state.seed, styleGeneratorOptions(state.style))
+  state.dungeon = authoredLayout(state.style, state.seed) ?? generateDungeon(state.seed, styleGeneratorOptions(state.style))
 }
 
 /** Used only under the transition cover; publish the layout once construction is complete. */
@@ -123,7 +125,7 @@ export function loadDungeon(seed: number, styleId: StyleId = state.style.id) {
   state.style = STYLES[styleId]
   const s = state.style
   // The hall and the arena are drawn by hand; every other style is generated from its seed.
-  state.dungeon = authoredLayout(s) ?? generateDungeon(state.seed, styleGeneratorOptions(s))
+  state.dungeon = authoredLayout(s, state.seed) ?? generateDungeon(state.seed, styleGeneratorOptions(s))
   const crawler = state.camera === 'crawler' && crawlerCameraAvailable(s)
   state.instance = buildDungeon(state.dungeon, s, { cutaway: crawler })
   setTorchLightTarget(state.instance)

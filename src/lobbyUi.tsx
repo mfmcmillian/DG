@@ -1,3 +1,4 @@
+import { getPvpState, togglePvpQueue, startCustomPvp } from './pvp'
 // The hall's lobby, behind the HUD's Play button. It asks one question first:
 // create a party, or join one. Join lists every party in the hall with its
 // doors open. Create is one dungeon, five difficulties (Easy to Impossible), one
@@ -16,7 +17,7 @@ import { isClientSynced, localAddress } from './multiplayer'
 import { menuColors, MenuAction as Action, SheetClose, sheetCloseSize } from './menuUi'
 import {
   bestClear, comingSoonPick, cycleLobbyPickLevel, doorsWait, getLobbyPick, getLobbyState, goRun, hiddenLevelsShown, holdDoors, isLeader, joinParty, leaveParty, lobbyPages, myParty,
-  openParties, PartyInfo, setLobbyPage, setLobbyPickDiff, startRun
+  openParties, PartyInfo, runStartPending, setLobbyPage, setLobbyPickDiff, startRun
 } from './party'
 import { devToolsOn } from './devAccess'
 import { closeLobby, invitePending, invitePlayer } from './party'
@@ -385,8 +386,8 @@ function ChoosePage({ scale: s, width, party }: { scale: number; width: number; 
     {card('choose-join', t('Join a party'),
       party ? t('Leave your party first.') : open > 0 ? tn(open, 'One party has its doors open.', '{n} parties have their doors open.') : t('No parties open right now.'),
       <Action id="choose-join-go" text={open > 0 ? `${t('Join')}  ·  ${open}` : t('Join')} onClick={() => setLobbyPage('join')} width={200} height={54} scale={s} fontSize={20} accent="gold" active={open > 0} disabled={!!party} />)}
-    {card('choose-arena', t('Arena'), t('Player battles are being prepared.'),
-      <Action id="choose-arena-go" text={t('Coming soon')} onClick={() => undefined} width={200} height={54} scale={s} fontSize={20} accent="gold" disabled />)}
+    {card('choose-arena', t('Arena'), '4v4 · Farm, raid, defend · 5 minutes',
+      <Action id="choose-arena-go" text="Enter" onClick={() => setLobbyPage('arena')} width={200} height={54} scale={s} fontSize={20} accent="gold" />)}
     <UiEntity uiTransform={{width:rowWidth*s,height:48*s,flexDirection:'row',justifyContent:'space-between',flexShrink:0}}>
     <Action id="choose-profile" text="Player profile" onClick={() => showPlayerProfile()} width={rowWidth*.44} height={44} scale={s} fontSize={18} />
     <Action id="choose-leaderboards" text="Fastest clears · Weekly / All-time" onClick={showClearBoard} width={rowWidth*.54} height={44} scale={s} fontSize={18} />
@@ -394,13 +395,20 @@ function ChoosePage({ scale: s, width, party }: { scale: number; width: number; 
   </UiEntity>
 }
 
-/** Keep stale Arena links and invites closed while PvP is offline. */
+/** Queue keeps parties together; an eight-person party can start a private match. */
 function ArenaPage({ scale: s }: { scale: number }) {
-  return <UiEntity uiTransform={{ width: '100%', height: 260 * s, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-    <Label value={t('Coming soon')} font="serif" color={gold} fontSize={42 * s} textAlign="middle-center" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 58 * s, pointerFilter: 'none' }} />
-    <Label value={t('Player battles are being prepared.')} color={muted} fontSize={18 * s} textAlign="middle-center" textWrap="nowrap"
-      uiTransform={{ width: '100%', height: 32 * s, pointerFilter: 'none' }} />
+  const state = getPvpState()
+  const party = myParty()
+  const leader = !party || party.leader === localAddress()
+  return <UiEntity uiTransform={{ width: '100%', height: 340 * s, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+    <Label value="4V4 · THE ANTROM ARENA" font="serif" color={gold} fontSize={28 * s} uiTransform={{ width: '100%', height: 45 * s }} />
+    <Label value="5 minutes · Player kill +10 · Target destroyed +100" color={white} fontSize={16 * s} uiTransform={{ width: '100%', height: 32 * s }} />
+    <Label value="Farm to unlock skills at 2 / 5 / 9 / 14. Raid camps for personal boosts." color={muted} fontSize={14 * s} uiTransform={{ width: '100%', height: 32 * s }} />
+    <Label value="Destroy both outer targets to expose the core. Highest score wins." color={muted} fontSize={14 * s} uiTransform={{ width: '100%', height: 32 * s }} />
+    <Label value={`${state.queue4} players queued${state.queuedMode ? ` · Waiting ${Math.floor(state.queueWait)}s` : ''}`} color={gold} fontSize={18 * s} uiTransform={{ width: '100%', height: 36 * s }} />
+    <Action id="arena-queue" text={state.queuedMode ? 'Leave queue' : 'Join 4v4 queue'} onClick={() => togglePvpQueue(4)} width={240} height={48} scale={s} primary disabled={!state.queuedMode && (!leader || !!party && party.members.length > 4)} />
+    {party?.members.length === 8 && leader ? <Action id="arena-private" text="Start private 4v4 · first four vs last four" onClick={() => startCustomPvp(party.members.slice(0, 4))} width={420} height={44} scale={s} /> : null}
+    <Label value="Queue solo or with up to four. Private match: gather eight in a party." color={muted} fontSize={13 * s} uiTransform={{ width: '100%', height: 32 * s }} />
   </UiEntity>
 }
 
@@ -504,8 +512,8 @@ function PartyControls({ scale: s, party }: { scale: number; party: PartyInfo })
       uiTransform={{ width: '100%', height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: '100%', height: 48 * s, margin: { top: 6 * s }, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       {leader
-        ? <Action id="party-start" text={gate.ready ? t('Go now') : gate.caption} onClick={startRun} width={104} height={48} scale={s} fontSize={17} primary disabled={!gate.ready} />
-        : <Label value={t('{name} says when.', { name: heroLabel(party.leader) })} color={muted} fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
+        ? <Action id="party-start" text={gate.ready ? t('Start run') : gate.caption} onClick={startRun} width={104} height={48} scale={s} fontSize={17} primary disabled={!gate.ready} />
+        : <Label value={t('Waiting for leader')} color={muted} fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ width: 214 * s, height: '100%', pointerFilter: 'none' }} />}
       {leader && <Action id="party-hold" text={held ? t('Close the doors') : t('Hold the doors')} width={110} height={48} scale={s} fontSize={12} accent="gold" active={held} onClick={holdDoors} />}
       <Action id="party-leave" text={t('Leave party')} width={100} height={48} scale={s} fontSize={12} accent="gold"
@@ -520,9 +528,10 @@ function GoButton({ scale: s }: { scale: number }) {
   const soon = !!comingSoonPick(getLobbyPick().level)
   const gate = realmGate(getLobbyPick().level)
   const open = !soon && lobbyLevelOpen(getLobbyPick().level)
-  return <Action id="lobby-go" text={!synced ? t('Connecting…') : soon ? t('Coming soon') : !open ? t('Locked') : gate.ready ? t('Go') : gate.caption}
+  const pending = runStartPending()
+  return <Action id="lobby-go" text={pending ? t('Creating party...') : !synced ? t('Connecting…') : soon ? t('Coming soon') : !open ? t('Locked') : gate.ready ? t('Go') : gate.caption}
     onClick={() => goRun(getLobbyPick().level, getLobbyPick().diff)}
-    width={RIGHT} height={56} scale={s} fontSize={24} primary disabled={!synced || !open || !gate.ready} />
+    width={RIGHT} height={56} scale={s} fontSize={24} primary disabled={pending || !synced || !open || !gate.ready} />
 }
 
 /**

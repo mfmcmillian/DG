@@ -24,10 +24,10 @@ import { heroCharacters, heroPosition, isHeadless, onHostStart, setMultiplayerHa
 import { initializeSaveMigration, seedLegacySave } from './saveMigration'
 import { HeroFacts, metricsHeroCount, metricsMark, metricsParty, metricsRaid, metricsRun, metricsXp, setMetricsHeroProbe, setMetricsLevelProbe } from './metrics'
 import { heroClassOf } from './heroClasses'
-import { onNet, sendNet } from './net'
+import { onNet, sendNet, sendHeroReply } from './net'
 import { HUB, partyOf, setPartyLookup } from './partyLookup'
 import {
-  BARROW_YARD, DIFFICULTIES, difficultyAllowed, difficultyById, levelById, LevelDefinition, LEVELS, levelUnlocked, MAX_PARTY, MAX_RAID,
+  BARROW_YARD, RISING_CRYPT, DIFFICULTIES, difficultyAllowed, difficultyById, levelById, LevelDefinition, LEVELS, levelUnlocked, MAX_PARTY, MAX_RAID,
   previousLevel, RAID_LEVEL, RAID_OPEN, RAID_PARTY, RISING_PARTY
 } from './shared/levels'
 import { initializeColossusServer } from './raid/colossusServer'
@@ -175,12 +175,12 @@ function bind() {
     }
     void persist(id, 'hero', hero)
   })
-  onNet('loadHero', (_msg, context) => {
+  onNet('loadHero', (msg, context) => {
     if (!context) return
     const id = context.from.toLowerCase()
     if (loadingHeroes.has(id)) return
     loadingHeroes.add(id)
-    void answerLoad(context.from).catch((error) => {
+    void answerLoad(context.from, msg.v).catch((error) => {
       console.log(`[Server] champion load failed for ${id}; waiting for client retry`, error)
     }).finally(() => loadingHeroes.delete(id))
   })
@@ -242,11 +242,11 @@ export function ensureRising(crowd: number, intro: 'cinematic' | 'skip' = 'skip'
   let party = parties.get(RISING_PARTY)
   if (!party) {
     party = {
-      id: RISING_PARTY, leader: '', level: BARROW_YARD.id, diff: 0, state: 'running',
+      id: RISING_PARTY, leader: '', level: chapter >= 4 ? RISING_CRYPT.id : BARROW_YARD.id, diff: 0, state: 'running',
       members: [], ready: new Set(), started: elapsed, ended: 0, slain: 0, total: 0, won: false, run: 1, doors: 0, crowd, intro, chapter
     }
     parties.set(RISING_PARTY, party)
-    createRunSim(RISING_PARTY, BARROW_YARD.id, 0, crowd, chapter)
+    createRunSim(RISING_PARTY, party.level, 0, crowd, chapter)
     party.total = runStatus(RISING_PARTY)?.total ?? 0
     console.log(`[Server] the Rising's arena is open (crowd ${crowd}, chapter ${chapter})`)
     broadcast()
@@ -463,17 +463,19 @@ function saveDirtyXp() {
 
 const loadingHeroes = new Set<string>()
 
-async function answerLoad(from: string) {
+async function answerLoad(from: string, version: number) {
   const id = from.toLowerCase()
-  let hero = heroes.get(id)
-  if (!hero) {
-    hero = await fetch<SavedHero>(id, 'hero')
-    if (hero) heroes.set(id, hero)
-  }
-  const p = await progressOf(id)
-  const recs = await recordsOf(id)
-  const xp = await xpOf(id)
-  const tutorial = await tutorialOf(id)
+  const started = Date.now()
+  const [hero, p, recs, xp, tutorial] = await Promise.all([
+    (async () => {
+      const known = heroes.get(id)
+      if (known) return known
+      const stored = await fetch<SavedHero>(id, 'hero')
+      if (stored) heroes.set(id, stored)
+      return stored
+    })(),
+    progressOf(id), recordsOf(id), xpOf(id), tutorialOf(id)
+  ])
   // Local preview convenience for our test wallets. This is session-only:
   // production saves and the preview storage file are never changed.
   try {
@@ -492,7 +494,7 @@ async function answerLoad(from: string) {
   } catch {
     // A realm lookup failure leaves the real save untouched.
   }
-  sendNet('savedHero', {
+  sendHeroReply({
     id,
     found: !!hero,
     cid: hero?.cid ?? '',
@@ -511,7 +513,8 @@ async function answerLoad(from: string) {
     records: JSON.stringify(recs),
     xp: JSON.stringify(xp),
     tutorial
-  }, { to: [from] })
+  }, from, version >= 2)
+  console.log(`[Server] champion reply prepared in ${Date.now() - started}ms`)
   // The room learns this wallet's levels; the newcomer learns everyone else's.
   tellXp(id)
   for (const other of xpLoaded) if (other !== id) tellXp(other, [from])
@@ -590,6 +593,11 @@ function handleAction(id: string, action: string, partyId: string, level: number
     // anyone in the hall can step in first. `create` is the same party held open.
     case 'go':
     case 'create': {
+      // Retrying Go must not recreate a party or reset its door countdown.
+      if (action === 'go' && partyOfMember(id)) {
+        broadcast()
+        return
+      }
       leaveParty(id, false)
       counter++
       const party: Party = {

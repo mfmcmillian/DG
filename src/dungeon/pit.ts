@@ -138,9 +138,11 @@ const FURNITURE: Furniture[] = [
 ]
 
 /** The arena as a Dungeon, `torchEvery` as the pit style asks. */
-export function pitDungeon(torchEvery = 2): Dungeon {
+export function pitDungeon(torchEvery = 2, battle = false): Dungeon {
   return authoredDungeon({
-    size: SIZE, seed: 2, rooms: ROOMS, doorways: DOORWAYS, furniture: FURNITURE,
+    size: SIZE, seed: 2, rooms: ROOMS, doorways: DOORWAYS,
+    // PvP keeps the shell and gate; raid rubble, braziers and bones do not obstruct its lanes.
+    furniture: battle ? FURNITURE.filter(f => !!f.side || f.y >= 12 || f.id === 'pit_circle') : FURNITURE,
     links: [[0, 1]],
     hung: new Set(['pit_hell_symbol', 'pit_lava_flow', 'pit_lava_line'])
   }, torchEvery)

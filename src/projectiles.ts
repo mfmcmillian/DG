@@ -1,3 +1,6 @@
+import { starTrail, chainLightning } from './strikerCoreFx'
+import { skillById } from './shared/skills'
+import { scoutFx, scoutColor, SCOUT_BOW_MODEL } from './scoutFx'
 import { crescentMesh, spectralSwordTrail, vanguardFx } from './vanguardFx'
 // Arrows, bolts and orbs: what the ranged classes' contact frame fires instead
 // of a sword reaching an enemy. A projectile flies straight, is tested every
@@ -11,7 +14,7 @@ import { crescentMesh, spectralSwordTrail, vanguardFx } from './vanguardFx'
 // only: the blow they land is announced by the host's enemy snapshot.
 
 import {
-  Billboard, BillboardMode, engine, Entity, GltfContainer, Material, MaterialTransparencyMode, MeshRenderer, TextureWrapMode, Transform,
+  Animator, Billboard, BillboardMode, engine, Entity, GltfContainer, Material, MaterialTransparencyMode, MeshRenderer, TextureWrapMode, Transform,
   VisibilityComponent
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
@@ -42,16 +45,19 @@ export type Shot = {
   /** A goblin's shot: flies past the enemies (its own side) and ends at `range`; the host lands the hurt itself. */
   hostile?: boolean
   /** The bow it left (an arrow's tracer takes its colour from it, src/bladeTrail.ts). */
+  skillId?: string
   weapon?: string
 }
 
 type Projectile = {
   entity: Entity
+  lanceModel?: Entity
   glow?: Entity
   /** An arrow's tracer: two crossed planes behind the head, so the streak reads from any side. */
   tracer?: Entity
   tracerPlanes?: Entity[]
   tracerTint?: BladeTint
+  skillId?: string
   kind: ProjectileKind
   position: Vector3
   velocity: Vector3
@@ -125,12 +131,36 @@ export function launchShot(shot: Shot) {
     p.burst = profile.burst
     p.pierce = !!profile.pierce
     p.pierced.clear()
+    p.skillId = shot.skillId
     p.motion = shot.motion
     p.finisher = shot.finisher
     p.onHit = shot.onHit
     p.hostile = !!shot.hostile
     p.live = true
     if (p.tracer !== undefined) tintTracer(p, shot.hostile ? HOSTILE_TINT : bladeTintFor(shot.weapon))
+    if(p.skillId&&p.tracerPlanes){
+      const c=scoutColor(p.skillId)
+      for(const plane of p.tracerPlanes){const m=Material.getMutable(plane);if(m.material?.$case==='pbr'){m.material.pbr.emissiveColor=Color3.create(c.r,c.g,c.b)}}
+      p.tracerTint=undefined // restore weapon tint when this pooled arrow is reused
+    }
+    if(p.kind==='bolt'||p.kind==='orb'){
+      const def=skillById(p.skillId??''),c=def?.cls==='magic'?Color3.create(...def.color):colorOf(p.kind)
+      for(const entity of [p.entity,p.glow]){if(entity===undefined)continue;const m=Material.getMutable(entity);if(m.material?.$case==='pbr'){m.material.pbr.emissiveColor=Color3.create(c.r,c.g,c.b);m.material.pbr.albedoColor=Color4.create(c.r,c.g,c.b,.85)}}
+      const t=Transform.getMutable(p.entity),lance=p.skillId==='arcane_lance'||p.skillId==='star_lance'
+      t.scale=lance?Vector3.create(.16,.16,p.skillId==='star_lance'?1.8:1):Vector3.create(.3,.3,.3)
+      t.rotation=lance?Quaternion.fromLookAt(Vector3.Zero(),Vector3.normalize(p.velocity)):Quaternion.Identity()
+      if(lance){
+        if(p.lanceModel===undefined){p.lanceModel=engine.addEntity();Transform.create(p.lanceModel,{parent:p.entity,rotation:Quaternion.fromEulerDegrees(90,0,0)});GltfContainer.create(p.lanceModel,{src:'models/fx/striker/arcane-spear.glb',visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0})}
+        // Counter the projectile core's narrow scale; the centered spear points along flight.
+        Transform.getMutable(p.lanceModel).scale=Vector3.create(5,1,5)
+        VisibilityComponent.createOrReplace(p.lanceModel,{visible:true})
+        MeshRenderer.deleteFrom(p.entity)
+      }else{
+        MeshRenderer.setSphere(p.entity)
+        if(p.lanceModel!==undefined)VisibilityComponent.createOrReplace(p.lanceModel,{visible:false})
+      }
+
+    }
     place(p)
     VisibilityComponent.createOrReplace(p.entity, { visible: true })
     if (p.glow !== undefined) VisibilityComponent.createOrReplace(p.glow, { visible: true })
@@ -176,7 +206,11 @@ function create(kind: ProjectileKind): Projectile {
   let glow: Entity | undefined
   let tracer: Entity | undefined
   let tracerPlanes: Entity[] | undefined
-  if (kind === 'crescent') {
+  if (kind === 'gull') {
+    GltfContainer.create(entity,{src:'models/kits/coast/coast_gull.glb',visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0})
+    Transform.getMutable(entity).scale=Vector3.create(1.5,1.5,1.5)
+    Animator.create(entity,{states:[{clip:'flap',playing:true,loop:true,speed:1.5}]})
+  } else if (kind === 'crescent') {
     crescentMesh(entity)
   } else if (kind === 'sword') {
     spectralSwordTrail(entity)
@@ -260,6 +294,7 @@ function tintTracer(p: Projectile, tint: BladeTint) {
 }
 
 function retire(p: Projectile) {
+  if(p.lanceModel!==undefined)VisibilityComponent.createOrReplace(p.lanceModel,{visible:false})
   p.live = false
   p.onHit = undefined
   VisibilityComponent.createOrReplace(p.entity, { visible: false })
@@ -270,16 +305,23 @@ function retire(p: Projectile) {
 function place(p: Projectile) {
   const t = Transform.getMutable(p.entity)
   t.position = Vector3.clone(p.position)
-  if (p.kind === 'arrow' || p.kind === 'sword' || p.kind === 'crescent') {
+  if (p.kind === 'gull' || p.kind === 'arrow' || p.kind === 'sword' || p.kind === 'crescent') {
+    if (p.kind === 'arrow') {
+      const width = p.skillId === 'siege_arrow' ? 2 : p.skillId === 'horizon_piercer' ? 1.5 : 1
+      const length = p.skillId === 'siege_arrow' ? 1.6 : p.skillId === 'horizon_piercer' ? 1.8 : 1
+      t.scale = Vector3.create(width, width, length)
+    }
     // The arrow model runs along +Z; look down the velocity so the tip leads.
     const dir = Vector3.normalize(p.velocity)
-    t.rotation = Quaternion.fromLookAt(Vector3.Zero(), dir)
+    t.rotation = p.kind==='gull'?Quaternion.fromEulerDegrees(Math.max(-20,Math.min(20,-Math.asin(Math.max(-1,Math.min(1,dir.y)))*180/Math.PI)),Math.atan2(dir.x,dir.z)*180/Math.PI,0):Quaternion.fromLookAt(Vector3.Zero(), dir)
     if (p.tracer !== undefined) {
       // The tracer grows out of the bow over the first metre rather than poking back through the archer.
       const reach = Math.min(1, p.travelled / TRACER_LENGTH)
       const tt = Transform.getMutable(p.tracer)
       tt.position = Vector3.create(0, 0, -TRACER_LENGTH * reach / 2)
-      tt.scale = Vector3.create(reach, 1, 1)
+      const length=p.skillId==='horizon_piercer'?3:p.skillId==='piercing_shot'?2:p.skillId==='quickshot'?.6:1
+      const width=p.skillId==='siege_arrow'?2:p.skillId==='quickshot'?.5:1
+      tt.scale = Vector3.create(reach*length,width,1)
     }
   }
 }
@@ -324,6 +366,8 @@ function updateProjectiles(dt: number) {
     p.travelled += length
     // Orbs drift; arrows and bolts fly true.
     if (p.kind === 'orb') p.velocity = Vector3.add(p.velocity, Vector3.create(0, -1.2 * step, 0))
+    if((p.skillId==='chain_bolt'||p.skillId==='thunder_chain')&&Math.floor(p.travelled*2)!==Math.floor((p.travelled-length)*2)){const behind=Vector3.subtract(p.position,Vector3.scale(Vector3.normalize(p.velocity),1.2));chainLightning(behind,p.position,.12)}
+    if(p.skillId==='star_lance'&&Math.floor(p.travelled*2)!==Math.floor((p.travelled-length)*2))starTrail(Vector3.subtract(p.position,Vector3.scale(Vector3.normalize(p.velocity),1.5)),p.position)
     place(p)
     if(p.kind==='sword' && Math.floor(p.travelled*3)!==Math.floor((p.travelled-length)*3))fxMagicBurst(p.position,p.burst?Color4.create(1,.72,.25,1):Color4.create(.4,.78,1,1),.18)
     if (p.travelled >= p.range) {
@@ -356,6 +400,7 @@ function firstHit(at: Vector3, radius: number, targets: ProjectileTarget[], skip
 /** The projectile found a body. Orbs go off and take everyone nearby with them. */
 function land(p: Projectile, at: Vector3, hit: ProjectileTarget, targets: ProjectileTarget[]) {
   if(p.kind==='sword'&&p.burst)vanguardFx('shards',Vector3.create(at.x,at.y-1,at.z),p.burst,0,.55)
+  if(p.skillId&&(p.kind==='arrow'||p.kind==='gull'))scoutFx(p.skillId,at,p.burst??(p.skillId==='horizon_piercer'?1.1:.5),.5)
   if (p.kind === 'arrow') {
     fxImpact(at, p.finisher || !!p.burst, false)
     // An explosive arrow: the blast, dust and all.
@@ -382,6 +427,7 @@ function land(p: Projectile, at: Vector3, hit: ProjectileTarget, targets: Projec
 
 /** Into a wall or spent: the flight ends with a small mark and nothing hurt. */
 function strike(p: Projectile, at: Vector3) {
+  if(p.skillId&&(p.kind==='arrow'||p.kind==='gull'))scoutFx(p.skillId,at,.35,.3)
   if (p.kind === 'arrow') {
     fxImpact(at, false, true)
     return
@@ -400,5 +446,5 @@ function strike(p: Projectile, at: Vector3) {
 
 /** Assets the title-screen preloader should warm. */
 export function projectileAssets(): string[] {
-  return [ARROW_MODEL, GLOW_TEXTURE, TRACER_TEXTURE]
+  return [ARROW_MODEL, SCOUT_BOW_MODEL, GLOW_TEXTURE, TRACER_TEXTURE]
 }

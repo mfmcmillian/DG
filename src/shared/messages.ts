@@ -184,6 +184,9 @@ export const Messages = {
   }),
   /** Server -> one client: queue status and, when matched, the authoritative round state. */
   pvpState: Schemas.Map({
+    revision: Schemas.Int,
+    queue4: Schemas.Int,
+    battle: Schemas.String,
     queue1: Schemas.Int,
     queue2: Schemas.Int,
     queuedMode: Schemas.Int,
@@ -234,6 +237,7 @@ export const Messages = {
   /** Developer -> server: write every wallet's saves into scene storage as `export:N` (src/saveMigration.ts). */
   exportSaves: Schemas.Map({ v: Schemas.Int }),
   /** Server -> one client: the saved hero, or `found: false`. */
+  savedHeroPart: Schemas.Map({ id: Schemas.String, transfer: Schemas.Int, index: Schemas.Int, count: Schemas.Int, data: Schemas.String }),
   savedHero: Schemas.Map({
     id: Schemas.String,
     found: Schemas.Boolean,

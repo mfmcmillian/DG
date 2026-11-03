@@ -67,7 +67,7 @@ export function setGearStamina(amount: number) {
 }
 
 export function maxStamina(): number {
-  return STAMINA.max + staminaBonus + gearStamina
+  return pvpActive() ? STAMINA.max : STAMINA.max + staminaBonus + gearStamina
 }
 
 type NativeJump = {

@@ -1,3 +1,4 @@
+import { PVP_MAP_SEED } from './pvpMap'
 // The dungeons and the difficulty table (this branch: hand-drawn maps in the
 // Dungeon Quest shape, see src/dungeon/gauntlet.ts and src/dungeon/pass.ts). Pure data shared by
 // the server (which simulates each party's run) and the clients (which build
@@ -198,8 +199,8 @@ export const MAX_RAID = 8
 
 /** The Pit layout without its raid boss: a sealed, readable floor for the opt-in 2v2 arena. */
 export const PVP_LEVEL: LevelDefinition = {
-  id: -4, realm: 'forge', name: 'The Antrom Arena', seed: 2, style: 'pit',
-  blurb: 'Two teams enter. First to two rounds wins.',
+  id: -4, realm: 'forge', name: 'The Antrom Arena', seed: PVP_MAP_SEED, style: 'pit',
+  blurb: '4v4. Farm, raid and defend. Five minutes; highest score wins.',
   health: 1, damage: 1, coins: 1, seconds: 0
 }
 
@@ -216,6 +217,12 @@ export const BARROW_YARD: LevelDefinition = {
   health: 1.6, damage: 1.5, coins: 2.2, seconds: 300
 }
 
+/** Event-only entry: same Crypt map, separate party, encounters and rewards. */
+export const RISING_CRYPT: LevelDefinition = {
+  id: -5, realm: 'crypt', name: 'The Rising: The Last Seal', seed: 6066, style: 'crypt',
+  blurb: 'Fight through the Crypt. Four masters. One final seal.',
+  health: 1.6, damage: 1.5, coins: 2.2, seconds: 0
+}
 export const RISING_PARTY = 'rising'
 
 export function realmById(id: RealmId): RealmDefinition {
@@ -278,6 +285,7 @@ export function levelById(id: number): LevelDefinition {
   if (id === PVP_LEVEL.id) return PVP_LEVEL
   if (id === HUB_LEVEL.id) return HUB_LEVEL
   if (id === BARROW_YARD.id) return BARROW_YARD
+  if (id === RISING_CRYPT.id) return RISING_CRYPT
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.floor(id)))]
 }
 

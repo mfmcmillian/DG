@@ -40,9 +40,14 @@ export type SkillId =
 
   | 'lunge' | 'whirlwind' | 'rally' | 'iron_ward'
 
+  | 'double_cleave' | 'battle_roar' | 'bloodrush' | 'faultbreaker' | 'crosscut' | 'warband' | 'rampage' | 'seismic_crash' | 'executioner' | 'unbroken' | 'juggernaut' | 'worldbreaker'
   | 'ground_slam' | 'cleave' | 'berserk' | 'second_wind'
 
+  | 'quickshot' | 'deadeye' | 'scatterburst' | 'hunters_call' | 'pinning_volley' | 'trail_medicine' | 'siege_arrow' | 'sheltering_wind' | 'starfall_volley' | 'pack_rally' | 'horizon_piercer' | 'skybreaker'
+
   | 'piercing_shot' | 'arrow_rain' | 'explosive_arrow' | 'focus'
+
+  | 'arcane_lance' | 'frost_nova' | 'cinder_orb' | 'spellweave' | 'meteor_strike' | 'renewal' | 'thunder_chain' | 'crystal_ward' | 'winterfall' | 'aurora' | 'star_lance' | 'cataclysm'
 
   | 'chain_bolt' | 'fire_circle' | 'mend' | 'arcane_shield'
 
@@ -95,6 +100,8 @@ export type SkillEffect =
     mult: number
     /** Optional stronger opening impact; subsequent ticks use mult. */
     firstMult?: number
+    /** Caster movement bonus during this zone. */
+    movement?: number
     firstStagger?: number
 
     /** Blows delivered, spread over `seconds` (1 = once, on impact). */
@@ -113,7 +120,7 @@ export type SkillEffect =
 
     kind: 'shot'
 
-    variant: 'pierce' | 'chain' | 'burst'
+    variant: 'pierce' | 'chain' | 'burst' | 'single'
 
     /** Damage against a heavy blow (28), per body hit. */
 
@@ -149,6 +156,9 @@ export type SkillEffect =
 
     might: number
 
+    /** Native movement multiplier; never changes cast or animation speed. */
+    movement?: number
+
     toughness: number
 
     /** Health restored on cast. */
@@ -157,6 +167,8 @@ export type SkillEffect =
 
     /** Fraction of each recipient's max HP; heal is the minimum when present. */
     healPercent?: number
+    wholeParty?: boolean
+    revive?: boolean
 
   }
 
@@ -291,6 +303,18 @@ const GRAVE: [number, number, number] = [0.2, 0.88, 0.82]
 
 
 export const SKILLS: Record<SkillId, SkillDef> = {
+  quickshot: {"id": "quickshot", "name": "Quickshot", "cls": "bow", "slot": 0, "level": 6, "blurb": "A quick, low-cost arrow that strikes the first enemy.", "cooldown": 3, "stamina": 10, "motion": "bow_shoot", "color": [0.35, 0.9, 0.65], "effect": {"kind": "shot", "variant": "single", "mult": 0.9, "speed": 42, "range": 14}},
+  deadeye: {"id": "deadeye", "name": "Hunter's Mark", "cls": "bow", "slot": 0, "level": 10, "blurb": "Send a bird to mark an enemy for 6 seconds. Your next 3 arrow hits trigger bonus dives.", "cooldown": 12, "stamina": 20, "motion": "bow_shoot", "color": [0.35, 0.9, 0.65], "effect": {"kind": "shot", "variant": "single", "mult": 0.7, "speed": 18, "range": 20}},
+  scatterburst: {"id": "scatterburst", "name": "Scatterburst", "cls": "bow", "slot": 0, "level": 16, "blurb": "Fire a wide fan of five arrows. Each enemy takes damage once.", "cooldown": 8, "stamina": 24, "motion": "bow_shoot", "color": [0.35, 0.9, 0.65], "effect": {"kind": "shot", "variant": "single", "mult": 1.8, "radius": 3, "speed": 32, "range": 18}},
+  hunters_call: {"id": "hunters_call", "name": "Hunter's Call", "cls": "bow", "slot": 0, "level": 20, "blurb": "Nearby allies gain 35% damage for eight seconds.", "cooldown": 16, "stamina": 18, "motion": "flourish", "color": [0.35, 0.9, 0.65], "effect": {"kind": "aura", "target": "party", "radius": 8, "seconds": 8, "might": 1.35, "toughness": 1, "heal": 0}},
+  pinning_volley: {"id": "pinning_volley", "name": "Pinning Volley", "cls": "bow", "slot": 0, "level": 25, "blurb": "Three aimed volleys stagger enemies caught in the area.", "cooldown": 10, "stamina": 26, "motion": "bow_volley", "color": [0.35, 0.9, 0.65], "effect": {"kind": "zone", "at": "aim", "aimRange": 12, "radius": 3.5, "mult": 0.7, "ticks": 3, "seconds": 2, "stagger": 0.8, "knockback": 0}},
+  trail_medicine: {"id": "trail_medicine", "name": "Trail Medicine", "cls": "bow", "slot": 0, "level": 30, "blurb": "Restore 25% of nearby allies max HP, with a minimum of 25 HP.", "cooldown": 20, "stamina": 20, "motion": "flourish", "color": [0.35, 0.9, 0.65], "effect": {"kind": "aura", "target": "party", "radius": 8, "seconds": 0, "might": 1, "toughness": 1, "heal": 25, "healPercent": 0.25}},
+  siege_arrow: {"id": "siege_arrow", "name": "Siege Arrow", "cls": "bow", "slot": 0, "level": 35, "blurb": "A heavy arrow explodes across a wide area.", "cooldown": 9, "stamina": 28, "motion": "bow_shoot", "color": [0.35, 0.9, 0.65], "effect": {"kind": "shot", "variant": "burst", "mult": 2.6, "radius": 3.6, "speed": 30, "range": 20}},
+  sheltering_wind: {"id": "sheltering_wind", "name": "Sheltering Wind", "cls": "bow", "slot": 0, "level": 40, "blurb": "Nearby allies take 35% less damage for eight seconds.", "cooldown": 18, "stamina": 20, "motion": "flourish", "color": [0.35, 0.9, 0.65], "effect": {"kind": "aura", "target": "party", "radius": 8, "seconds": 8, "might": 1, "toughness": 0.65, "heal": 0}},
+  starfall_volley: {"id": "starfall_volley", "name": "Starfall Volley", "cls": "bow", "slot": 0, "level": 45, "blurb": "Five volleys bombard your chosen area over four seconds.", "cooldown": 13, "stamina": 32, "motion": "bow_volley", "color": [0.35, 0.9, 0.65], "effect": {"kind": "zone", "at": "aim", "aimRange": 14, "radius": 4.5, "mult": 0.65, "ticks": 5, "seconds": 4, "stagger": 0.25, "knockback": 0}},
+  pack_rally: {"id": "pack_rally", "name": "Pack Rally", "cls": "bow", "slot": 0, "level": 50, "blurb": "Nearby allies gain 60% damage for ten seconds.", "cooldown": 20, "stamina": 26, "motion": "flourish", "color": [0.35, 0.9, 0.65], "effect": {"kind": "aura", "target": "party", "radius": 9, "seconds": 10, "might": 1.6, "toughness": 1, "heal": 0}},
+  horizon_piercer: {"id": "horizon_piercer", "name": "Horizon Piercer", "cls": "bow", "slot": 0, "level": 55, "blurb": "A devastating arrow pierces every enemy along its long path.", "cooldown": 10, "stamina": 30, "motion": "bow_shoot", "color": [0.35, 0.9, 0.65], "effect": {"kind": "shot", "variant": "pierce", "mult": 3.5, "speed": 44, "range": 24}},
+  skybreaker: {"id": "skybreaker", "name": "Skybreaker", "cls": "bow", "slot": 0, "level": 60, "blurb": "An opening barrage followed by eight volleys rains down on your chosen area.", "cooldown": 25, "stamina": 40, "motion": "bow_volley", "color": [0.35, 0.9, 0.65], "effect": {"kind": "zone", "at": "aim", "aimRange": 14, "radius": 6, "mult": 0.4, "firstMult": 3.5, "firstStagger": 1, "ticks": 9, "seconds": 8, "stagger": 0.25, "knockback": 0}},
 
   crescent_slash: {id:'crescent_slash',name:'Crescent Slash',cls:'blade',slot:0,level:6,blurb:'Send a crescent of light forward through nearby enemies.',cooldown:4,stamina:16,motion:'flourish_heavy',contact:0.7,color:[1,.72,.25],effect:{kind:'shot',variant:'pierce',mult:1.05,speed:10,range:5}},
 
@@ -370,55 +394,22 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
   // --- Heavy: the Berserker ---------------------------------------------------------
 
-  ground_slam: {
-
-    id: 'ground_slam', name: 'Ground Slam', cls: 'heavy', slot: 0, level: SKILL_LEVELS[0],
-
-    blurb: 'Bring the iron down: everyone within three metres is hit and thrown back.',
-
-    cooldown: 9, stamina: 25, motion: 'heavy_combo_c', contact: 0.72, color: HEAVY,
-
-    effect: { kind: 'zone', at: 'self', aimRange: 0, radius: 3.2, mult: 1.3, ticks: 1, seconds: 0, stagger: 1.3, knockback: 0.8 }
-
-  },
-
-  cleave: {
-
-    id: 'cleave', name: 'Cleave', cls: 'heavy', slot: 1, level: SKILL_LEVELS[1],
-
-    blurb: 'A stepping cut through everything in front of you.',
-
-    cooldown: 8, stamina: 20, motion: 'heavy_combo_a', contact: 0.86, color: HEAVY,
-
-    effect: { kind: 'strike', arc: 75, range: 2.9, carry: 1.6, mult: 1.2, all: true, stagger: 1, knockback: 0.45 }
-
-  },
-
-  berserk: {
-
-    id: 'berserk', name: 'Berserk', cls: 'heavy', slot: 3, level: SKILL_LEVELS[3],
-
-    blurb: 'Ten seconds of a third more damage dealt.',
-
-    cooldown: 22, stamina: 10, motion: 'menace_enter', contact: 0.6, color: HEAVY,
-
-    effect: { kind: 'aura', target: 'self', radius: 0, seconds: 10, might: 1.35, toughness: 1, heal: 0 }
-
-  },
-
-  second_wind: {
-
-    id: 'second_wind', name: 'Second Wind', cls: 'heavy', slot: 2, level: SKILL_LEVELS[2],
-
-    blurb: 'Shake it off: thirty health back on the spot.',
-
-    cooldown: 25, stamina: 0, motion: 'flourish', contact: 0.7, color: HEAVY,
-
-    effect: { kind: 'aura', target: 'self', radius: 0, seconds: 0, might: 1, toughness: 1, heal: 30 }
-
-  },
-
-
+  cleave: {"id": "cleave", "name": "Cleave", "cls": "heavy", "slot": 0, "level": 1, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Cut through enemies in front of you.", "cooldown": 7, "stamina": 16, "motion": "heavy_combo_a", "effect": {"kind": "strike", "arc": 65, "range": 2.9, "carry": 0, "mult": 1.4, "all": true, "stagger": 0.65, "knockback": 0.1}},
+  second_wind: {"id": "second_wind", "name": "Second Wind", "cls": "heavy", "slot": 1, "level": 3, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Restore 10% maximum HP to nearby allies and grant 10% damage for 8 seconds.", "cooldown": 24, "stamina": 15, "motion": "menace_enter", "effect": {"kind": "aura", "target": "party", "radius": 10, "seconds": 8, "might": 1.1, "toughness": 1, "heal": 15, "healPercent": 0.1}},
+  berserk: {"id": "berserk", "name": "Berserk", "cls": "heavy", "slot": 2, "level": 5, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Gain 20% damage and 25% movement speed for 8 seconds.", "cooldown": 20, "stamina": 15, "motion": "menace_enter", "effect": {"kind": "aura", "target": "self", "radius": 0, "seconds": 8, "might": 1.2, "toughness": 1, "heal": 0, "movement": 1.25}},
+  ground_slam: {"id": "ground_slam", "name": "Ground Slam", "cls": "heavy", "slot": 3, "level": 8, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Smash the ground, striking every nearby enemy.", "cooldown": 14, "stamina": 25, "motion": "heavy_combo_c", "effect": {"kind": "zone", "at": "self", "aimRange": 0, "radius": 3.2, "mult": 2.3, "ticks": 1, "seconds": 0, "stagger": 1, "knockback": 0.25}},
+  double_cleave: {"id": "double_cleave", "name": "Rending Cleave", "cls": "heavy", "slot": 0, "level": 12, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "A wider, heavier cleave tears through nearby enemies.", "cooldown": 7, "stamina": 19, "motion": "heavy_combo_a", "effect": {"kind": "strike", "arc": 75, "range": 3.2, "carry": 0, "mult": 2, "all": true, "stagger": 0.8, "knockback": 0.1}},
+  battle_roar: {"id": "battle_roar", "name": "Battle Roar", "cls": "heavy", "slot": 1, "level": 16, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Restore 15% maximum HP to nearby allies and grant 20% damage for 8 seconds.", "cooldown": 24, "stamina": 18, "motion": "menace_enter", "effect": {"kind": "aura", "target": "party", "radius": 10, "seconds": 8, "might": 1.2, "toughness": 1, "heal": 20, "healPercent": 0.15}},
+  bloodrush: {"id": "bloodrush", "name": "Bloodrush", "cls": "heavy", "slot": 2, "level": 20, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Gain 30% damage and 50% movement speed for 8 seconds.", "cooldown": 20, "stamina": 18, "motion": "menace_enter", "effect": {"kind": "aura", "target": "self", "radius": 0, "seconds": 8, "might": 1.3, "toughness": 1, "heal": 0, "movement": 1.5}},
+  faultbreaker: {"id": "faultbreaker", "name": "Faultbreaker", "cls": "heavy", "slot": 3, "level": 24, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Drive your weapon down and send a shockwave through nearby enemies.", "cooldown": 17, "stamina": 30, "motion": "heavy_combo_c", "effect": {"kind": "zone", "at": "self", "aimRange": 0, "radius": 4, "mult": 3.5, "ticks": 1, "seconds": 0, "stagger": 1.2, "knockback": 0.25}},
+  crosscut: {"id": "crosscut", "name": "Crosscut", "cls": "heavy", "slot": 0, "level": 28, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Cross your weapon through a broad arc of enemies.", "cooldown": 8, "stamina": 22, "motion": "heavy_combo_a", "effect": {"kind": "strike", "arc": 85, "range": 3.5, "carry": 0, "mult": 2.7, "all": true, "stagger": 0.95, "knockback": 0.1}},
+  warband: {"id": "warband", "name": "Warband", "cls": "heavy", "slot": 1, "level": 32, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Restore 20% maximum HP to nearby allies and grant 30% damage for 8 seconds.", "cooldown": 24, "stamina": 21, "motion": "menace_enter", "effect": {"kind": "aura", "target": "party", "radius": 10, "seconds": 8, "might": 1.3, "toughness": 1, "heal": 25, "healPercent": 0.2}},
+  rampage: {"id": "rampage", "name": "Rampage", "cls": "heavy", "slot": 2, "level": 36, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Gain 40% damage and 75% movement speed for 8 seconds.", "cooldown": 20, "stamina": 21, "motion": "menace_enter", "effect": {"kind": "aura", "target": "self", "radius": 0, "seconds": 8, "might": 1.4, "toughness": 1, "heal": 0, "movement": 1.75}},
+  seismic_crash: {"id": "seismic_crash", "name": "Seismic Crash", "cls": "heavy", "slot": 3, "level": 40, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Crush a wide area with a massive ground impact.", "cooldown": 20, "stamina": 35, "motion": "heavy_combo_c", "effect": {"kind": "zone", "at": "self", "aimRange": 0, "radius": 4.8, "mult": 5, "ticks": 1, "seconds": 0, "stagger": 1.4, "knockback": 0.25}},
+  executioner: {"id": "executioner", "name": "Executioner", "cls": "heavy", "slot": 0, "level": 45, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Deliver a devastating execution strike through the entire group.", "cooldown": 8, "stamina": 25, "motion": "heavy_combo_a", "effect": {"kind": "strike", "arc": 95, "range": 3.8, "carry": 0, "mult": 3.5, "all": true, "stagger": 1.1, "knockback": 0.1}},
+  unbroken: {"id": "unbroken", "name": "Unbroken", "cls": "heavy", "slot": 1, "level": 50, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Restore 30% maximum HP to nearby allies and grant 45% damage for 8 seconds.", "cooldown": 24, "stamina": 24, "motion": "menace_enter", "effect": {"kind": "aura", "target": "party", "radius": 10, "seconds": 8, "might": 1.45, "toughness": 1, "heal": 30, "healPercent": 0.3}},
+  juggernaut: {"id": "juggernaut", "name": "Juggernaut", "cls": "heavy", "slot": 2, "level": 55, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Gain 50% damage and 100% movement speed for 8 seconds.", "cooldown": 20, "stamina": 24, "motion": "menace_enter", "effect": {"kind": "aura", "target": "self", "radius": 0, "seconds": 8, "might": 1.5, "toughness": 1, "heal": 0, "movement": 2}},
+  worldbreaker: {"id": "worldbreaker", "name": "Worldbreaker", "cls": "heavy", "slot": 3, "level": 60, "color": [1, 0.22, 0.06], "contact": 0.72, "blurb": "Bring down a colossal axe, unleashing your strongest shockwave.", "cooldown": 24, "stamina": 40, "motion": "heavy_combo_c", "effect": {"kind": "zone", "at": "self", "aimRange": 0, "radius": 5.6, "mult": 7, "ticks": 1, "seconds": 0, "stagger": 1.6, "knockback": 0.25}},
 
   // --- Bow: the Scout -------------------------------------------------------------------
 
@@ -474,9 +465,22 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
   // --- Magic: the Striker --------------------------------------------------------------
 
+  arcane_lance: {"id": "arcane_lance", "name": "Arcane Lance", "cls": "magic", "slot": 0, "level": 12, "blurb": "A piercing lance strikes every enemy along its path.", "cooldown": 6, "stamina": 14, "motion": "cast_bolt", "color": [0.7, 0.35, 1], "effect": {"kind": "shot", "variant": "pierce", "mult": 1.65, "speed": 24, "range": 16}},
+  frost_nova: {"id": "frost_nova", "name": "Winterfall", "cls": "magic", "slot": 0, "level": 40, "blurb": "Rain ice on your chosen area: six damaging pulses over five seconds.", "cooldown": 18, "stamina": 30, "motion": "cast_nova", "color": [0.35, 0.85, 1], "effect": {"kind": "zone", "at": "aim", "aimRange": 12, "radius": 4.2, "mult": 0.85, "ticks": 6, "seconds": 5, "stagger": 0.5, "knockback": 0}},
+  cinder_orb: {"id": "cinder_orb", "name": "Ember Rush", "cls": "magic", "slot": 0, "level": 36, "blurb": "Gain 35% damage and 50% movement speed for seven seconds.", "cooldown": 18, "stamina": 25, "motion": "cast_nova", "color": [1, 0.35, 0.08], "effect": {"kind": "aura", "target": "self", "radius": 0, "seconds": 7, "might": 1.35, "toughness": 1, "heal": 0, "movement": 1.5}},
+  spellweave: {"id": "spellweave", "name": "Spellweave", "cls": "magic", "slot": 0, "level": 20, "blurb": "Gain 20% damage and 25% movement speed for six seconds.", "cooldown": 16, "stamina": 20, "motion": "cast_nova", "color": [0.8, 0.5, 1], "effect": {"kind": "aura", "target": "self", "radius": 0, "seconds": 6, "might": 1.2, "toughness": 1, "heal": 0, "movement": 1.25}},
+  meteor_strike: {"id": "meteor_strike", "name": "Meteor Strike", "cls": "magic", "slot": 0, "level": 24, "blurb": "Call a meteor onto your chosen area for one powerful impact.", "cooldown": 13, "stamina": 28, "motion": "cast_nova", "color": [1, 0.5, 0.12], "effect": {"kind": "zone", "at": "aim", "aimRange": 12, "radius": 3.6, "mult": 3.5, "ticks": 1, "seconds": 0, "stagger": 0.5, "knockback": 0}},
+  renewal: {"id": "renewal", "name": "Renewal", "cls": "magic", "slot": 0, "level": 16, "blurb": "Restore 25% of maximum health to you and nearby allies.", "cooldown": 18, "stamina": 18, "motion": "cast_nova", "color": [0.3, 1, 0.65], "effect": {"kind": "aura", "target": "party", "radius": 10, "seconds": 0, "might": 1, "toughness": 1, "heal": 30, "healPercent": 0.25}},
+  thunder_chain: {"id": "thunder_chain", "name": "Thunder Chain", "cls": "magic", "slot": 0, "level": 28, "blurb": "A stronger bolt leaps through up to seven clustered enemies.", "cooldown": 11, "stamina": 26, "motion": "cast_bolt", "color": [0.4, 0.65, 1], "effect": {"kind": "shot", "variant": "chain", "mult": 2.4, "speed": 24, "range": 16, "chain": 6, "reach": 5}},
+  crystal_ward: {"id": "crystal_ward", "name": "Crystal Sanctuary", "cls": "magic", "slot": 0, "level": 50, "blurb": "Revive downed party members across the map. Heal living allies for 50% max HP and protect the party for five seconds.", "cooldown": 28, "stamina": 32, "motion": "cast_nova", "color": [0.7, 0.4, 1], "effect": {"kind": "aura", "target": "party", "radius": 10, "seconds": 5, "might": 1, "toughness": 0.8, "heal": 45, "healPercent": 0.5, "wholeParty": true, "revive": true}},
+  winterfall: {"id": "winterfall", "name": "Storm Rush", "cls": "magic", "slot": 0, "level": 55, "blurb": "Gain 50% damage and 75% movement speed for eight seconds.", "cooldown": 20, "stamina": 30, "motion": "cast_nova", "color": [0.55, 0.9, 1], "effect": {"kind": "aura", "target": "self", "radius": 0, "seconds": 8, "might": 1.5, "toughness": 1, "heal": 0, "movement": 1.75}},
+  aurora: {"id": "aurora", "name": "Aurora", "cls": "magic", "slot": 0, "level": 32, "blurb": "Restore 35% of maximum health to you and nearby allies.", "cooldown": 20, "stamina": 25, "motion": "cast_nova", "color": [1, 0.85, 0.4], "effect": {"kind": "aura", "target": "party", "radius": 10, "seconds": 0, "might": 1, "toughness": 1, "heal": 35, "healPercent": 0.35}},
+  star_lance: {"id": "star_lance", "name": "Star Lance", "cls": "magic", "slot": 0, "level": 45, "blurb": "A radiant spear pierces a line of enemies with devastating force.", "cooldown": 13, "stamina": 30, "motion": "cast_bolt", "color": [0.95, 0.6, 1], "effect": {"kind": "shot", "variant": "pierce", "mult": 4.2, "speed": 24, "range": 16}},
+  cataclysm: {"id": "cataclysm", "name": "Cataclysm", "cls": "magic", "slot": 0, "level": 60, "blurb": "Unleash a celestial storm: a massive impact followed by eight pulses. Gain 100% movement speed for eight seconds.", "cooldown": 28, "stamina": 42, "motion": "cast_nova", "color": [0.8, 0.85, 1], "effect": {"kind": "zone", "at": "aim", "aimRange": 12, "radius": 6, "mult": 0.5, "ticks": 9, "seconds": 8, "stagger": 0.5, "knockback": 0, "firstMult": 4, "movement": 2}},
+
   chain_bolt: {
 
-    id: 'chain_bolt', name: 'Chain Bolt', cls: 'magic', slot: 0, level: SKILL_LEVELS[0],
+    id: 'chain_bolt', name: 'Chain Bolt', cls: 'magic', slot: 0, level: 1,
 
     blurb: 'A bolt that leaps to three more enemies near the first.',
 
@@ -488,7 +492,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
   fire_circle: {
 
-    id: 'fire_circle', name: 'Fire Circle', cls: 'magic', slot: 1, level: SKILL_LEVELS[1],
+    id: 'fire_circle', name: 'Fire Circle', cls: 'magic', slot: 3, level: 8,
 
     blurb: 'Burning ground where you aim: four bites of flame over four seconds.',
 
@@ -500,25 +504,25 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
   mend: {
 
-    id: 'mend', name: 'Mend', cls: 'magic', slot: 2, level: SKILL_LEVELS[2],
+    id: 'mend', name: 'Mend', cls: 'magic', slot: 1, level: 3,
 
-    blurb: 'Thirty health to every ally within nine metres, yourself included.',
+    blurb: 'Restore 15% of maximum health to nearby allies, minimum 20 HP, yourself included.',
 
     cooldown: 20, stamina: 15, motion: 'flourish', contact: 0.7, color: MAGIC,
 
-    effect: { kind: 'aura', target: 'party', radius: 9, seconds: 0, might: 1, toughness: 1, heal: 30 }
+    effect: { kind: 'aura', target: 'party', radius: 9, seconds: 0, might: 1, toughness: 1, heal: 20, healPercent: 0.15 }
 
   },
 
   arcane_shield: {
 
-    id: 'arcane_shield', name: 'Arcane Shield', cls: 'magic', slot: 3, level: SKILL_LEVELS[3],
+    id: 'arcane_shield', name: 'Arcane Surge', cls: 'magic', slot: 2, level: 5,
 
-    blurb: 'A ward over the party: blows take three tenths less for six seconds.',
+    blurb: 'Gain 10% damage and 15% movement speed for five seconds.',
 
-    cooldown: 24, stamina: 15, motion: 'cast_nova', color: MAGIC,
+    cooldown: 18, stamina: 15, motion: 'cast_nova', color: MAGIC,
 
-    effect: { kind: 'aura', target: 'party', radius: 9, seconds: 6, might: 1, toughness: 0.7, heal: 0 }
+    effect: { kind: 'aura', target: 'self', radius: 0, seconds: 5, might: 1.1, toughness: 1, heal: 0, movement: 1.15 }
 
   },
 
@@ -578,6 +582,12 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
 
 
+export const NEW_BERSERKER_IDS: string[] = ["double_cleave", "battle_roar", "bloodrush", "faultbreaker", "crosscut", "warband", "rampage", "seismic_crash", "executioner", "unbroken", "juggernaut", "worldbreaker"]
+
+export const NEW_STRIKER_IDS: string[] = ["arcane_lance", "frost_nova", "cinder_orb", "spellweave", "meteor_strike", "renewal", "thunder_chain", "crystal_ward", "winterfall", "aurora", "star_lance", "cataclysm"]
+
+export const NEW_SCOUT_IDS: string[] = ["quickshot", "deadeye", "scatterburst", "hunters_call", "pinning_volley", "trail_medicine", "siege_arrow", "sheltering_wind", "starfall_volley", "pack_rally", "horizon_piercer", "skybreaker"]
+
 export const NEW_VANGUARD_IDS: string[] = ['crescent_slash','crushing_blow','blade_wave','war_cry','earthsplitter','stand_together','steel_tempest','rallying_cry','thunderous_strike','champions_rally','shattering_blade','heavenbreaker']
 
 export function skillLibrary(cls: HeroClass) { return Object.values(SKILLS).filter(d=>d.cls===cls).sort((a,b)=>a.level-b.level) }
@@ -594,7 +604,7 @@ for (const kit of Object.values(BY_CLASS)) kit.sort((a, b) => a.slot - b.slot)
 
 export function skillsFor(cls: HeroClass): SkillDef[] {
 
-  return BY_CLASS[cls].filter(def => !NEW_VANGUARD_IDS.includes(def.id))
+  return BY_CLASS[cls].filter(def => !NEW_BERSERKER_IDS.includes(def.id) && !NEW_VANGUARD_IDS.includes(def.id) && !NEW_SCOUT_IDS.includes(def.id) && !NEW_STRIKER_IDS.includes(def.id))
 
 }
 
@@ -628,3 +638,5 @@ export function skillsUnlockedBetween(cls: HeroClass, from: number, to: number):
 
 }
 
+
+export const HUNTER_MARK = { seconds: 6, charges: 3, diveMult: .55 } as const

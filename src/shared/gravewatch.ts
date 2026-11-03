@@ -192,7 +192,7 @@ export function risingKey(start: number): string {
 }
 
 /** The chapters so far: each Rising brings the next master out of the Crypt (src/dungeon/rosters.ts RISING_BOSSES). */
-export const GW_RISING_CHAPTERS = 3
+export const GW_RISING_CHAPTERS = 4
 /** Which chapter a Rising is: 1 for the first Saturday, counting up; the latest chapter once the calendar runs past them. */
 export function risingChapter(start: number): number {
   const i = GW_RISINGS.indexOf(start)

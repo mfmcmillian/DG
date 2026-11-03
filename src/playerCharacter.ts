@@ -502,6 +502,12 @@ export function isPlayerDown(): boolean {
   return roamingCombat.health <= 0
 }
 
+/** A new arena match resets combat resources and all four skill cooldowns. */
+export function resetPlayerMatchCombat() {
+  restoreRoamingHealth(roamingCombat)
+  roamingCombat.cooldowns.fill(0)
+}
+
 export function restorePlayerCombatHealth() {
   restoreRoamingHealth(roamingCombat)
 }
