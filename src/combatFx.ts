@@ -54,7 +54,18 @@ export function fxSoundAssets(): string[] {
 
 /** Every sprite the bursts, swipes and decals draw, for the title-screen preloader. */
 export function fxTextureAssets(): string[] {
-  return Object.values(TEX)
+  return [
+    ...Object.values(TEX),
+    // Skill sprites must be requested before the first cast, not when their
+    // short-lived planes appear. Keep these alongside the shared combat FX.
+    'images/fx/fire_sheet.png',
+    'images/fx/heavenbreaker-sigil-v2.png',
+    'images/fx/trail_haze.png',
+    'images/fx/trail_core.png',
+    'https://antrom-profile-assets.vercel.app/vanguard-symbols-v1.png',
+    'https://antrom-profile-assets.vercel.app/scout-symbols-v1.png',
+    'https://antrom-profile-assets.vercel.app/striker-symbols-v1.png'
+  ]
 }
 
 type BurstKind = 'sparks' | 'flash' | 'puff' | 'dust' | 'glitter' | 'smoke'
