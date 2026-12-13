@@ -20,9 +20,9 @@ import { GAME_VERSION } from './version'
 /**
  * The server environment variables the host reads, reported at boot as set or
  * unset (never their values): the metrics secret and the Rewards dispenser
- * keys of the Gravewatch event, `npx sdk-commands storage env set NAME --value …`.
+ * keys of the Frostwatch event, `npx sdk-commands storage env set NAME --value …`.
  */
-const ENV_KEYS = ['METRICS_KEY', 'REWARDS_KEY_TEST', 'REWARDS_KEY_W1', 'REWARDS_KEY_W2', 'REWARDS_KEY_W3', 'REWARDS_KEY_GIFT', 'REWARDS_KEY_GIFT_2', 'REWARDS_KEY_GIFT_3', 'REWARDS_GIFT_TARGET', 'REWARDS_GIFT_VALUE',
+const ENV_KEYS = ['METRICS_KEY', 'REWARDS_KEY_TEST', 'REWARDS_KEY_FW1', 'REWARDS_KEY_FW2', 'REWARDS_KEY_FW3', 'REWARDS_KEY_GIFT', 'REWARDS_KEY_GIFT_2', 'REWARDS_KEY_GIFT_3', 'REWARDS_GIFT_TARGET', 'REWARDS_GIFT_VALUE',
   'REWARDS_KEY_CUPID_SUIT', 'REWARDS_KEY_CUPID_PANTS', 'REWARDS_KEY_DCW_HOODIE', 'REWARDS_KEY_DATING_SHOES', 'REWARDS_KEY_DATING_HELM', 'REWARDS_KEY_FEEDBACK']
 
 async function reportEnv() {

@@ -34,7 +34,7 @@ export const LEGACY_SPAN = 96
  * are the Dark Fortress; every later realm (Synty pack exported through
  * scripts/realms/) is one more entry here.
  */
-export type StyleId = 'tight' | 'open' | 'gauntlet' | 'hall' | 'castle' | 'forge' | 'pit' | 'pass' | 'bog' | 'crypt' | 'yard' | 'isle' | 'coast'
+export type StyleId = 'tight' | 'open' | 'gauntlet' | 'hall' | 'castle' | 'forge' | 'pit' | 'pass' | 'frost' | 'bog' | 'crypt' | 'yard' | 'isle' | 'coast'
 
 export interface DungeonStyle {
   id: StyleId
@@ -100,6 +100,8 @@ export interface DungeonStyle {
   normals?: Record<string, string>
   /** Combat-room floor trap mesh; the generator plants one cell per combat room. */
   trap?: KitId
+  /** The generator plants one trap cell per combat room with no kit piece of its own: the Long Night's rune traps, which the run draws itself and which bite enemies too (src/frostTraps.ts). */
+  floorTraps?: boolean
   /**
    * Crawler camera boom for this style (metres up, degrees down) when it needs
    * to see more than a room: the raid arena pulls back to frame the Colossus.
@@ -287,6 +289,44 @@ const COAST_STYLE: DungeonStyle = {
   // Over the water, not in it: the cliffs and the sea lie below the decks,
   // and the Explorer draws nothing under y = 0.
   floorY: 8
+}
+
+/** The Frozen Pass's kit (described where STYLES.pass takes it); the Frozen Depths wear it too. */
+const PASS_STYLE: DungeonStyle = {
+  id: 'pass',
+  label: 'The Frozen Pass',
+  tile: 10,
+  size: 16,
+  span: SCENE_SIZE,
+  wallHeight: 7.2,
+  entranceSize: 2,
+  minLeaf: 3,
+  maxLeaf: 5,
+  minRoom: 2,
+  ceiling: false,
+  firstPerson: false,
+  walls: ['pass_wall_a', 'pass_wall_b', 'pass_wall_c', 'pass_wall_d', 'pass_wall_e', 'pass_wall_c', 'pass_wall_b'],
+  door: 'pass_arch',
+  pillar: 'pass_pine',
+  torch: 'vik_torch',
+  torchHeight: 0,
+  torchInset: 1.5,
+  torchEvery: 2,
+  props: {
+    entrance: ['vik_flag', 'vik_skull_pole', 'vik_flag_b', 'vik_spikes'],
+    boss: ['vik_flag', 'vik_totem', 'vik_fire_ring', 'vik_flag_b', 'vik_rack', 'vik_skull_pole', 'vik_barrel', 'vik_table'],
+    treasure: ['vik_chest', 'vik_crate', 'vik_barrel', 'vik_chest', 'vik_wagon', 'vik_pot'],
+    combat: ['vik_spikes_b', 'vik_skull_pole', 'pass_rock', 'vik_cow_skull', 'vik_fence', 'pass_boulder'],
+    quiet: ['pass_rock_b', 'pass_mound', 'pass_pine_dead', 'pass_rock', 'pass_pebbles', 'vik_logs']
+  },
+  bossCentrepiece: 'vik_tower',
+  cutawayWall: 'pass_ledge',
+  torchLightCount: 8,
+  torchLightIntensity: 800,
+  torchLightRange: 20,
+  torchLightColor: [1, 0.7, 0.42],
+  floorTexture: PASS_TEXTURES.floor,
+  floorMetres: 5
 }
 
 export const STYLES: Record<StyleId, DungeonStyle> = {
@@ -580,42 +620,9 @@ export const STYLES: Record<StyleId, DungeonStyle> = {
    * are the doorways, snow ledges the cutaway, pines stand on the corners and
    * a Viking torch stick burns at the foot of every second cliff.
    */
-  pass: {
-    id: 'pass',
-    label: 'The Frozen Pass',
-    tile: 10,
-    size: 16,
-    span: SCENE_SIZE,
-    wallHeight: 7.2,
-    entranceSize: 2,
-    minLeaf: 3,
-    maxLeaf: 5,
-    minRoom: 2,
-    ceiling: false,
-    firstPerson: false,
-    walls: ['pass_wall_a', 'pass_wall_b', 'pass_wall_c', 'pass_wall_d', 'pass_wall_e', 'pass_wall_c', 'pass_wall_b'],
-    door: 'pass_arch',
-    pillar: 'pass_pine',
-    torch: 'vik_torch',
-    torchHeight: 0,
-    torchInset: 1.5,
-    torchEvery: 2,
-    props: {
-      entrance: ['vik_flag', 'vik_skull_pole', 'vik_flag_b', 'vik_spikes'],
-      boss: ['vik_flag', 'vik_totem', 'vik_fire_ring', 'vik_flag_b', 'vik_rack', 'vik_skull_pole', 'vik_barrel', 'vik_table'],
-      treasure: ['vik_chest', 'vik_crate', 'vik_barrel', 'vik_chest', 'vik_wagon', 'vik_pot'],
-      combat: ['vik_spikes_b', 'vik_skull_pole', 'pass_rock', 'vik_cow_skull', 'vik_fence', 'pass_boulder'],
-      quiet: ['pass_rock_b', 'pass_mound', 'pass_pine_dead', 'pass_rock', 'pass_pebbles', 'vik_logs']
-    },
-    bossCentrepiece: 'vik_tower',
-    cutawayWall: 'pass_ledge',
-    torchLightCount: 8,
-    torchLightIntensity: 800,
-    torchLightRange: 20,
-    torchLightColor: [1, 0.7, 0.42],
-    floorTexture: PASS_TEXTURES.floor,
-    floorMetres: 5
-  },
+  pass: PASS_STYLE,
+  // The Frozen Depths (src/shared/levels.ts FROST_LEVEL): the same gorge kit with no hand-drawn plan, so every run is cut by the generator.
+  frost: { ...PASS_STYLE, id: 'frost', label: 'The Long Night', floorTraps: true },
   /**
    * Bogmaw, drawn by hand in ./bogmaw.ts: a goblin war camp in the swamp,
    * Synty's Goblin War Camp pack (scripts/realms/bog.json). Two log-wall
@@ -675,7 +682,7 @@ export function styleGeneratorOptions(style: DungeonStyle) {
     minRoom: style.minRoom,
     torchEvery: style.torchEvery,
     cellsPerProp: style.cellsPerProp,
-    traps: style.trap !== undefined
+    traps: style.trap !== undefined || !!style.floorTraps
   }
 }
 

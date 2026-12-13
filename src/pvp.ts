@@ -1,10 +1,10 @@
-import { pvpPathClear } from './shared/pvpMap'
+import { inPvpBase, pvpPathClear } from './shared/pvpMap'
 import { GuideInput, guideBearing, observePvpGuide, pvpGuide, resetPvpGuide } from './pvpGuidance'
 import { fxSound } from './combatFx'
 import { heroClassOf } from './heroClasses'
 import { AUTH_SERVER_PEER_ID } from '@dcl/sdk/network/message-bus-sync'
 import { BattleObject, BattleEvent, matchHealth, spawnPoint, canAttackObject } from './shared/pvpBattle'
-import { clearBattleView, renderBattleObjects, updateBattleGuideView } from './pvpBattleView'
+import { clearBattleView, renderBattleObjects, updateBattleGuideView, updateBattleMotion } from './pvpBattleView'
 import { engine, executeTask, InputModifier, Transform } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { attackRange, CombatPose, facesCombatant, HeroAttackMotion, isRangedAttack } from './combatActions'
@@ -23,7 +23,7 @@ import { applyCameraSetting } from './settings'
 import { HUB_LEVEL, PVP_LEVEL } from './shared/levels'
 import { AttackContext, setHealthOverride } from './roamingCombat'
 import { SkillDef, skillsFor } from './shared/skills'
-import { clearRemoteDemonForms } from './remotePlayers'
+import { clearRemoteDemonForms, presentRemoteShot } from './remotePlayers'
 
 export type PvpPhase = '' | 'countdown' | 'fight' | 'overtime' | 'round' | 'done'
 export type PvpState = {
@@ -59,12 +59,14 @@ const phases = new Map<string, string>()
 let initialized = false
 let appliedMatch = ''
 let placedRound = 0
+let placementPending = false
 let controlsLocked = false
 
-type BattlePlayer = { id: string; connected: boolean; protected: boolean; shield: number; health: number; max: number; level: number; xp: number; boost: string; boostLeft: number; respawn: number; serial: number }
+type BattlePlayer = { id: string; ready: boolean; connected: boolean; protected: boolean; shield: number; health: number; max: number; level: number; xp: number; boost: string; boostLeft: number; respawn: number; serial: number }
+let readyRetry = 0
 let snapshotAge = 0
 export function pvpConnectionDelayed() { return pvpActive() && snapshotAge > 3 }
-let battlefield: { ready: number; events: BattleEvent[]; objects: BattleObject[]; players: BattlePlayer[]; clock: number } = { ready: 0, events: [], objects: [], players: [], clock: 0 }
+let battlefield: { endReason: string; canRematch: boolean; ready: number; events: BattleEvent[]; objects: BattleObject[]; players: BattlePlayer[]; clock: number } = { endReason: "", canRematch: false, ready: 0, events: [], objects: [], players: [], clock: 0 }
 let respawnSerial = 0
 export function pvpGuideInput(): GuideInput {
   return { key: `${state.id}:${state.round}`, phase: state.phase, clock: battlefield.clock, left: state.left,
@@ -88,7 +90,7 @@ export function myBattleProgress() { return battlefield.players.find(p => p.id =
 export function pvpLevel() { return myBattleProgress()?.level ?? 1 }
 export function inPvpSpawn() {
   const p = getPlayerCombatPose()?.position
-  return pvpActive() && !!p && Math.abs(p.z - 43) < 10 && (state.teamA.includes(localAddress()) ? p.x < 26 : p.x > 70)
+  return pvpActive() && !!p && inPvpBase(p, state.teamA.includes(localAddress()) ? 1 : 2)
 }
 export function claimPvpChest(id: string) { sendNet('pvpAct', { action: `chest:${id}` }) }
 export function nearestPvpChest(): BattleObject | undefined {
@@ -115,7 +117,7 @@ export function pvpFighting(): boolean {
   return pvpActive() && (state.phase === 'fight' || state.phase === 'overtime')
 }
 
-export function togglePvpQueue(mode: 4) {
+export function togglePvpQueue(mode: 2 | 4) {
   sendNet('pvpAct', { action: state.queuedMode === mode ? 'leave' : `queue${mode}` })
 }
 
@@ -219,6 +221,9 @@ export function pvpAttackContact(motion: HeroAttackMotion, context: AttackContex
       attacker.position.y,
       attacker.position.z + Math.cos(attacker.facing) * Math.max(1, skillRange(context.skill))
     )
+    if (context.skill.effect.kind === 'shot') presentRemoteShot({ id: localAddress(), motion: `skill:${context.skill.id}`,
+      x: attacker.position.x, y: attacker.position.y + 1.15, z: attacker.position.z,
+      yaw: Math.atan2(aim.x - attacker.position.x, aim.z - attacker.position.z), pitch: 0 })
     sendNet('pvpSkill', {
       skill: context.skill.id,
       target: target?.id ?? '',
@@ -229,6 +234,12 @@ export function pvpAttackContact(motion: HeroAttackMotion, context: AttackContex
     return true
   }
   const target = bestOpponent(attacker, attackRange(motion) + 0.8, isRangedAttack(motion) ? 0.35 : 0.15)
+  // A local projectile must appear even on a miss; the server still owns damage.
+  if (isRangedAttack(motion)) {
+    const aim = target?.pose.position
+    presentRemoteShot({ id: localAddress(), motion, x: attacker.position.x, y: attacker.position.y + 1.15,
+      z: attacker.position.z, yaw: aim ? Math.atan2(aim.x - attacker.position.x, aim.z - attacker.position.z) : attacker.facing, pitch: 0 })
+  }
   if (target) sendNet('pvpHit', { target: target.id, motion, finisher: !!context.finisher })
   return true
 }
@@ -243,7 +254,7 @@ function spawnFor(id: string): { at: Vector3; look: Vector3 } {
   const teamA = state.teamA.includes(id)
   const team = teamA ? state.teamA : state.teamB
   const slot = Math.max(0, team.indexOf(id))
-  const { x, z } = spawnPoint(teamA ? 1 : 2, slot)
+  const { x, z } = spawnPoint(teamA ? 1 : 2, slot, team.length)
   return {
     at: Vector3.create(x, COURTYARD.characterFloorY, z),
     look: Vector3.create(teamA ? 48 : 48, COURTYARD.characterFloorY + 1.2, z)
@@ -253,6 +264,7 @@ function spawnFor(id: string): { at: Vector3; look: Vector3 } {
 function placeForRound() {
   if (!pvpActive() || state.round <= 0 || placedRound === state.round) return
   placedRound = state.round
+  placementPending = true
   const spawn = spawnFor(localAddress())
   executeTask(async () => {
     try {
@@ -263,8 +275,9 @@ function placeForRound() {
       snapCrawlerCameraToPlayer()
       sendNet('pvpAct', { action: 'ready' })
     } catch (error) {
+      placedRound = 0
       console.log('[PvP] round placement failed', error)
-    }
+    } finally { placementPending = false }
   })
 }
 
@@ -289,7 +302,7 @@ function returnToHall() {
   appliedMatch = ''
   clearBattleView()
   resetPvpGuide()
-  battlefield = { ready: 0, events: [], objects: [], players: [], clock: 0 }
+  battlefield = { endReason: "", canRematch: false, ready: 0, events: [], objects: [], players: [], clock: 0 }
   placedRound = 0
   setLocked(false)
   beginSceneTransition('THE HALL OF ANTROM', async () => {
@@ -342,7 +355,7 @@ function applyState(msg: Omit<PvpState, 'phase'> & { phase: string }) {
   }
   phases.clear()
   for (let i = 0; i < state.activeIds.length; i++) phases.set(state.activeIds[i], state.activeMatches[i] ?? '')
-  if (!was && state.id) {
+  if (state.id && was !== state.id) {
     setHealthOverride(matchHealth(pvpLevel()))
     enterArena()
   } else if (was && !state.id) {
@@ -360,7 +373,15 @@ function update(dt: number) {
     return
   }
   setLocked(state.phase === 'countdown')
-  if (state.phase === 'countdown') placeForRound()
+  if (state.phase === 'countdown') {
+    placeForRound()
+    readyRetry -= dt
+    if (!placementPending && placedRound === state.round && !myBattleProgress()?.ready && readyRetry <= 0) {
+      readyRetry = 2
+      sendNet('pvpAct', { action: 'ready' })
+    }
+  } else readyRetry = 0
+  updateBattleMotion(dt)
   const cue = pvpGuide(pvpGuideInput())
   updateBattleGuideView(dt, state.phase === 'fight' && !myBattleProgress()?.respawn ? cue.target : undefined, cue.kind)
 }
@@ -369,6 +390,7 @@ export function initializePvp() {
   if (initialized) return
   initialized = true
   setPartyOverride((id) => phases.get(id.toLowerCase()))
-  onNet('pvpState', (msg, ctx) => { if (isSolo() || ctx?.from === AUTH_SERVER_PEER_ID) applyState(msg) })
+  // Room already authenticates server replies and invokes client handlers without context.
+  onNet('pvpState', (msg, ctx) => { if (isSolo() || !ctx || ctx.from === AUTH_SERVER_PEER_ID) applyState(msg) })
   engine.addSystem(update)
 }

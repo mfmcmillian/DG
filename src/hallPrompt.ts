@@ -19,6 +19,7 @@ import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { UPGRADE_PIT_REACH, UPGRADE_PIT_TAG } from './dungeon/hub'
 import { getDungeonState } from './dungeon'
 import { getTalkState, nextLine, openTalk } from './hallTalk'
+import { questPrompt } from './longNight'
 import { billboardTarget } from './heroNameTag'
 import { t } from './i18n'
 import { isHeadless } from './multiplayer'
@@ -86,7 +87,7 @@ function targetNow(): Target | undefined {
   if (who) {
     choices.push({
       key: 'folk:' + who.title, x: who.x, z: who.z, at: who.title === 'Quartermaster' ? AT_QUARTERMASTER : AT,
-      title: t(who.title), hint: t('hold to talk'), run: openTalk
+      title: t(who.title), hint: t(questPrompt(who.title)?.hint ?? 'hold to talk'), run: openTalk
     })
   }
   if (pit) choices.push(pit)

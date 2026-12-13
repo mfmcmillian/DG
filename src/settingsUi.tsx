@@ -8,19 +8,20 @@ import ReactEcs, { Input, Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 import { menuColors, MenuAction as Action, SheetClose, sheetCloseSize } from './menuUi'
-import { CAMERA_OPTIONS, closeSettings, getSettings, setCameraPreference, setDevTools, setMobileTapWorld, setNativeAvatar } from './settings'
-import { getUnlockedItems, relockAllWeapons, unlockAllWeapons } from './inventory'
+import { CAMERA_OPTIONS, closeSettings, getSettings, setCameraPreference, setCameraShake, setDevTools, setMobileTapWorld, setNativeAvatar } from './settings'
+import { getCommittedLoadout, getUnlockedItems, relockAllWeapons, unlockAllWeapons } from './inventory'
+import { addGear, addTomes, MAX_LEVEL, MAX_RANK, tomeCounts } from './shared/gearBag'
 import { isDeveloper, isSuperAdmin } from './devAccess'
 import { flushHeroSave } from './heroSave'
 import { getLootState, setCoins } from './loot'
 import { cycleLobbyPickLevel, getLobbyPick } from './party'
-import { LEVELS } from './shared/levels'
+import { levelById, LEVELS } from './shared/levels'
 import { t } from './i18n'
 import { LanguageRow } from './languageUi'
-import { getGravewatch, grantTestEmbers, gravewatchRising } from './gravewatch'
+import { getGravewatch, grantTestEmbers, gravewatchRising, resetQuest } from './gravewatch'
 import { chapterNumeral, GW_RISING_FIGHT_EMBERS } from './shared/gravewatch'
 import { RISING_BOSSES } from './dungeon/rosters'
-import { addGiftDropHost, getGiftDropAdmin, removeGiftDropHost, startGiftDrop } from './giftDrop'
+import { addGiftDropHost, getGiftDropAdmin, removeGiftDropHost, startGiftDrop, startStreamerRaid } from './giftDrop'
 import { feedbackComplete, getFeedbackStatus, openFeedbackForm, showFeedbackNotice } from './playtestFeedback'
 
 const { white, muted, gold, panel, card, line, goldLine } = menuColors
@@ -29,7 +30,7 @@ const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 /** The Inventory's frame, so the two sheets sit in the same place at the same size. */
 const FRAME = { width: 820, height: 612 }
 const ROW = 60
-const GAP = 26
+const GAP = 12
 const CAPTION = 150
 const BUTTON = { width: 190, height: 52, font: 16 }
 
@@ -131,6 +132,12 @@ function DevRow({ text, scale: s, children }: { text: string; scale: number; chi
 
 const Gap = ({ scale: s }: { scale: number }) => <UiEntity uiTransform={{ width: 8 * s, pointerFilter: 'none' }} />
 
+/** For testing the pit's stars: a Legendary, level 10 copy of the weapon in hand, put in the bag. */
+function grantTestWeapon() {
+  addGear(getCommittedLoadout().weapon, MAX_RANK, MAX_LEVEL, undefined, true)
+  flushHeroSave()
+}
+
 function DeveloperUi() {
   const settings = getSettings()
   const mobile = uiViewport().mobile
@@ -144,7 +151,7 @@ function DeveloperUi() {
       <Action id="settings-mobile-tap" text={settings.mobileTapWorld ? 'Enabled' : 'Off'} onClick={() => { setMobileTapWorld(!getSettings().mobileTapWorld); flushHeroSave() }}
         width={110} height={34} scale={s} fontSize={12.5} accent="gold" active={settings.mobileTapWorld} />
     </DevRow>}
-    <DevRow text={`Jump: ${LEVELS[getLobbyPick().level]?.name ?? ''} (does not write clears)`} scale={s}>
+    <DevRow text={`Jump: ${levelById(getLobbyPick().level).name} (does not write clears)`} scale={s}>
       <Action id="settings-level-prev" text="Prev" onClick={() => cycleLobbyPickLevel(-1)} width={64} height={34} scale={s} fontSize={12.5} accent="gold" />
       <Gap scale={s} />
       <Action id="settings-level-next" text="Next" onClick={() => cycleLobbyPickLevel(1)} width={64} height={34} scale={s} fontSize={12.5} accent="gold" />
@@ -157,10 +164,21 @@ function DeveloperUi() {
     <DevRow text={`Purse: ${getLootState().coins} coins`} scale={s}>
       <Action id="settings-coins-add" text="+1000" onClick={() => { setCoins(getLootState().coins + 1000); flushHeroSave() }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
       <Gap scale={s} />
+      <Action id="settings-coins-add-many" text="+50000" onClick={() => { setCoins(getLootState().coins + 50000); flushHeroSave() }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
       <Action id="settings-coins-none" text="Empty" onClick={() => { setCoins(0); flushHeroSave() }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
     </DevRow>
-    <DevRow text={`Gravewatch: ${getGravewatch().embers} embers (server test ledger)`} scale={s}>
+    <DevRow text={`Tomes: ${tomeCounts().plain} · Mythic ${tomeCounts().mythic}`} scale={s}>
+      <Action id="settings-test-weapon" text="Legendary Lv 10" onClick={grantTestWeapon} width={130} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-tomes-add" text="+150 tomes" onClick={() => { addTomes(150); flushHeroSave() }} width={100} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-mythic-add" text="+10 mythic" onClick={() => { addTomes(10, true); flushHeroSave() }} width={100} height={34} scale={s} fontSize={12.5} accent="gold" />
+    </DevRow>
+    <DevRow text={`Yuletide Slayer: ${getGravewatch().embers} embers (server test ledger)`} scale={s}>
       <Action id="settings-embers-add" text="+1000 embers" onClick={grantTestEmbers} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
+      <Gap scale={s} />
+      <Action id="settings-quest-reset" text={`Quest: chapter ${getGravewatch().quest + 1} · reset`} onClick={resetQuest} width={170} height={34} scale={s} fontSize={12.5} accent="gold" />
     </DevRow>
     <DevRow text={`The Rising: chapter ${chapterNumeral(getGravewatch().chapter)}, ${risingMasterName(getGravewatch().chapter)} · 9:15 start ${getGravewatch().auto ? 'automatic' : 'by hand'} · a win pays ${getGravewatch().prize}`} scale={s}>
       <Action id="settings-rising-open" text="Open" onClick={() => { risingPage = true }} width={110} height={34} scale={s} fontSize={12.5} accent="gold" />
@@ -249,7 +267,7 @@ function StreamerAdminUi() {
   }
   const { scale: s } = layout()
   return <Sheet title="Streamer access" closeText="Back" onClose={() => { adminPage = false }}>
-    <Label value="Wallets listed here get two Chest Party waves of five chests every rolling 20 hours." color={muted} fontSize={12 * s}
+    <Label value="Wallets listed here get four Chest Party waves of ten chests every rolling 20 hours." color={muted} fontSize={12 * s}
       textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: '100%', height: 40 * s, margin: { bottom: 16 * s }, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <Input key={`host-input-${hostInput}`} placeholder="0x wallet address" fontSize={13 * s} color={white}
@@ -290,7 +308,7 @@ export function SettingsUi() {
   const settings = getSettings()
   const developer = isDeveloper()
   const superAdmin = isSuperAdmin()
-  const chestHost = !developer && getGiftDropAdmin().allowed
+  const chestHost = getGiftDropAdmin().allowed
   if (adminPage && superAdmin) return <StreamerAdminUi />
   if (devPage && developer && risingPage) return <RisingAdminUi />
   if (devPage && developer) return <DeveloperUi />
@@ -319,6 +337,7 @@ export function SettingsUi() {
         {!feedbackComplete() && <Action id="mobile-feedback-steps" text={t('The wearable steps')} onClick={() => { closeSettings(); showFeedbackNotice() }} width={270} height={56} scale={s} fontSize={19} accent="gold" />}
       </Row>
       {chestHost && <Action id="mobile-chest-party" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={270} height={56} scale={s} fontSize={20} accent="gold" />}
+      {chestHost && <Action id="mobile-start-raid" text="Start raid" onClick={() => { closeSettings(); startStreamerRaid() }} width={270} height={56} scale={s} fontSize={20} accent="gold" />}
       {tools && <Row caption="TOOLS" scale={s} last>
         {developer && <Action id="mobile-dev" text="Developer" onClick={() => { devPage = true }} width={270} height={56} scale={s} fontSize={20} accent="gold" />}
         {superAdmin && <Action id="mobile-admin" text="Streamers" onClick={() => { adminPage = true }} width={270} height={56} scale={s} fontSize={20} accent="gold" />}
@@ -335,6 +354,10 @@ export function SettingsUi() {
     <Row caption={t('CAMERA')} scale={s}>
       <Segmented id="camera" scale={s} value={settings.camera} onPick={(id) => setCameraPreference(id as typeof settings.camera)}
         options={CAMERA_OPTIONS.map((o) => ({ id: o.id, label: t(o.name) }))} />
+      {/* The kick on impacts is the overhead camera's, and not for everyone: one button turns it off. */}
+      <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />
+      <Action id="settings-shake" text={settings.cameraShake ? t('Shake: on') : t('Shake: off')} onClick={() => { setCameraShake(!getSettings().cameraShake); flushHeroSave() }}
+        width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" active={settings.cameraShake} />
     </Row>
     <Row caption={t('BODY')} scale={s}>
       <Segmented id="body" scale={s} value={settings.nativeAvatar ? 'avatar' : 'hero'}
@@ -352,7 +375,8 @@ export function SettingsUi() {
       {getFeedbackStatus().known && !feedbackComplete() && <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />}
       {getFeedbackStatus().known && !feedbackComplete() && <Action id="settings-feedback-steps" text={t('The wearable steps')} onClick={() => { closeSettings(); showFeedbackNotice() }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />}
     </Row>
-    {chestHost && <Row caption="ADMIN" scale={s} last={!tools}>
+    {chestHost && <Row caption="STREAMER" scale={s} last={!tools}>
+      <Action id="settings-host-start-raid" text="Start raid" onClick={() => { closeSettings(); startStreamerRaid() }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />
       <Action id="settings-host-gift-drop" text="Chest Party" onClick={() => { closeSettings(); startGiftDrop() }} width={BUTTON.width} height={BUTTON.height} scale={s} fontSize={BUTTON.font} accent="gold" />
     </Row>}
     {tools && <Row caption="TOOLS" scale={s} last>

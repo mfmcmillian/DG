@@ -10,7 +10,7 @@ import { getEquippedCharacter } from './characterPicker'
 import { enforceOwnedLoadout } from './inventory'
 import { addCoins } from './loot'
 import { forgetGear } from './newGear'
-import { bagRows, GearInstance, isGearWorn, removeGear } from './shared/gearBag'
+import { bagRows, GearInstance, isGearWorn, MAX_LEVEL, MYTHIC_RANK, removeGear } from './shared/gearBag'
 import { LEVEL_COSTS } from './upgrades'
 import { Rarity, rarityOf, RARITIES } from './weapons'
 
@@ -33,9 +33,14 @@ export function sellPrice(item: string, rank: number, level: number): number {
   return RARITIES[rarityOf(item, rank)].coins + Math.round(fed * FORGE_REFUND)
 }
 
+/** A weapon the pit raised on tomes. Tomes do not come back as coin, so it is not for sale. */
+export function tomeForged(rank: number, level: number): boolean {
+  return level > MAX_LEVEL || rank >= MYTHIC_RANK
+}
+
 function offerFor(row: GearInstance): SellOffer | undefined {
   const item = getEquipmentItemOrNull(row.item)
-  if (!item) return undefined
+  if (!item || tomeForged(row.rank, row.level)) return undefined
   return { uid: row.uid, item, rank: row.rank, rarity: rarityOf(row.item, row.rank), level: row.level, coins: sellPrice(row.item, row.rank, row.level) }
 }
 

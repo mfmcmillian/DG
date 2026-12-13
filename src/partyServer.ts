@@ -17,10 +17,10 @@ import { initializePlayerProfileServer, primePlayerProfile, recordProfileClear }
 import { initializeClearLeaderboardServer, recordFortressClear } from './clearLeaderboardServer'
 import { playerDisplayName } from './heroNameTag'
 import { getRealm } from '~system/Runtime'
-import { createRunSim, destroyRunSim, runStatus } from './dungeonEnemies'
+import { createRunSim, destroyRunSim, runBoss, runStatus } from './dungeonEnemies'
 import { DUNGEON_RECOVER_SECONDS, heroDownFor, onHeroDown, healHero, heroHealth, heroMaxHealth, RAID_RECOVER_SECONDS, RECOVER_SECONDS, reviveHero, setRecoverPolicy } from './heroVitals'
 import { addXp, heroLevel, setXpRecord, xpRecordOf } from './heroXp'
-import { heroCharacters, heroPosition, isHeadless, onHostStart, setMultiplayerHandlers } from './multiplayer'
+import { heroCharacters, heroPosition, playerEntityByAddress, isHeadless, onHostStart, setMultiplayerHandlers } from './multiplayer'
 import { initializeSaveMigration, seedLegacySave } from './saveMigration'
 import { HeroFacts, metricsHeroCount, metricsMark, metricsParty, metricsRaid, metricsRun, metricsXp, setMetricsHeroProbe, setMetricsLevelProbe } from './metrics'
 import { heroClassOf } from './heroClasses'
@@ -28,8 +28,10 @@ import { onNet, sendNet, sendHeroReply } from './net'
 import { HUB, partyOf, setPartyLookup } from './partyLookup'
 import {
   BARROW_YARD, RISING_CRYPT, DIFFICULTIES, difficultyAllowed, difficultyById, levelById, LevelDefinition, LEVELS, levelUnlocked, MAX_PARTY, MAX_RAID,
-  previousLevel, RAID_LEVEL, RAID_OPEN, RAID_PARTY, RISING_PARTY
+  FROST_LEVEL, FROST_QUEST_MAPS, previousLevel, RAID_LEVEL, RAID_OPEN, RAID_PARTY, RISING_PARTY, TRIAL_LEVEL
 } from './shared/levels'
+import { QUEST_CHAPTERS, QUEST_CLOSE_SECONDS } from './shared/longNight'
+import { GW_EVENT_END, TRIAL_IDLE_SECONDS, TRIAL_SECONDS } from './shared/gravewatch'
 import { initializeColossusServer } from './raid/colossusServer'
 import { clearXp, killXp, levelForXp, xpForLevel, XpRecord } from './shared/progression'
 import { ClearRecords, rankName, rankRun, withClear } from './shared/ranks'
@@ -69,6 +71,8 @@ type Party = {
   intro?: 'cinematic' | 'skip'
   /** The Rising only: which chapter's master climbs out (src/dungeon/rosters.ts RISING_BOSSES). */
   chapter?: number
+  /** The Trial only: `elapsed` when the master woke and its clock began. */
+  trialAt?: number
   /** `elapsed` at which an open party's doors close and the run starts on its own; 0 while held open. */
   doors: number
 }
@@ -84,6 +88,11 @@ type SavedHero = {
 
 /** Time to reveal rewards before every member returns to the Hall and the completed party disbands. */
 const RESULT_SECONDS = 12
+
+/** How long a finished party's results stay up: longer after a chapter of the Long Night is won, whose closing shot plays first (src/longNight.ts). */
+function resultSeconds(party: { level: number; won: boolean; chapter?: number }): number {
+  return party.level === FROST_LEVEL.id && party.won && QUEST_CHAPTERS[(party.chapter ?? 0) - 1] ? RESULT_SECONDS + QUEST_CLOSE_SECONDS : RESULT_SECONDS
+}
 /** "Go" opens the doors for this long so others in the hall can step in; a joiner is given at least this much. */
 const DOOR_SECONDS = 15
 /** Gravewatch's Rounds hold the doors a little longer: the button joins whoever is going. */
@@ -113,9 +122,9 @@ let initialized = false
 /** The entity carrying the synced `Parties` component (src/shared/parties.ts); made on the first broadcast. */
 let partiesEntity: Entity | undefined
 /** Gravewatch listens for verdicts (src/gravewatchServer.ts): embers for Rounds and dungeon clears. */
-const finishListeners: Array<(party: { id: string; level: number; diff: number; members: string[] }, won: boolean) => void> = []
+const finishListeners: Array<(party: { id: string; level: number; diff: number; members: string[]; chapter: number }, won: boolean) => void> = []
 
-export function onRunFinished(listener: (party: { id: string; level: number; diff: number; members: string[] }, won: boolean) => void) {
+export function onRunFinished(listener: (party: { id: string; level: number; diff: number; members: string[]; chapter: number }, won: boolean) => void) {
   finishListeners.push(listener)
 }
 
@@ -181,6 +190,7 @@ function bind() {
     if (loadingHeroes.has(id)) return
     loadingHeroes.add(id)
     void answerLoad(context.from, msg.v).catch((error) => {
+      sendNet('heroLoadError', { message: 'Saved champion data is temporarily unavailable. Retrying safely.' }, { to: [context.from] })
       console.log(`[Server] champion load failed for ${id}; waiting for client retry`, error)
     }).finally(() => loadingHeroes.delete(id))
   })
@@ -301,6 +311,48 @@ export function risingDisband() {
   broadcast()
 }
 
+/**
+ * The Trial (src/gravewatchServer.ts): a party of one, straight into the yard
+ * with no doors to hold, so nobody else can step in. Returns the party's id,
+ * or '' when the hero is not in the hall (a run, the arena).
+ */
+export function startTrial(id: string): string {
+  if (partyOf(id) !== HUB) return ''
+  leaveParty(id, false)
+  counter++
+  const party: Party = {
+    id: `p${counter}`, leader: id, level: TRIAL_LEVEL.id, diff: 0, state: 'open',
+    members: [id], ready: new Set([id]), started: 0, ended: 0, slain: 0, total: 0, won: false, run: 0, doors: 0
+  }
+  parties.set(party.id, party)
+  beginRun(party)
+  broadcast()
+  return party.id
+}
+
+/**
+ * The Long Night (src/gravewatchServer.ts) says which map of the Frozen Depths
+ * a party walks: the one its leader's next chapter is told on, or 0 for none
+ * (the host then hands out the next of its own).
+ */
+let frostMap: (leader: string) => number = () => 0
+export function onFrostMap(source: (leader: string) => number) {
+  frostMap = source
+}
+
+/** The map of the Frozen Depths this hero is walking right now, or 0 when they are not in a run of it. */
+export function frostMapOf(id: string): number {
+  const party = partyOfMember(id)
+  return party && party.state === 'running' && party.level === FROST_LEVEL.id ? party.chapter ?? 0 : 0
+}
+
+/** A Trial under way: whether its clock has begun, and the seconds left on it. Undefined once the run is over or gone. */
+export function trialClock(partyId: string): { begun: boolean; left: number } | undefined {
+  const party = parties.get(partyId)
+  if (!party || party.level !== TRIAL_LEVEL.id || party.state !== 'running') return undefined
+  return party.trialAt === undefined ? { begun: false, left: TRIAL_SECONDS } : { begun: true, left: Math.max(0, TRIAL_SECONDS - (elapsed - party.trialAt)) }
+}
+
 /** Gravewatch's Rounds: step into an open party bound for the Barrow Yard, or set off in one of your own with the doors held a while. */
 export function joinRounds(id: string) {
   const mine = partyOfMember(id)
@@ -327,12 +379,26 @@ export function awardXpTo(id: string, amount: number) {
 
 // --- saved heroes ------------------------------------------------------------------
 
-async function persist(id: string, key: string, value: unknown) {
-  if (!isHeadless()) return // Storage only exists on the headless server; solo keeps the session copy.
-  try {
-    await Storage.player.set(id, key, value)
-  } catch (error) {
-    console.log(`[Server] could not save ${key} for ${id}`, error)
+// One write per wallet/key at a time. New values replace queued older values.
+const pendingWrites = new Map<string, { id: string; key: string; json: string; retryAt: number }>()
+const writing = new Set<string>()
+function persist(id: string, key: string, value: unknown) {
+  if (!isHeadless()) return
+  const token = `${id}:${key}`
+  pendingWrites.set(token, { id, key, json: JSON.stringify(value), retryAt: 0 })
+}
+function flushPendingWrites() {
+  for (const [token, entry] of pendingWrites) {
+    if (writing.size >= 8) break
+    if (writing.has(token) || entry.retryAt > Date.now()) continue
+    writing.add(token)
+    void Storage.player.set(entry.id, entry.key, JSON.parse(entry.json)).then(() => {
+      if (pendingWrites.get(token) === entry) pendingWrites.delete(token)
+    }).catch(error => {
+      const latest = pendingWrites.get(token)
+      if (latest) latest.retryAt = Date.now() + 15000
+      console.log(`[Server] save queued for retry: ${entry.key}`, error)
+    }).finally(() => writing.delete(token))
   }
 }
 
@@ -517,7 +583,7 @@ async function answerLoad(from: string, version: number) {
   console.log(`[Server] champion reply prepared in ${Date.now() - started}ms`)
   // The room learns this wallet's levels; the newcomer learns everyone else's.
   tellXp(id)
-  for (const other of xpLoaded) if (other !== id) tellXp(other, [from])
+  for (const other of xpLoaded) if (other !== id && playerEntityByAddress(other) !== undefined) tellXp(other, [from])
   console.log(`[Server] hero load for ${id}: ${hero ? `found (${hero.cid})` : 'nothing saved'}`)
 }
 
@@ -562,6 +628,8 @@ function partyOfMember(id: string): Party | undefined {
 function clampLevel(id: string, level: number): number {
   // The Barrow Yard is outside the ladder and open to everyone.
   if (level === BARROW_YARD.id) return BARROW_YARD.id
+  // The Frozen Depths are outside the ladder too, and open to everyone while Yuletide Slayer runs.
+  if (level === FROST_LEVEL.id && Date.now() < GW_EVENT_END) return FROST_LEVEL.id
   const wanted = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(level) || 0))
   const prefs = heroes.get(id)?.prefs
   // A shelved level is for nobody, whoever asks.
@@ -708,6 +776,9 @@ function everyoneReady(party: Party): boolean {
   return party.members.every((m) => party.ready.has(m))
 }
 
+/** Runs of the Frozen Depths this host has started; each takes the next map. */
+let frostRuns = Math.floor(Math.random() * 1000)
+
 function beginRun(party: Party) {
   destroyRunSim(party.id)
   party.state = 'running'
@@ -716,6 +787,7 @@ function beginRun(party: Party) {
   party.profileRescues = new Map()
   for (const id of party.members) primePlayerProfile(id)
   party.started = elapsed
+  party.trialAt = undefined
   party.ranked = isHeadless() && !previewRealm && party.members.every(id => !prefsHaveDevTools(heroes.get(id)?.prefs) && !prefsOpenAll(heroes.get(id)?.prefs))
   party.slain = 0
   party.won = false
@@ -724,7 +796,9 @@ function beginRun(party: Party) {
   for (const m of party.members) restoreHero(m)
   // The fortress is sized to the party at the door (src/shared/levels.ts partyScaling); the count rides in the run so clients build the same.
   party.crowd = party.members.length
-  createRunSim(party.id, party.level, party.diff, party.crowd)
+  // The Frozen Depths: `chapter` picks the map (src/shared/levels.ts runSeed) and rides to the clients. The leader's chapter of the Long Night names it; otherwise each run is cut afresh.
+  if (party.level === FROST_LEVEL.id) party.chapter = frostMap(party.leader) || FROST_QUEST_MAPS + (++frostRuns % 100000)
+  createRunSim(party.id, party.level, party.diff, party.crowd, party.chapter ?? 0)
   party.total = runStatus(party.id)?.total ?? 0
   metricsRun('enter', party.level, { members: party.members.length })
   for (const m of party.members) {
@@ -799,7 +873,7 @@ function finishRun(party: Party, won: boolean) {
     }
   }
   saveDirtyXp()
-  for (const listener of finishListeners) listener({ id: party.id, level: party.level, diff: party.diff, members: [...party.members] }, won)
+  for (const listener of finishListeners) listener({ id: party.id, level: party.level, diff: party.diff, members: [...party.members], chapter: party.chapter ?? 0 }, won)
   broadcast()
 }
 
@@ -838,6 +912,7 @@ function tendDungeonDowned(party: Party, dt: number) {
 }
 
 function update(deltaTime: number) {
+  flushPendingWrites()
   const dt = Number.isFinite(deltaTime) && deltaTime > 0 ? deltaTime : 0
   elapsed += dt
   xpSaveAge += dt
@@ -870,6 +945,13 @@ function update(deltaTime: number) {
       }
       // The Rising's verdicts are the Rising server's (src/raid/risingServer.ts).
       if (party.id === RISING_PARTY) continue
+      if (party.level === TRIAL_LEVEL.id) {
+        // The Trial's clock starts when the master wakes (the hero's first step into the barrow), and it is the whole verdict.
+        if (party.trialAt === undefined && runBoss(party.id)?.awake) party.trialAt = elapsed
+        const spent = party.trialAt === undefined ? elapsed - party.started >= TRIAL_IDLE_SECONDS : elapsed - party.trialAt >= TRIAL_SECONDS
+        if (spent || status.lost) finishRun(party, false)
+        continue
+      }
       const limit = levelById(party.level).seconds
       if (status.won) finishRun(party, true)
       else if (status.lost) finishRun(party, false)
@@ -877,7 +959,7 @@ function update(deltaTime: number) {
         console.log(`[Server] party ${party.id} ran out of time`)
         finishRun(party, false)
       }
-    } else if (party.state === 'done' && elapsed - party.ended >= RESULT_SECONDS) {
+    } else if (party.state === 'done' && elapsed - party.ended >= resultSeconds(party)) {
       console.log(`[Server] party ${party.id} results complete, returning members to the Hall`)
       for (const member of [...party.members]) leaveParty(member, false)
       changed = true
@@ -914,7 +996,7 @@ function broadcast() {
       members: [...p.members], ready: [...p.ready],
       time: p.state === 'open' ? 0 : (p.state === 'done' ? p.ended : elapsed) - p.started,
       slain: p.slain, total: p.total, won: p.won, run: p.run,
-      wait: p.state === 'done' ? Math.max(0, RESULT_SECONDS - (elapsed - p.ended))
+      wait: p.state === 'done' ? Math.max(0, resultSeconds(p) - (elapsed - p.ended))
         : p.state === 'open' && p.doors > 0 ? Math.max(0, p.doors - elapsed) : 0,
       crowd: p.crowd ?? 0,
       intro: p.intro ?? '',

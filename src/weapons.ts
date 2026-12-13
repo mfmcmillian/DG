@@ -11,9 +11,10 @@ import { t } from './i18n'
 import { affixOf } from './shared/affixes'
 import { LEVELS } from './shared/levels'
 import { levelFlatBonus, levelMultiplier, upgradeAffixOf, upgradeLevelOf, upgradeRankOf } from './shared/upgradeRanks'
+import { MYTHIC_RANK } from './shared/gearBag'
 
 export type WeaponClass = 'sword' | 'dagger' | 'axe' | 'mace' | 'hammer' | 'club' | 'great' | 'bow' | 'gun' | 'staff' | 'sceptre' | 'scythe'
-export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
+export type Rarity = 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary' | 'mythic'
 
 export type WeaponStats = {
   /** Multiplier on a blow's base damage. */
@@ -81,9 +82,12 @@ export const RARITIES: Record<Rarity, { label: string; rank: number; damage: num
   uncommon: { label: 'Uncommon', rank: 1, damage: 1.12, bonus: 2, color: Color4.create(0.45, 0.9, 0.45, 1), coins: 6 },
   rare: { label: 'Rare', rank: 2, damage: 1.25, bonus: 4, color: Color4.create(0.4, 0.7, 1, 1), coins: 12 },
   epic: { label: 'Epic', rank: 3, damage: 1.4, bonus: 6, color: Color4.create(0.78, 0.5, 1, 1), coins: 25 },
-  legendary: { label: 'Legendary', rank: 4, damage: 1.57, bonus: 9, color: Color4.create(1, 0.72, 0.25, 1), coins: 50 }
+  legendary: { label: 'Legendary', rank: 4, damage: 1.57, bonus: 9, color: Color4.create(1, 0.72, 0.25, 1), coins: 50 },
+  // No drop falls Mythic: the pit makes a Legendary copy one, on tomes (src/upgrades.ts).
+  mythic: { label: 'Mythic', rank: 5, damage: 2.2, bonus: 17, color: Color4.create(1, 0.27, 0.3, 1), coins: 100 }
 }
 
+/** The rarities a drop can fall at, lowest first. Mythic is not among them. */
 export const RARITY_ORDER: Rarity[] = ['common', 'uncommon', 'rare', 'epic', 'legendary']
 
 export type DropSource = 'grunt' | 'elite' | 'boss'
@@ -148,9 +152,9 @@ export function baseRarityOf(id: string): Rarity {
   return item?.weapon?.pride ? item.weapon.rarity : 'common'
 }
 
-/** How rare this hero's copy of an item is: the page raised by the steps its drop fell with. */
+/** How rare this hero's copy of an item is: the page raised by the steps its drop fell with, or Mythic once the pit has made it so. */
 export function rarityOf(id: string, rank: number = upgradeRankOf(id)): Rarity {
-  return raiseRarity(baseRarityOf(id), rank)
+  return rank >= MYTHIC_RANK ? 'mythic' : raiseRarity(baseRarityOf(id), rank)
 }
 
 /** The rank a weapon's printed rarity stands for, for converting saves from before every weapon fell at every rarity. */
@@ -167,9 +171,10 @@ export function printedRankOf(id: string): number {
 export function legendaryPieces(loadout: EquipmentLoadout, rankOf: (id: string) => number = upgradeRankOf): { weapon: boolean; pieces: number } {
   let pieces = 0
   for (const slot of EQUIPMENT_SLOTS) {
-    if (slot.id !== 'weapon' && rarityOf(loadout[slot.id], rankOf(loadout[slot.id])) === 'legendary') pieces++
+    if (slot.id !== 'weapon' && RARITIES[rarityOf(loadout[slot.id], rankOf(loadout[slot.id]))].rank >= RARITIES.legendary.rank) pieces++
   }
-  return { weapon: rarityOf(loadout.weapon, rankOf(loadout.weapon)) === 'legendary', pieces }
+  // A Mythic copy was Legendary first, and keeps the aura.
+  return { weapon: RARITIES[rarityOf(loadout.weapon, rankOf(loadout.weapon))].rank >= RARITIES.legendary.rank, pieces }
 }
 
 /** Armor pieces of every set found in `realms`. Any class wears any set. */
@@ -277,7 +282,7 @@ const DROP_CHANCE: Record<DropSource, number> = { grunt: 0.05, elite: 0.3, boss:
  * difficulty moves weight up the ladder; the boss rolls two steps ahead of
  * the room he is in, and never below rare.
  */
-const BASE_WEIGHTS: Record<Rarity, number> = { common: 58, uncommon: 30, rare: 10, epic: 2, legendary: 0 }
+const BASE_WEIGHTS: Record<Rarity, number> = { common: 58, uncommon: 30, rare: 10, epic: 2, legendary: 0, mythic: 0 }
 
 function rarityWeights(steps: number): Record<Rarity, number> {
   const w = { ...BASE_WEIGHTS }
@@ -325,6 +330,34 @@ export function rollRaidDrop(pool: WeaponClass[], rng: () => number = Math.rando
   const usable = lootWeapons().filter((item) => pool.includes(item.weapon!.class) && !item.weapon!.realm)
   if (!usable.length) return { id: '', up: 0 }
   return { id: usable[Math.min(usable.length - 1, Math.floor(rng() * usable.length))].id, up: RARITIES.legendary.rank }
+}
+
+/**
+ * Tomes a fortress boss leaves each hero, by the run's difficulty (Easy ..
+ * Impossible): the chance of any, the most that fall, and the chance of a
+ * Mythic Tome beside them. Nothing below Nightmare, and Mythic Tomes only on
+ * Impossible. Set against the costs in src/shared/gearBag.ts, one weapon is
+ * about 500 Impossible runs for its five stars (0.3 a run of 150) and about
+ * 500 more for Mythic (0.02 a run of 10).
+ */
+const TOME_DROPS: readonly { chance: number; most: number; mythic: number }[] = [
+  { chance: 0, most: 0, mythic: 0 },
+  { chance: 0, most: 0, mythic: 0 },
+  { chance: 0, most: 0, mythic: 0 },
+  { chance: 0.1, most: 1, mythic: 0 },
+  { chance: 0.3, most: 1, mythic: 0.02 }
+]
+
+/** Whether a boss at this difficulty can leave Tomes, and Mythic Tomes: what the lobby's rows say. */
+export function tomeDropsAt(diff: number): { tomes: boolean; mythic: boolean } {
+  const drop = TOME_DROPS[Math.max(0, Math.min(TOME_DROPS.length - 1, Math.floor(diff)))]
+  return { tomes: drop.chance > 0, mythic: drop.mythic > 0 }
+}
+
+export function rollTomes(diff: number, rng: () => number = Math.random): { tomes: number; mythic: number } {
+  const drop = TOME_DROPS[Math.max(0, Math.min(TOME_DROPS.length - 1, Math.floor(diff)))]
+  const tomes = rng() < drop.chance ? 1 + Math.min(drop.most - 1, Math.floor(rng() * drop.most)) : 0
+  return { tomes, mythic: rng() < drop.mythic ? 1 : 0 }
 }
 
 /** A rarity drawn from the weights for `steps` up the ladder; the boss never leaves worse than rare. */

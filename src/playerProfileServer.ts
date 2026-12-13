@@ -3,7 +3,7 @@ import { Storage } from '@dcl/sdk/server'
 import { isHeadless } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { playerDisplayName } from './heroNameTag'
-import { ACHIEVEMENTS, allowed, blankProfile, PlayerProfile, publicProfile, unlock } from './shared/playerProfile'
+import { ACHIEVEMENTS, allowed, blankProfile, PlayerProfile, publicProfile, SWIFT_DIFF, SWIFT_SHARE, unlock } from './shared/playerProfile'
 import { LEVELS, DIFFICULTIES } from './shared/levels'
 // Fresh achievement progression. Keep the prior profile archived; never backfill old runs.
 const KEY='antrom-profile-v2'
@@ -23,6 +23,8 @@ async function load(id:string):Promise<PlayerProfile>{
  const raw=await readWithin(()=>Storage.player.get<PlayerProfile>(id,KEY))
  if(raw && (raw.version!==1||!raw.earned||!Array.isArray(raw.processed)))throw Error('Invalid profile')
  const p=raw??blankProfile()
+ // A new achievement whose count a hero already holds is theirs now, not at their next clear.
+ if(raw&&unlock(p).length)await Storage.player.set(id,KEY,p).catch(()=>undefined)
  if(cache.size>=300)cache.delete(cache.keys().next().value!);cache.set(id,p);return p
 }
 async function persist(id:string,p:PlayerProfile){
@@ -69,7 +71,9 @@ export function recordProfileClear(id:string,event:ProfileClear,attempt=0){
  if(!p.realms.includes(l.realm))p.realms.push(l.realm)
  if(!p.classes.includes(event.cid))p.classes.push(event.cid)
  p.bosses[l.realm]=(p.bosses[l.realm]??0)+1
- if(event.diff===DIFFICULTIES.length-1){p.impossible++;if(!p.hardBosses.includes(l.realm))p.hardBosses.push(l.realm);if(event.flawless&&!p.flawlessBosses.includes(l.realm))p.flawlessBosses.push(l.realm)}
+ if(event.diff===DIFFICULTIES.length-1){p.impossible++;if(!p.hardBosses.includes(l.realm))p.hardBosses.push(l.realm);if(event.flawless&&!p.flawlessBosses.includes(l.realm))p.flawlessBosses.push(l.realm)
+ if(!event.group&&!p.soloRealms?.includes(l.realm))p.soloRealms=[...(p.soloRealms??[]),l.realm]}
+ if(event.diff>=SWIFT_DIFF&&l.seconds>0&&event.seconds<l.seconds*SWIFT_SHARE&&!p.swiftRealms?.includes(l.realm))p.swiftRealms=[...(p.swiftRealms??[]),l.realm]
  if(event.ranked){
  const k=event.level+':'+event.diff,old=p.best[k]
  if(old&&event.seconds<old)p.personalBests++
@@ -81,5 +85,20 @@ export function recordProfileClear(id:string,event:ProfileClear,attempt=0){
  console.log('[Profile] clear save retry',id,attempt)
  if(attempt<5){let age=0;const retry=(dt:number)=>{age+=dt;if(age>=Math.min(60,5*Math.pow(2,attempt))){engine.removeSystem(retry);recordProfileClear(id,event,attempt+1)}};engine.addSystem(retry)}
  else reply(id,id,0,undefined,'Achievement save unavailable. Please contact support.')
+ })
+}
+/** The week's Rising won (src/raid/risingServer.ts): its master is written to the hero's profile; the finale fells all four. */
+export function recordProfileRising(id:string,chapter:number,attempt=0){
+ if(!isHeadless())return
+ void serial(id,async()=>{
+ const p=JSON.parse(JSON.stringify(await load(id))) as PlayerProfile
+ const fell=(chapter>=4?[1,2,3,4]:[chapter]).filter(c=>!p.masters?.includes(c))
+ if(!fell.length)return
+ p.masters=[...(p.masters??[]),...fell]
+ const fresh=unlock(p)
+ await persist(id,p);reply(id,id,0,p,'',fresh)
+ }).catch(()=>{
+ console.log('[Profile] rising save retry',id,attempt)
+ if(attempt<5){let age=0;const retry=(dt:number)=>{age+=dt;if(age>=Math.min(60,5*Math.pow(2,attempt))){engine.removeSystem(retry);recordProfileRising(id,chapter,attempt+1)}};engine.addSystem(retry)}
  })
 }

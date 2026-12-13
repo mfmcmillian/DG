@@ -10,11 +10,11 @@ import { getExplorerInformation } from '~system/Runtime'
 
 import { uiRendererOptions, uiViewport, wholeCanvas } from './uiScale'
 
-import { getInventoryState } from './inventory'
+import { getInventoryState, closeInventory, onInventoryClosed } from './inventory'
 
-import { InventoryUi } from './inventoryUi'
+import { InventoryUi, resetInventoryDialogs } from './inventoryUi'
 
-import { getCombatState } from './combat'
+import { getCombatState, closeCombat } from './combat'
 
 import { CombatUi } from './combatUi'
 
@@ -28,11 +28,11 @@ import { PATCH_NOTES } from './patchNotes'
 
 import { kitTexture, UI_KIT, titleBackdrop } from './uiKit'
 
-import { isSettingsOpen } from './settings'
+import { isSettingsOpen, closeSettings } from './settings'
 
 import { SettingsUi } from './settingsUi'
 
-import { isGravewatchOpen } from './gravewatch'
+import { isGravewatchOpen, closeGravewatch } from './gravewatch'
 
 import { GravewatchUi } from './gravewatchUi'
 
@@ -40,7 +40,8 @@ import { isBarrowRunOpen } from './barrowRun'
 
 import { BarrowRunUi } from './barrowRunUi'
 
-import { isUpgradePickerOpen, UpgradeUi } from './upgradeUi'
+import { closeUpgradePicker, isUpgradePickerOpen, UpgradeUi } from './upgradeUi'
+import { ForgeShowUi, isForgeShowOpen } from './forgeShow'
 
 import {
 
@@ -56,7 +57,7 @@ import { LEVELS } from './shared/levels'
 
 import { isTestJumping, testJumpLevels, titleTestJump } from './testJump'
 
-import { getLobbyState } from './party'
+import { getLobbyState, closeLobby, clearGravecallerRevealForTransition } from './party'
 
 import { LobbyUi } from './lobbyUi'
 
@@ -524,6 +525,23 @@ const EMBLEM = { width: 460, height: 398 }
 /** The Updates panel is up over the title. */
 
 let updatesOpen = false
+/** This week's additions: a splash stands over the title, once a session, until Sunday night (ET) is out. */
+let newsDue = Date.now() < Date.UTC(2026, 11, 14, 5)
+/** Hosted with the profile art (src/profileAssets.ts), so the scene upload does not carry it. 16:9; its bottom quarter is dark for the lettering. */
+const NEWS_IMAGE = 'https://antrom-profile-assets.vercel.app/whats-new-v1.jpg'
+const NEWS_TABS = [
+  { tab: 'New this week', eyebrow: 'NEW THIS WEEK', title: 'Yuletide Slayer: new glory to earn', lines: [
+    'Sixteen advanced achievements, with six new frames and eight new titles',
+    'The Rising in the snow: Saturdays at 9:15 PM ET',
+    'New skill effects and sounds for every class'
+  ] },
+  { tab: 'The Krampus Trial', eyebrow: 'NEW EVENT · YULETIDE SLAYER › RISING', title: 'The Krampus Trial', lines: [
+    'Alone against Krampus for 90 seconds: your damage is your score',
+    'A leaderboard for every class, three scored tries a day',
+    'Each week, first place takes 1000 snowflakes and a Mythic Tome'
+  ] }
+]
+let newsTab = 0
 
 /**
 
@@ -681,6 +699,8 @@ function TitleScreen() {
 
     </UiEntity>
 
+    {newsDue && !updatesOpen && <NewsSplash scale={s} screenWidth={screenWidth} screenHeight={screenHeight} />}
+
     {updatesOpen && <UpdatesPanel scale={s} screenWidth={screenWidth} screenHeight={screenHeight} />}
 
   </UiEntity>
@@ -823,6 +843,49 @@ function TitleActions({ created, saved, unreachable, heroReady, resuming, scale:
 
   </UiEntity>
 
+}
+
+/** The week's splash over the title: the picture, three lines on its dark foot, and the way on. Everything behind it waits until it is dismissed. */
+function NewsSplash({ scale: s, screenWidth, screenHeight }: { scale: number; screenWidth: number; screenHeight: number }) {
+  // 16:9, as large as the screen allows.
+  const width = Math.min(1040, screenWidth / s - 48, (screenHeight / s - 48) * 16 / 9)
+  const height = width * 9 / 16
+  const close = () => { newsDue = false }
+  const page = NEWS_TABS[newsTab]
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', pointerFilter: 'block' }}
+    uiBackground={{ color: veil }}>
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (screenWidth - width * s) / 2, top: (screenHeight - height * s) / 2 },
+      width: width * s, height: height * s, borderRadius: 6 * s, borderWidth: 2 * s, borderColor: goldLine, pointerFilter: 'block' }}
+      uiBackground={{ color: sheet }}>
+      <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', pointerFilter: 'none' }}
+        uiBackground={{ textureMode: 'stretch', texture: { src: NEWS_IMAGE } }} />
+      <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 10 * s, top: 10 * s }, flexDirection: 'row' }}>
+        {NEWS_TABS.map((entry, i) => <UiEntity key={`news-tab-${i}`} uiTransform={{ margin: { right: 8 * s } }}>
+          <Action id={`news-tab-${i}`} text={t(entry.tab)} onClick={() => { newsTab = i }} width={190} height={38} scale={s} fontSize={14} accent="gold" active={newsTab === i} />
+        </UiEntity>)}
+      </UiEntity>
+      <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 10 * s, top: 10 * s } }}>
+        <Action id="news-close" text="×" onClick={close} width={38} height={38} scale={s} fontSize={26} accent="gold" />
+      </UiEntity>
+      <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, bottom: 0 }, width: '100%', height: height * 0.36 * s,
+        padding: { left: 28 * s, right: 24 * s, bottom: 14 * s }, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', pointerFilter: 'none' }}
+        uiBackground={{ color: Color4.create(0, 0, 0, 0.45) }}>
+        <UiEntity uiTransform={{ width: (width - 300) * s, flexDirection: 'column', pointerFilter: 'none' }}>
+          <Label value={t(page.eyebrow)} color={gold} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: '100%', height: 20 * s, flexShrink: 0, pointerFilter: 'none' }} />
+          <Label value={t(page.title)} font="serif" color={white} fontSize={30 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: '100%', height: 42 * s, margin: { bottom: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+          {page.lines.map((text, i) => <Label key={`news-${newsTab}-${i}`} value={`·  ${t(text)}`} color={white} fontSize={14 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: '100%', height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />)}
+        </UiEntity>
+        <UiEntity uiTransform={{ flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0 }}>
+          <Action id="news-all" text={t('All updates')} onClick={() => { newsDue = false; updatesOpen = true }} width={190} height={38} scale={s} fontSize={14} accent="gold" />
+          <UiEntity uiTransform={{ height: 8 * s, pointerFilter: 'none' }} />
+          <Action id="news-go" text={t('Let\'s go')} onClick={close} primary accent="green" width={190} height={52} scale={s} fontSize={20} />
+        </UiEntity>
+      </UiEntity>
+    </UiEntity>
+  </UiEntity>
 }
 
 /** The recent versions and what each changed, on the lobby's sheet over the title. */
@@ -1066,10 +1129,38 @@ function Picker() {
 }
 
 import { PlayerProfileUi, ProfileRewardToast } from './playerProfileUi'
-import { profileTarget } from './playerProfile'
-import { connectionNotice } from './multiplayer'
+import { profileTarget, closePlayerProfile, setRewardNoticeVisibility, pauseRewardNotice } from './playerProfile'
+import { registerTransitionMenuCleanup, closeTransitionMenus } from './uiLifecycle'
+import { onDungeonLoaded } from './dungeon'
+import { closeTalk } from './hallTalk'
+import { ConnectionReportUi } from './connectionReportUi'
 
 export function setupCharacterPickerUi() {
+  const hallUnobscured = () => !sceneTransitionActive() && !isTitleOpen() && !getPickerState().open
+    && !tutorialActive() && !getCombatState().open && !getInventoryState().open
+    && !isSettingsOpen() && !isBarrowRunOpen() && !isGravewatchOpen()
+    && !getLobbyState().open && !isUpgradePickerOpen() && !profileTarget
+  setRewardNoticeVisibility(hallUnobscured)
+  onInventoryClosed(resetInventoryDialogs)
+  onDungeonLoaded(closeTransitionMenus)
+  registerTransitionMenuCleanup(() => {
+    // Silent closes must not invoke callbacks that reopen the previous screen.
+    closeSettings(false)
+    closeInventory(false)
+    resetInventoryDialogs()
+    closeUpgradePicker()
+    closeGravewatch()
+    closePlayerProfile()
+    closeCombat()
+    closePicker()
+    closeLobby()
+    clearGravecallerRevealForTransition()
+    closeTalk()
+    cancelGroundTarget()
+    customising = false
+    updatesOpen = false
+    pauseRewardNotice()
+  })
 
   const content = () => sceneTransitionActive() ? <SceneTransitionUi /> : profileTarget ? <PlayerProfileUi /> : tutorialActive() ? <TutorialOverlay /> : getCombatState().open ? <CombatUi /> : getInventoryState().open ? <InventoryUi />
 
@@ -1084,13 +1175,10 @@ export function setupCharacterPickerUi() {
     <Label value={targeting.def.name+(targeting.keyboard?' / Press '+(targeting.slot+1)+' again to cast. F cancels.':' / Click ground to cast')} color={gold} fontSize={20} uiTransform={{width:'75%',height:64,pointerFilter:'none'}}/>
     <Action id="cancel-ground-skill" text="Cancel" onClick={cancelGroundTarget} width={110} height={44} scale={1}/>
     </UiEntity>}
-    {!getCombatState().open && !sceneTransitionActive() && <ProfileRewardToast />}
+    {hallUnobscured() && <ProfileRewardToast />}
+    {isForgeShowOpen() && <ForgeShowUi />}
 
-    {connectionNotice() && <UiEntity uiTransform={{ positionType: 'absolute', position: { top: 12, left: '25%' }, width: '50%', height: 48, justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }} uiBackground={{ color: card }}>
-
-      <Label value={connectionNotice()} color={gold} fontSize={20} uiTransform={{ width: '100%', height: '100%' }} />
-
-    </UiEntity>}
+    <ConnectionReportUi />
 
   </UiEntity>
 

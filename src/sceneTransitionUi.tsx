@@ -6,6 +6,8 @@ import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4, Vector3 } from '@dcl/sdk/math'
 import { uiViewport, wholeCanvas } from './uiScale'
 
+import { closeTransitionMenus } from './uiLifecycle'
+
 type Phase = 'idle' | 'covering' | 'covered' | 'chapter' | 'revealing'
 type TransitionOptions = {
   minimumCoveredSeconds?: number
@@ -68,6 +70,7 @@ export function beginSceneTransition(
   options: TransitionOptions = {}
 ): boolean {
   if (phase !== 'idle') return false
+  closeTransitionMenus()
   if (!systemAdded) {
     systemAdded = true
     engine.addSystem(updateSceneTransition)

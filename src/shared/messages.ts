@@ -26,6 +26,9 @@ const GiftChestSnap = Schemas.Map({
 })
 
 export const Messages = {
+  heroLoadError: Schemas.Map({ message: Schemas.String }),
+  connectionReport: Schemas.Map({ token: Schemas.String, data: Schemas.String }),
+  connectionReportAck: Schemas.Map({ token: Schemas.String }),
   profileRequest: Schemas.Map({ id: Schemas.String, token: Schemas.Int }),
   profileEquip: Schemas.Map({ token: Schemas.Int, frame: Schemas.String, title: Schemas.String, background: Schemas.String, featured: Schemas.Array(Schemas.String), tracked: Schemas.String }),
   profileState: Schemas.Map({ id: Schemas.String, token: Schemas.Int, data: Schemas.String, name: Schemas.String, error: Schemas.String, newIds: Schemas.Array(Schemas.String) }),
@@ -363,6 +366,18 @@ export const Messages = {
     week: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, m: Schemas.Int })),
     all: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, m: Schemas.Int }))
   }),
+  /**
+   * Server -> one client: their Trial (src/gravewatchServer.ts): damage so far, seconds left on the clock (it has not
+   * `begun` until they step into the barrow), whether the run posts to the board; with `over`, the result: their place
+   * on their champion's board this week (0: off it) and their best of the week.
+   */
+  gwTrial: Schemas.Map({ dealt: Schemas.Int, left: Schemas.Number, begun: Schemas.Boolean, over: Schemas.Boolean, scored: Schemas.Boolean, place: Schemas.Int, best: Schemas.Int }),
+  /** Server -> one client: the week's Trial boards, one per champion (TRIAL_CLASSES order), best first; scored tries `used` today; `mine` their own best on each. */
+  gwTrialBoards: Schemas.Map({
+    used: Schemas.Int,
+    mine: Schemas.Array(Schemas.Int),
+    boards: Schemas.Array(Schemas.Map({ cid: Schemas.String, rows: Schemas.Array(Schemas.Map({ id: Schemas.String, name: Schemas.String, m: Schemas.Int })) }))
+  }),
   /** Client -> server: the hero changed lane at `at` run seconds (by the client's clock from the start). */
   gwRunLane: Schemas.Map({ at: Schemas.Number, lane: Schemas.Int }),
   /** Server -> one client: a run begins: the road's seed, the server time it started, the meter and speed the training gives. */
@@ -425,6 +440,9 @@ export const Messages = {
     mileage: Schemas.Int,
     /** Training levels: Endurance, Speed, Luck. */
     train: Schemas.Array(Schemas.Int),
+    /** The Long Night (src/shared/longNight.ts): chapters cleared, and which characters of the next one have been heard out (bit 0 the guide, bit 1 the one off the trail). */
+    quest: Schemas.Int,
+    questTalks: Schemas.Int,
     spin: Schemas.Int,
     roll: Schemas.Array(Schemas.Int),
     seq: Schemas.Int,

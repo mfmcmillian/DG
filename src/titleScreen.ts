@@ -99,7 +99,7 @@ export function titleBegin() {
 
 /** Back from the class picker to the title's Continue, nothing chosen. */
 export function pickerBackToTitle() {
-  if (!pickerFromSave || getPickerState().hasCreatedCharacter || !getPickerState().open) return
+  if (getPickerState().hasCreatedCharacter || !getPickerState().open || getPickerState().confirming) return
   pickerFromSave = false
   closePicker()
   openTitle()

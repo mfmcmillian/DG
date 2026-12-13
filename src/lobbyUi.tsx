@@ -1,3 +1,4 @@
+import { heroTagText } from './heroNameTag'
 import { getPvpState, togglePvpQueue, startCustomPvp } from './pvp'
 // The hall's lobby, behind the HUD's Play button. It asks one question first:
 // create a party, or join one. Join lists every party in the hall with its
@@ -23,10 +24,12 @@ import { devToolsOn } from './devAccess'
 import { closeLobby, invitePending, invitePlayer } from './party'
 import { presence } from './presence'
 import { InviteToast } from './inviteUi'
-import { ARMOR_DROP_REALMS, DIFFICULTIES, difficultyAllowed, LevelDefinition, levelById, levelUnlocked, MAX_PARTY, previousLevel, RealmId } from './shared/levels'
+import { questLobbyNote } from './longNight'
+import { ARMOR_DROP_REALMS, DIFFICULTIES, difficultyAllowed, FROST_LEVEL, LevelDefinition, levelById, levelUnlocked, MAX_PARTY, previousLevel, RealmId } from './shared/levels'
 import { EQUIPMENT_ITEMS } from './equipmentCatalog'
 import { rankName } from './shared/ranks'
 import { localXp } from './heroXp'
+import { tomeDropsAt } from './weapons'
 import { getPreloadGroup } from './preload'
 import { isRealmPreloaded, preloadCaption, realmGroupId, requestRealmPreload } from './preloadPlan'
 import { t, tn } from './i18n'
@@ -112,7 +115,7 @@ function Heading({ title, scale: s }: { title: string; scale: number }) {
 /** Each dungeon's card picture: painted key art of the realm (570 x 400). */
 const LEVEL_PICTURES: Record<number, string> = {
   0: 'images/levels/fortress.jpg', 1: 'images/levels/pass.jpg', 2: 'images/levels/bog.jpg', 3: 'images/levels/crypt.jpg',
-  4: 'images/levels/skyhold.jpg', 5: 'images/levels/coast.jpg'
+  4: 'images/levels/skyhold.jpg', 5: 'images/levels/coast.jpg', [FROST_LEVEL.id]: 'images/scene-thumbnail-yuletide-slayer.jpg'
 }
 
 /** The ladder is linear: a dungeon opens once the one before it has been cleared; a hidden one only where hiddenLevelsShown. */
@@ -145,7 +148,9 @@ function MapCard({ scale: s, canPick }: { scale: number; canPick: boolean }) {
   const before = level ? previousLevel(level.id) : undefined
   const picture = { w: LEFT, h: Math.round(LEFT * 400 / 570) }
   const many = lobbyPages().length > 1 && canPick
-  const note = soon ? t('The map is still being built.') : !open && before ? t('Clear {name} first', { name: before.name }) : ''
+  // The Long Night says which chapter a run from here walks.
+  const quest = level?.id === FROST_LEVEL.id ? questLobbyNote() : undefined
+  const note = quest ? quest.text : soon ? t('The map is still being built.') : !open && before ? t('Clear {name} first', { name: before.name }) : ''
   return <UiEntity uiTransform={{ width: LEFT * s, flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
     {level
       ? <UiEntity uiTransform={{ width: picture.w * s, height: picture.h * s, borderRadius: 8 * s, borderWidth: s, borderColor: goldLine, flexShrink: 0, pointerFilter: 'none', opacity: open ? 1 : 0.55 }}
@@ -162,7 +167,7 @@ function MapCard({ scale: s, canPick }: { scale: number; canPick: boolean }) {
         uiTransform={{ width: (LEFT - 100) * s, height: '100%', pointerFilter: 'none' }} />
       <LevelArrow id="level-next" glyph="›" scale={s} enabled={many} onClick={() => cycleLobbyPickLevel(1)} />
     </UiEntity>
-    <Label value={note} color={coral} fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
+    <Label value={note} color={quest?.here ? gold : coral} fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 22 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     {level && <RealmLootStrip level={level} scale={s} />}
 
@@ -244,6 +249,16 @@ export function RankBadge({ rank, size, scale: s }: { rank: number; size: number
 
 const clearedGreen = Color4.create(0.55, 0.92, 0.6, 1)
 
+/** A small tome and its name, for a difficulty row whose boss can leave them. */
+function tomeTag(picture: string, text: string, s: number) {
+  return [
+    <UiEntity key={picture} uiTransform={{ width: 13 * s, height: 13 * s, margin: { right: 3 * s }, flexShrink: 0, pointerFilter: 'none' }}
+      uiBackground={{ textureMode: 'stretch', texture: { src: picture }, color: Color4.White() }} />,
+    <Label key={picture + '-text'} value={text} color={gold} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ height: '100%', margin: { right: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+  ]
+}
+
 /**
  * Easy to Impossible as rows; a row above the hero's level is locked and says so.
  * An open row shows the hero's standing at the picked dungeon: a tick where it is
@@ -264,14 +279,22 @@ function DifficultyLadder({ scale: s, canPick }: { scale: number; canPick: boole
       const hover = hovered === key && open && canPick
       const cleared = !!level && (getLobbyState().progress[level.id] ?? 0) > diff.id
       const best = level ? bestClear(level.id, diff.id) : undefined
+      const tomes = tomeDropsAt(diff.id)
       return <UiEntity key={key} uiTransform={{ width: '100%', height: 46 * s, margin: { bottom: 6 * s }, padding: { left: 18 * s, right: 18 * s },
         borderRadius: 4 * s, borderWidth: s, borderColor: active ? gold : hover ? goldLine : line, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
         opacity: open ? 1 : 0.55, flexShrink: 0, pointerFilter: open && canPick ? 'block' : 'none' }}
         uiBackground={{ color: active ? Color4.create(0.16, 0.12, 0.06, 0.96) : hover ? card : panel }}
         onMouseEnter={() => { hovered = key }} onMouseLeave={() => { if (hovered === key) hovered = '' }}
         onMouseDown={!open || !canPick ? undefined : () => { hovered = ''; setLobbyPickDiff(diff.id) }}>
-        <Label value={t(diff.name)} font="serif" color={active ? gold : white} fontSize={20 * s} textAlign="middle-left" textWrap="nowrap"
-          uiTransform={{ width: (RIGHT - 36 - 150) * s, height: '100%', pointerFilter: 'none' }} />
+        <UiEntity uiTransform={{ width: (RIGHT - 36 - 150) * s, height: '100%', flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
+          <Label value={t(diff.name)} font="serif" color={active ? gold : white} fontSize={20 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: '100%', height: 25 * s, flexShrink: 0, pointerFilter: 'none' }} />
+          {/* What the boss can leave here beyond gear: the tomes the pit's stars ask (src/weapons.ts). */}
+          {tomes.tomes && <UiEntity uiTransform={{ height: 14 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+            {tomeTag('images/frostwatch/tome.jpg', t('Tomes'), s)}
+            {tomes.mythic && tomeTag('images/frostwatch/tome-mythic.jpg', t('Mythic Tomes'), s)}
+          </UiEntity>}
+        </UiEntity>
         {open
           ? <UiEntity uiTransform={{ width: 150 * s, height: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', pointerFilter: 'none' }}>
             {cleared && <Label value="✓" color={clearedGreen} font="sans-serif" fontSize={17 * s} textAlign="middle-center" textWrap="nowrap"
@@ -386,7 +409,7 @@ function ChoosePage({ scale: s, width, party }: { scale: number; width: number; 
     {card('choose-join', t('Join a party'),
       party ? t('Leave your party first.') : open > 0 ? tn(open, 'One party has its doors open.', '{n} parties have their doors open.') : t('No parties open right now.'),
       <Action id="choose-join-go" text={open > 0 ? `${t('Join')}  ·  ${open}` : t('Join')} onClick={() => setLobbyPage('join')} width={200} height={54} scale={s} fontSize={20} accent="gold" active={open > 0} disabled={!!party} />)}
-    {card('choose-arena', t('Arena'), '4v4 · Farm, raid, defend · 5 minutes',
+    {card('choose-arena', t('Arena'), '2v2 / 4v4 · Farm, raid, defend · 5 minutes',
       <Action id="choose-arena-go" text="Enter" onClick={() => setLobbyPage('arena')} width={200} height={54} scale={s} fontSize={20} accent="gold" />)}
     <UiEntity uiTransform={{width:rowWidth*s,height:48*s,flexDirection:'row',justifyContent:'space-between',flexShrink:0}}>
     <Action id="choose-profile" text="Player profile" onClick={() => showPlayerProfile()} width={rowWidth*.44} height={44} scale={s} fontSize={18} />
@@ -395,20 +418,22 @@ function ChoosePage({ scale: s, width, party }: { scale: number; width: number; 
   </UiEntity>
 }
 
-/** Queue keeps parties together; an eight-person party can start a private match. */
+/** Queue keeps parties together; four or eight players can start a private match. */
 function ArenaPage({ scale: s }: { scale: number }) {
   const state = getPvpState()
   const party = myParty()
   const leader = !party || party.leader === localAddress()
-  return <UiEntity uiTransform={{ width: '100%', height: 340 * s, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-    <Label value="4V4 · THE ANTROM ARENA" font="serif" color={gold} fontSize={28 * s} uiTransform={{ width: '100%', height: 45 * s }} />
+  return <UiEntity uiTransform={{ width: '100%', minHeight: 400 * s, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+    <Label value="2V2 / 4V4 · THE ANTROM ARENA" font="serif" color={gold} fontSize={28 * s} uiTransform={{ width: '100%', height: 45 * s }} />
     <Label value="5 minutes · Player kill +10 · Target destroyed +100" color={white} fontSize={16 * s} uiTransform={{ width: '100%', height: 32 * s }} />
     <Label value="Farm to unlock skills at 2 / 5 / 9 / 14. Raid camps for personal boosts." color={muted} fontSize={14 * s} uiTransform={{ width: '100%', height: 32 * s }} />
     <Label value="Destroy both outer targets to expose the core. Highest score wins." color={muted} fontSize={14 * s} uiTransform={{ width: '100%', height: 32 * s }} />
-    <Label value={`${state.queue4} players queued${state.queuedMode ? ` · Waiting ${Math.floor(state.queueWait)}s` : ''}`} color={gold} fontSize={18 * s} uiTransform={{ width: '100%', height: 36 * s }} />
-    <Action id="arena-queue" text={state.queuedMode ? 'Leave queue' : 'Join 4v4 queue'} onClick={() => togglePvpQueue(4)} width={240} height={48} scale={s} primary disabled={!state.queuedMode && (!leader || !!party && party.members.length > 4)} />
-    {party?.members.length === 8 && leader ? <Action id="arena-private" text="Start private 4v4 · first four vs last four" onClick={() => startCustomPvp(party.members.slice(0, 4))} width={420} height={44} scale={s} /> : null}
-    <Label value="Queue solo or with up to four. Private match: gather eight in a party." color={muted} fontSize={13 * s} uiTransform={{ width: '100%', height: 32 * s }} />
+    <Label value={`2v2: ${state.queue2}/4 queued · 4v4: ${state.queue4}/8 queued${state.queuedMode ? ` · Waiting ${Math.floor(state.queueWait)}s` : ''}`} color={gold} fontSize={18 * s} uiTransform={{ width: '100%', height: 36 * s }} />
+    {([2, 4] as const).map(mode => <Action key={`arena-queue-${mode}`} id={`arena-queue-${mode}`} text={state.queuedMode === mode ? `Leave ${mode}v${mode} queue` : `Join ${mode}v${mode} queue`} onClick={() => togglePvpQueue(mode)} width={240} height={48} scale={s} primary disabled={state.queuedMode !== mode && (!!state.queuedMode || !leader || !!party && party.members.length > mode)} />)}
+    {party && [4, 8].includes(party.members.length) && leader ? <Action id="arena-private" text={`Start private ${party.members.length / 2}v${party.members.length / 2} · first half vs last half`} onClick={() => startCustomPvp(party.members.slice(0, party.members.length / 2))} width={420} height={44} scale={s} /> : null}
+    {party && [4, 8].includes(party.members.length) ? <Label value={`BLUE: ${party.members.slice(0, party.members.length / 2).map(id => heroTagText(id).slice(0, 12)).join(', ')} · RED: ${party.members.slice(party.members.length / 2).map(id => heroTagText(id).slice(0, 12)).join(', ')}`} color={gold} fontSize={13 * s} uiTransform={{ width: '100%', height: 42 * s }} /> : null}
+    <Label value={!leader ? 'Your party leader chooses the mode. Leaving the queue removes your whole group.' : state.queuedMode ? 'Waiting for full teams. Leave this queue before choosing another mode.' : '2v2 needs four players; 4v4 needs eight. Your queued party stays together.'} color={muted} fontSize={13 * s} uiTransform={{ width: '100%', height: 32 * s }} />
+    <Label value="2v2: solo or duo. 4v4: solo or up to four. Private: party of four or eight." color={muted} fontSize={13 * s} uiTransform={{ width: '100%', height: 32 * s }} />
   </UiEntity>
 }
 

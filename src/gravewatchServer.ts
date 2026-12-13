@@ -6,25 +6,30 @@
 // (schedule, sign-ups, the Demon) is src/raid/risingServer.ts; it credits
 // embers and flips wearables live through the hooks at the bottom.
 //
-// Storage: `gw26` per wallet (the ledger below), `gw:live` for the world (the
+// Storage: `fw26` per wallet (the ledger below), `fw:live` for the world (the
 // wearables the Risings have won and those sold out); the Rising keeps its own
-// `gw:rising:<date>` lists.
+// `gw:rising:<date>` lists. Frostwatch took new keys so every hero starts the
+// season at nothing; Gravewatch's ledgers (`gw26`, `gw:live`) are left as they
+// were. The Barrow Run's all-time board (`gw:run:all`) carries over.
 
 import { engine, PlayerIdentityData } from '@dcl/sdk/ecs'
 import { EnvVar, Storage } from '@dcl/sdk/server'
 import { isHeadless, onHostStart, heroCharacters } from './multiplayer'
 import { onNet, sendNet } from './net'
-import { joinRounds, onRunFinished, sameParty } from './partyServer'
+import { frostMapOf, joinRounds, onFrostMap, onRunFinished, sameParty, startTrial, trialClock } from './partyServer'
+import { questAmbush, runDealt } from './dungeonEnemies'
+import { playerDisplayName } from './heroNameTag'
 import { metricsGravewatchAction, metricsGravewatchEmbers, metricsMark } from './metrics'
 import { classAllowsArmor } from './heroClasses'
 import { DEVELOPERS } from './shared/developers'
-import { newGearUid } from './shared/gearBag'
+import { MYTHIC_TOME_ITEM, newGearUid } from './shared/gearBag'
 import {
-  etDayKey, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_CLEAR_EMBERS, GW_CRYPT_CLEAR_MULT, GW_CURSE_MS,
-  GW_EVENT_END, GW_HAT_STEPS, GW_ITEMS, GW_MULT, GW_MULT_MS, GW_PRICES, GW_ROUNDS_EMBERS, GW_SPIN_COST, GW_TILE_MAX_LEVEL, GW_TILE_POINTS, GW_TILE_POINTS_BIG,
-  GW_GEAR_LEGENDARY, GW_WHEEL, GW_WHEEL_PITY, GwItem, itemLive, previousItem, tilePay
+  etDayKey, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_CLEAR_EMBERS, GW_CRYPT_CLEAR_MULT, GW_CROWN_TRADE, GW_CURSE_MS,
+  GW_EVENT_END, GW_GEAR_PACK, GW_GEAR_PACK_PIECES, GW_GOOD_PRICES, GW_GOODS, GwGood, GW_HAT_STEPS, GW_ITEMS, GW_MULT, GW_MULT_MS, GW_PRICES, GW_ROUNDS_EMBERS, GW_SPIN_COST, GW_TILE_MAX_LEVEL, GW_TILE_POINTS, GW_TILE_POINTS_BIG,
+  GW_GEAR_LEGENDARY, GW_WHEEL, GW_WHEEL_PITY, GwItem, itemLive, previousItem, tilePay, TRIAL_CLASSES, TRIAL_PRIZES, TRIAL_TOKENS
 } from './shared/gravewatch'
-import { BARROW_YARD, LEVELS, RISING_PARTY } from './shared/levels'
+import { BARROW_YARD, FROST_LEVEL, LEVELS, RISING_PARTY, TRIAL_LEVEL } from './shared/levels'
+import { QUEST_BIT, QUEST_CHAPTERS, questDeedFlakes } from './shared/longNight'
 import {
   newRunState, RUN_BOARD_SIZE, RUN_END_STEP, RUN_EXTRA_COST, RUN_HOST_DELAY, RUN_LANES, RUN_MILE, RUN_SPD_STEP, RUN_STAMINA, RUN_STATS, RUN_SYNC_SECONDS, RUN_TOKENS,
   RUN_STEP_SECONDS, RUN_TRAIN_MAX, runTierEmbers, runTrainCost, RunStat, RunState, runWeekKey, stepRun
@@ -64,6 +69,12 @@ type Ledger = {
   mileage?: number
   /** Training levels: Endurance, Speed, Luck. */
   train?: [number, number, number]
+  /** The Trial: scored tries today; and the week the hero last posted in, with their best damage there per champion (paid out once that week is over). */
+  trials?: number
+  trial?: { week: string; best: Record<string, number> }
+  /** The Long Night (src/shared/longNight.ts): chapters cleared, and which characters of the next one have been heard out and paid (bit 0 the guide, bit 1 the one off the trail). */
+  quest?: number
+  questTalks?: number
   redeemed: Partial<Record<GwItem, RedeemState>>
   /** When the pending redeem was started, and for what, so one manual retry is allowed after a while. */
   pendingAt?: number
@@ -72,8 +83,8 @@ type Ledger = {
 
 type Live = { won: GwItem[]; sold: GwItem[] }
 
-const LEDGER_KEY = 'gw26'
-const LIVE_KEY = 'gw:live'
+const LEDGER_KEY = 'fw26'
+const LIVE_KEY = 'fw:live'
 const REWARDS_URL = 'https://rewards.decentraland.org/api/rewards'
 /** A pending redeem may be tried again by hand after this long (the dispenser dedupes, so a double grant cannot happen). */
 const RETRY_AFTER_MS = 10 * 60 * 1000
@@ -135,6 +146,16 @@ function bind() {
     runLane(context.from.toLowerCase(), msg.at, msg.lane)
   })
   engine.addSystem(tickRuns)
+  engine.addSystem(tickTrials)
+  onRunFinished((party) => {
+    if (party.level !== TRIAL_LEVEL.id) return
+    for (const member of party.members) void finishTrial(member, party.id)
+  })
+  onFrostMap(questMap)
+  onRunFinished((party, won) => {
+    if (!won || party.level !== FROST_LEVEL.id) return
+    for (const member of party.members) void questCleared(member, party.chapter, party.id)
+  })
   onRunFinished((party, won) => {
     if (!won || party.id === RISING_PARTY) return
     for (const member of party.members) void creditClear(member, party.level)
@@ -183,7 +204,8 @@ function over(): boolean {
 // --- storage ----------------------------------------------------------------------------
 
 async function loadKeys() {
-  const names: Array<[GwItem | 'test', string]> = [['w1', 'REWARDS_KEY_W1'], ['w2', 'REWARDS_KEY_W2'], ['w3', 'REWARDS_KEY_W3'], ['test', 'REWARDS_KEY_TEST']]
+  // Frostwatch reads its own names: Gravewatch's REWARDS_KEY_W1..3 may still be set on the host, and would mint the Halloween wearables.
+  const names: Array<[GwItem | 'test', string]> = [['w1', 'REWARDS_KEY_FW1'], ['w2', 'REWARDS_KEY_FW2'], ['w3', 'REWARDS_KEY_FW3'], ['test', 'REWARDS_KEY_TEST']]
   for (const [item, name] of names) {
     try {
       const value = await EnvVar.get(name)
@@ -254,6 +276,7 @@ function touch(l: Ledger): Ledger {
     l.rolls = 0
     l.runs = 0
     l.best = 0
+    l.trials = 0
   }
   return l
 }
@@ -361,14 +384,79 @@ async function act(id: string, what: string) {
       await tell(id, '')
       return
     }
+    case 'quest-reset': {
+      // Developers only: the Long Night from its first step (what it has paid stays paid).
+      if (!isDev(id)) return
+      const l = await ledgerOf(id)
+      l.quest = 0
+      l.questTalks = 0
+      void save(id)
+      await tell(id, '')
+      return
+    }
+    case 'trial':
+      await beginTrial(id)
+      return
+    case 'trial-board':
+      await sendTrialBoards(id)
+      return
+    case 'crown-trade':
+      await tradeCrown(id)
+      return
     default:
       if (what.startsWith('curse:')) await curse(id, what.slice('curse:'.length).toLowerCase())
+      else if (what.startsWith('quest-talk:')) {
+        const [map, which] = what.slice('quest-talk:'.length).split(':').map(Number)
+        // Freeing a captive springs the raiders lying in wait at that camp, whoever's chapter it is.
+        if (which >= QUEST_BIT.captive && which < QUEST_BIT.item && map > 0 && frostMapOf(id) === map) questAmbush(id, which - QUEST_BIT.captive)
+        await questHeard(id, map, which)
+      }
       else if (what.startsWith('embers:')) {
         risingAct(id, what)
         await tell(id, '')
       } else if (what.startsWith('gift:')) await gift(id, Math.round(Number(what.slice('gift:'.length))))
       return
   }
+}
+
+// --- the Long Night ----------------------------------------------------------------------------
+
+/** The map of the Frozen Depths a party led by this hero walks: their next chapter's (chapter n on map n), or 0 (any) when they have none. */
+function questMap(id: string): number {
+  if (over() || isGuest(id)) return 0
+  const at = ledgers.get(id)?.quest ?? 0
+  return QUEST_CHAPTERS[at] ? at + 1 : 0
+}
+
+/** A hero did one of their chapter's deeds (src/shared/longNight.ts QUEST_BIT: the guide heard, the one off the trail found, the trap bonus, a captive freed): paid once, in that chapter's run, to a hero whose own chapter it is. */
+async function questHeard(id: string, map: number, which: number) {
+  if (over() || isGuest(id) || !Number.isInteger(which) || which < 0 || which > 30) return
+  const l = await ledgerOf(id)
+  const at = l.quest ?? 0
+  const chapter = QUEST_CHAPTERS[at]
+  if (!chapter || map !== at + 1 || frostMapOf(id) !== map) return
+  const pay = questDeedFlakes(chapter, which)
+  const bit = 1 << which
+  if (pay <= 0 || (l.questTalks ?? 0) & bit) return
+  l.questTalks = (l.questTalks ?? 0) | bit
+  if (which >= QUEST_BIT.captive && which < QUEST_BIT.item) console.log(`[Gravewatch] ${id} freed a captive in chapter ${at + 1} of the Long Night`)
+  await credit(id, pay, 'the Long Night')
+  await tell(id, '')
+}
+
+/** A party cleared one of the Long Night's maps: every member whose own chapter it was is paid, handed the chapter's armor where they stand, and moves on to the next. */
+async function questCleared(id: string, map: number, party: string) {
+  if (over() || isGuest(id)) return
+  const l = await ledgerOf(id)
+  const at = l.quest ?? 0
+  const chapter = QUEST_CHAPTERS[at]
+  if (!chapter || map !== at + 1) return
+  l.quest = at + 1
+  l.questTalks = 0
+  console.log(`[Gravewatch] ${id} finished chapter ${at + 1} of the Long Night`)
+  await credit(id, chapter.flakes, 'the Long Night')
+  rewardGear(id, 0, 0, 'elite', party, chapter.prize === 'legendary')
+  await tell(id, '')
 }
 
 /** The host's gift: `amount` embers to every wallet in the world right now (developers only; guests earn nothing). */
@@ -392,18 +480,34 @@ async function curse(id: string, target: string) {
   if (!l.held) return tell(id, '')
   const to = target || id
   if (to !== id && !sameParty(id, to)) return tell(id, 'party')
+  const victim = await ledgerOf(to)
+  const t = now()
+  // One crown to a head: a hero already wearing one is refused, and the crown stays in hand.
+  if (victim.curse && victim.curse > t) return tell(id, 'crowned')
   l.heads = Math.max(0, (l.heads ?? 1) - 1)
   l.held = l.heads > 0
   void save(id)
-  const victim = await ledgerOf(to)
-  const t = now()
-  // A head on a hero already wearing one does nothing more; the x1.5 likewise only starts if none runs.
-  if (!(victim.curse && victim.curse > t)) victim.curse = t + GW_CURSE_MS
+  victim.curse = t + GW_CURSE_MS
+  // The x1.5 only starts if none runs.
   startMult(victim, t)
   if (to !== id) void save(to)
   metricsMark(id, 'gw-curse')
   await tell(id, 'cursed')
   if (to !== id) await tell(to, 'cursed')
+}
+
+/** A crown nobody needs, handed back for snowflakes: a flat price, no x1.5 on it. */
+async function tradeCrown(id: string) {
+  if (over()) return tell(id, 'over')
+  const l = await ledgerOf(id)
+  if (!l.held) return tell(id, '')
+  l.heads = Math.max(0, (l.heads ?? 1) - 1)
+  l.held = l.heads > 0
+  l.embers += GW_CROWN_TRADE
+  metricsGravewatchEmbers(id, 'earned', GW_CROWN_TRADE, 'crown-trade')
+  console.log(`[Gravewatch] ${id} trades a crown for ${GW_CROWN_TRADE} embers, has ${l.embers}`)
+  void save(id)
+  await tell(id, 'traded')
 }
 
 /** The whole sheet to one client. */
@@ -430,6 +534,8 @@ async function tell(id: string, note: string) {
     held: !!l.held,
     heads: l.held ? Math.max(1, l.heads ?? 1) : 0,
     pity: l.pity ?? 0,
+    quest: l.quest ?? 0,
+    questTalks: l.questTalks ?? 0,
     gear: lastGear.get(id) ?? '',
     // Developers see the Reliquary as players do: the unlock clocks included.
     live: GW_ITEMS.filter((item) => itemLive(item, live.won, t)),
@@ -525,17 +631,19 @@ async function spin(id: string) {
 /**
  * A piece of armor from any open realm, cut for the hero: the wheel's gear
  * prize, the Gear grave and the season chest fall epic (legendary one time
- * in four); the Rising's drop rolls as a Hard boss.
+ * in four); the Rising's drop rolls as a Hard boss. A chapter of the Long
+ * Night hands its piece over inside the run (`run`, that party's id, since a
+ * client only takes loot told for the run it is in), and a sure one when `legendary`.
  */
-function rewardGear(id: string, x: number, z: number, source: 'elite' | 'boss' = 'elite') {
+function rewardGear(id: string, x: number, z: number, source: 'elite' | 'boss' = 'elite', run?: string, legendary = false) {
   const mine = heroCharacters((owner) => owner === id)
   // A prize, not a kill: the first roll (does anything drop?) always passes, the pick is a fair one.
   let first = true
   const sure = () => { if (first) { first = false; return 0 } return Math.random() }
   const armor = rollArmorDrop(source, LEVELS.map((l) => l.realm), sure, (piece) => mine.every((cid) => classAllowsArmor(cid, piece.hero)))
   if (!armor) return
-  const party = source === 'boss' ? RISING_PARTY : HUB
-  const up = source === 'boss' ? rollArmorRank(source, 2) : Math.random() < GW_GEAR_LEGENDARY ? RARITIES.legendary.rank : RARITIES.epic.rank
+  const party = run ?? (source === 'boss' ? RISING_PARTY : HUB)
+  const up = source === 'boss' ? rollArmorRank(source, 2) : legendary || Math.random() < GW_GEAR_LEGENDARY ? RARITIES.legendary.rank : RARITIES.epic.rank
   lastGear.set(id, `${++gearCount}:${armor}@${up}`)
   sendNet('loot', { party, x, z, coin: 0, heart: 0, item: armor, boss: true, up, uid: newGearUid() }, { to: [id] })
 }
@@ -602,7 +710,7 @@ async function roll(id: string, double: boolean) {
     case 'curse':
       l.held = true
       l.heads = (l.heads ?? 0) + 1
-      said = 'A Pumpkin Head to give out'
+      said = 'An Antler Crown to give out'
       break
     case 'mystery': {
       const pick = Math.random()
@@ -615,7 +723,7 @@ async function roll(id: string, double: boolean) {
         said = '200 coins'
       } else {
         startMult(l, t)
-        said = 'Embers x1.5 for an hour'
+        said = 'Snowflakes x1.5 for an hour'
       }
       break
     }
@@ -746,10 +854,11 @@ function stepHostRun(run: HostRun) {
   }
 }
 
+/** The lane the hero had at the step starting at `t`. A change's moment crosses the wire rounded (a 32-bit float), so it belongs to the nearest step: read exactly, half of them landed a step late, and a dodge made at the last instant was a hit here. */
 function laneAt(run: HostRun, t: number): number {
   let lane = run.lanes[0]?.lane ?? 1
   for (const change of run.lanes) {
-    if (change.at > t) break
+    if (change.at > t + RUN_STEP_SECONDS / 2) break
     lane = change.lane
   }
   return lane
@@ -874,6 +983,143 @@ async function sendBoards(id: string) {
   sendNet('gwBoardState', { week: week.rows, all: all.rows }, { to: [id] })
 }
 
+// --- the Trial: Krampus alone, a fixed clock, the damage dealt is the score ------------------------
+//
+// The fight is a party of one on TRIAL_LEVEL (src/partyServer.ts startTrial);
+// this side keeps the tries, the week's boards (one per champion) and the pay.
+// A week's pay is settled the first time the hero opens the Trial after it ends.
+
+/** Heroes in a Trial now: their party, the champion they walked in as, and whether the run posts to the board. */
+const trials = new Map<string, { party: string; cid: string; scored: boolean }>()
+let trialSyncAge = 0
+const TRIAL_SYNC_SECONDS = 0.5
+
+function trialWeek(t: number): string {
+  return runWeekKey(etDayKey(t))
+}
+
+function trialBoardKey(week: string, cid: string): string {
+  return `gw:trial:w:${week}:${cid}`
+}
+
+async function beginTrial(id: string) {
+  if (over()) return tell(id, 'over')
+  if (isGuest(id)) return tell(id, 'guest')
+  if (trials.has(id)) return
+  await settleTrial(id)
+  const l = await ledgerOf(id)
+  const scored = (l.trials ?? 0) < TRIAL_TOKENS
+  // Out of tries: nothing more today. A developer may still walk in to test; that run posts nothing.
+  if (!scored && !isDev(id)) return tell(id, 'tried')
+  const cid = heroCharacters((owner) => owner === id)[0] ?? ''
+  const party = startTrial(id)
+  if (!party) return tell(id, 'busy')
+  if (scored) {
+    l.trials = (l.trials ?? 0) + 1
+    void save(id)
+  }
+  trials.set(id, { party, cid, scored })
+  metricsMark(id, 'gw-trial')
+  console.log(`[Gravewatch] ${id} enters the Trial as ${cid || 'nobody'} (${scored ? `try ${l.trials}/${TRIAL_TOKENS}` : 'unscored'})`)
+  await tell(id, '')
+}
+
+/** Twice a second, each hero in a Trial is told their damage and their clock. One who walked out has spent the try and posts nothing. */
+function tickTrials(dt: number) {
+  if (!trials.size) return
+  trialSyncAge += dt
+  if (trialSyncAge < TRIAL_SYNC_SECONDS) return
+  trialSyncAge = 0
+  for (const [id, run] of trials) {
+    const clock = trialClock(run.party)
+    if (!clock) {
+      trials.delete(id)
+      continue
+    }
+    sendNet('gwTrial', { dealt: runDealt(run.party), left: clock.left, begun: clock.begun, over: false, scored: run.scored, place: 0, best: 0 }, { to: [id] })
+  }
+}
+
+/** The clock ran out (or the hero fell): the damage stands as the score, and a best of the week goes on the champion's board. */
+async function finishTrial(id: string, party: string) {
+  const run = trials.get(id)
+  trials.delete(id)
+  // Read before anything is awaited: the run's sim goes when its party does.
+  const dealt = runDealt(party)
+  let place = 0
+  let best = dealt
+  if (run?.scored && run.cid && dealt > 0) {
+    await settleTrial(id)
+    const l = await ledgerOf(id)
+    const week = trialWeek(now())
+    if (l.trial?.week !== week) l.trial = { week, best: {} }
+    best = Math.max(dealt, l.trial.best[run.cid] ?? 0)
+    l.trial.best[run.cid] = best
+    void save(id)
+    const key = trialBoardKey(week, run.cid)
+    const board = await boardOf(key)
+    const name = playerDisplayName(id).replace(/[<>\r\n]/g, '').slice(0, 24)
+    const mine = board.rows.find((r) => r.id === id)
+    if (mine) {
+      mine.m = Math.max(mine.m, dealt)
+      if (name) mine.name = name
+    } else board.rows.push({ id, name, m: dealt })
+    board.rows.sort((a, b) => b.m - a.m)
+    board.rows = board.rows.slice(0, RUN_BOARD_SIZE)
+    place = board.rows.findIndex((r) => r.id === id) + 1
+    try {
+      await Storage.set(key, board)
+    } catch (error) {
+      console.log(`[Gravewatch] could not save ${key}`, error)
+    }
+  }
+  console.log(`[Gravewatch] ${id} ends the Trial: ${dealt} damage${run?.scored ? `, place ${place || 'off the board'}` : ', unscored'}`)
+  sendNet('gwTrial', { dealt, left: 0, begun: true, over: true, scored: !!run?.scored, place, best }, { to: [id] })
+}
+
+/**
+ * A finished week's pay, once: on each board the hero posted to, first place
+ * takes the big purse and a Mythic Tome, the rest of the top ten the middle
+ * one, and anyone else who posted the small one. The tome is told as loot,
+ * the way the Items page's are (the client keeps its own tomes).
+ */
+async function settleTrial(id: string) {
+  const l = await ledgerOf(id)
+  const past = l.trial
+  if (!past || past.week === trialWeek(now())) return
+  // Cleared before anything is awaited, so a second ask cannot pay the week twice.
+  l.trial = undefined
+  let flakes = 0
+  let tomes = 0
+  let top = 0
+  for (const cid of Object.keys(past.best)) {
+    const board = await boardOf(trialBoardKey(past.week, cid))
+    const place = board.rows.findIndex((r) => r.id === id) + 1
+    flakes += place === 1 ? TRIAL_PRIZES.first : place > 1 ? TRIAL_PRIZES.top : TRIAL_PRIZES.posted
+    if (place === 1) tomes++
+    if (place > 0 && (top === 0 || place < top)) top = place
+  }
+  await save(id)
+  if (tomes > 0) sendNet('loot', { party: HUB, x: 0, z: 0, coin: 0, heart: 0, item: MYTHIC_TOME_ITEM, boss: true, up: tomes, uid: '' }, { to: [id] })
+  const paid = await credit(id, flakes, 'the Trial')
+  console.log(`[Gravewatch] ${id} is paid for Trial week ${past.week}: ${paid} embers, ${tomes} Mythic Tome(s), best place ${top || 'none'}`)
+  const text = top === 1 ? 'Last week’s Trial: first place! +{n} snowflakes and a Mythic Tome.'
+    : top > 1 ? 'Last week’s Trial: top ten. +{n} snowflakes.' : 'Last week’s Trial: +{n} snowflakes for taking part.'
+  sendNet('gwNote', { text, args: JSON.stringify({ n: paid }) }, { to: [id] })
+  await tell(id, '')
+}
+
+/** The week's boards, one per champion, with the hero's tries today and their own best of the week on each. */
+async function sendTrialBoards(id: string) {
+  await settleTrial(id)
+  const l = await ledgerOf(id)
+  const week = trialWeek(now())
+  const boards: { cid: string; rows: BoardRow[] }[] = []
+  for (const cid of TRIAL_CLASSES) boards.push({ cid, rows: (await boardOf(trialBoardKey(week, cid))).rows.map((r) => ({ ...r })) })
+  const mine = TRIAL_CLASSES.map((cid) => (l.trial?.week === week ? l.trial.best[cid] ?? 0 : 0))
+  sendNet('gwTrialBoards', { used: l.trials ?? 0, mine, boards }, { to: [id] })
+}
+
 // --- the Reliquary -----------------------------------------------------------------------------
 
 function isItem(value: string): value is GwItem {
@@ -902,7 +1148,35 @@ async function markSold(item: GwItem) {
  * "minting, check your backpack", and one retry by hand is allowed after a
  * while, safe because the dispenser allows one assignment per wallet.
  */
+function isGood(value: string): value is GwGood {
+  return (GW_GOODS as readonly string[]).includes(value)
+}
+
+/**
+ * One of the Items page's goods for snowflakes. Nothing is minted: the hero's
+ * client keeps its own tomes and bag, so it is told as loot, the way the
+ * wheel's coins and gear are.
+ */
+async function buyGood(id: string, good: GwGood) {
+  if (over()) return tell(id, 'over')
+  if (isGuest(id)) return tell(id, 'guest')
+  const l = await ledgerOf(id)
+  const price = GW_GOOD_PRICES[good]
+  if (l.embers < price) return tell(id, 'poor')
+  l.embers -= price
+  l.spent += price
+  metricsGravewatchEmbers(id, 'spent', price, `buy:${good}`)
+  await save(id)
+  if (good === GW_GEAR_PACK) {
+    for (let i = 0; i < GW_GEAR_PACK_PIECES; i++) rewardGear(id, 0, 0)
+    return tell(id, 'pack')
+  }
+  sendNet('loot', { party: HUB, x: 0, z: 0, coin: 0, heart: 0, item: good, boss: true, up: 1, uid: '' }, { to: [id] })
+  await tell(id, 'tome')
+}
+
 async function redeem(id: string, raw: string) {
+  if (isGood(raw)) return buyGood(id, raw)
   if (!isItem(raw)) return
   const item = raw
   if (over()) return tell(id, 'over')

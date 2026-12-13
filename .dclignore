@@ -50,6 +50,9 @@ images/ui/kit/SPR_FantasyMenus_Example_Image_*.png
 images/scene-thumbnail.png
 images/scene-thumbnail-halloween.png
 images/scene-thumbnail-gravewatch.png
+images/scene-thumbnail-gravewatch.jpg
+images/scene-thumbnail-frostwatch.jpg
+images/scene-thumbnail-yuletide.jpg
 images/*.prompt.txt
 # Source atlas retained for scripts/build-gravewalk-board-icons.py; runtime uses the transparent PNG.
 images/gravewatch/board-icons.jpg
@@ -244,6 +247,10 @@ models/characters/
 models/combat/equipment/core-*-combat-v2.glb
 # Unused 1024x1024 first-pass swipe flipbook; combatFx uses swipe_02
 images/fx/swipe_01.png
+# Orphan Synty spark; nothing in the scene or main.crdt names it
+images/fx/synty/lightning.png
+# Orphan fog sprite; nothing in src, scene.json or main.crdt names it
+images/fx/fog_puff.png
 
 # UI design review artifacts, not runtime assets
 design/ui-mockups-ember-iron/
@@ -257,11 +264,42 @@ models/fx/heavenbreaker-broadsword-v2.glb
 # Superseded Vanguard icon atlas
 images/hud/vanguard-skills-v1.png
 
+# The first 4x4 skill sheet: every class now draws its own (src/skillBarUi.tsx skillTexture never reaches it)
+images/hud/skills.png
+tmp-world.json
+
 # Full-quality icon sources; runtime uses compressed JPEG copies
 images/hud/vanguard-skills-v2.png
 images/hud/vanguard-skills-locked-v2.png
+images/hud/scout-skills.png
 
 # Externally hosted skill art; keep local source copies
 images/hud/vanguard-skills-v2.jpg
 images/hud/vanguard-skills-locked-v2.jpg
 images/fx/vanguard-symbols-v1.png
+
+# Inactive UI redesign art retained locally while the normal UI is in use
+images/hud/antrom/
+images/ui/modern-hall-v1.png
+images/ui/champion-modern-v1/
+images/ui/title-modern-v2/
+tmp/
+
+# Halloween (Gravewatch) art that Frostwatch replaces with images/frostwatch/. Lift when Gravewatch runs again.
+images/gravewatch/wheel-0.png
+images/gravewatch/wheel-1.png
+images/gravewatch/wheel-2.png
+images/gravewatch/wheel-3.png
+images/gravewatch/wheel-strip.png
+images/gravewatch/board.png
+images/gravewatch/board-icons.png
+images/gravewatch/pumpkin.png
+images/gravewatch/run-banner.png
+images/gravewatch/icons.png
+images/gravewatch/run-icons.png
+images/gravewatch/reliquary-strip.png
+images/gravewatch/event-card.png
+images/gravewatch/w1.png
+images/gravewatch/w2.png
+images/gravewatch/w3.png
+images/scene-thumbnail-gravewatch.jpg

@@ -225,6 +225,39 @@ export const RISING_CRYPT: LevelDefinition = {
 }
 export const RISING_PARTY = 'rising'
 
+/**
+ * The Trial (src/gravewatchServer.ts): the Barrow Yard with Krampus alone in
+ * his circle. One hero, a fixed clock from the first step into the barrow
+ * (src/shared/gravewatch.ts TRIAL_SECONDS), and a master who cannot be killed:
+ * the damage dealt is the score. Its own clock, so `seconds` is 0.
+ */
+export const TRIAL_LEVEL: LevelDefinition = {
+  id: -6, realm: 'crypt', name: 'The Krampus Trial', seed: 3131, style: 'yard',
+  blurb: 'Alone against Krampus. Ninety seconds. Every point of damage counts.',
+  health: 1, damage: 1, coins: 0, seconds: 0
+}
+
+/**
+ * The Frozen Depths: the Frozen Pass's kit and its Vikings on a map the
+ * generator cuts (src/dungeon/generator.ts), a different one for each run:
+ * the party's `chapter` is added to the seed (runSeed). Outside the ladder,
+ * on the war table while Yuletide Slayer runs, and where the Long Night's
+ * fights are (src/shared/longNight.ts): a leader on one of its steps walks that step's map.
+ */
+export const FROST_LEVEL: LevelDefinition = {
+  id: -7, realm: 'pass', name: 'The Long Night', seed: 1225, style: 'frost',
+  blurb: 'Yuletide Slayer: Krampus has the hall\'s Yule hoard. Follow his trail under the pass, a chapter at a time.',
+  health: 1.35, damage: 1.25, coins: 2, seconds: 900
+}
+
+/** Frozen Depths maps numbered below this are the Long Night's own (src/shared/longNight.ts); the host hands out the rest in turn. */
+export const FROST_QUEST_MAPS = 1000
+
+/** The seed a run's map is cut from: the level's own, but for the Frozen Depths, where `variant` (the party's `chapter`) picks the map. */
+export function runSeed(level: LevelDefinition, variant = 0): number {
+  return level.id === FROST_LEVEL.id ? level.seed + Math.max(0, Math.floor(variant) || 0) : level.seed
+}
+
 export function realmById(id: RealmId): RealmDefinition {
   return REALMS.find((r) => r.id === id) ?? REALMS[0]
 }
@@ -286,6 +319,8 @@ export function levelById(id: number): LevelDefinition {
   if (id === HUB_LEVEL.id) return HUB_LEVEL
   if (id === BARROW_YARD.id) return BARROW_YARD
   if (id === RISING_CRYPT.id) return RISING_CRYPT
+  if (id === TRIAL_LEVEL.id) return TRIAL_LEVEL
+  if (id === FROST_LEVEL.id) return FROST_LEVEL
   return LEVELS[Math.max(0, Math.min(LEVELS.length - 1, Math.floor(id)))]
 }
 

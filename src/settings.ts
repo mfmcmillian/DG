@@ -5,11 +5,12 @@
 
 import { engine, InputModifier, PointerLock } from '@dcl/sdk/ecs'
 import { CameraChoice, getDungeonState, setCameraChoice } from './dungeon'
+import { setCameraKicks } from './dungeon/crawlerCamera'
 import { parsePrefs, prefsOpenAll } from './shared/prefs'
 import { getLanguage, isLanguage, Language, setLanguage } from './i18n'
 import { loadSeenHints, seenHints } from './hints'
 import { loadNewGear, newGearIds } from './newGear'
-import { bagExpansions, setBagExpansions } from './shared/gearBag'
+import { bagExpansions, savedTomes, setBagExpansions, setTomes } from './shared/gearBag'
 import { isMobile } from '@dcl/sdk/platform'
 
 /** The two cameras a player picks between. */
@@ -30,8 +31,12 @@ export type Settings = {
   gravewatchIntroSeen: boolean
   /** The one-time Gravecaller unlock reveal has been dismissed. */
   gravecallerRevealSeen: boolean
+  /** The hall's one-time card about stars and Mythic gear has been dismissed. */
+  starsIntroSeen: boolean
   /** Mobile only: tapping the floor moves; tapping an enemy selects and approaches it. */
   mobileTapWorld: boolean
+  /** The camera kicks on impacts (src/dungeon/crawlerCamera.ts kickCrawlerCamera). On unless the player turns it off. */
+  cameraShake: boolean
 }
 
 export const CAMERA_OPTIONS: Array<{ id: CameraPreference; name: string; blurb: string }> = [
@@ -41,7 +46,7 @@ export const CAMERA_OPTIONS: Array<{ id: CameraPreference; name: string; blurb: 
 
 const DEFAULTS: Settings = {
   language: 'en', camera: 'crawler', devTools: false, nativeAvatar: false, openAll: false,
-  gravewatchIntroSeen: false, gravecallerRevealSeen: false, mobileTapWorld: false
+  gravewatchIntroSeen: false, gravecallerRevealSeen: false, starsIntroSeen: false, mobileTapWorld: false, cameraShake: true
 }
 /** Bumping this puts every saved hero back on the default camera on their next load. */
 const CAMERA_GENERATION = 2
@@ -68,13 +73,13 @@ export function openSettings(options: { onClose?: () => void } = {}): boolean {
   return true
 }
 
-export function closeSettings() {
+export function closeSettings(returnToPrevious = true) {
   if (!open) return
   open = false
   InputModifier.deleteFrom(engine.PlayerEntity)
   const after = onCloseOnce
   onCloseOnce = undefined
-  after?.()
+  if (returnToPrevious) after?.()
 }
 
 /** Click = switch now and remember it. The walls swap in place, so this is safe mid-fight. */
@@ -135,6 +140,10 @@ export function setGravecallerRevealSeen() {
   settings.gravecallerRevealSeen = true
 }
 
+export function setStarsIntroSeen() {
+  settings.starsIntroSeen = true
+}
+
 /** Desktop mouse play is unchanged; mobile must explicitly opt into world taps. */
 export function tapWorldControlsEnabled(): boolean {
   return !isMobile() || settings.mobileTapWorld
@@ -142,6 +151,11 @@ export function tapWorldControlsEnabled(): boolean {
 
 export function setMobileTapWorld(on: boolean) {
   settings.mobileTapWorld = on
+}
+
+export function setCameraShake(on: boolean) {
+  settings.cameraShake = on
+  setCameraKicks(on)
 }
 
 /** Put the saved camera on. */
@@ -155,9 +169,10 @@ export function applyCameraSetting() {
 export function serializeSettings(): string {
   return JSON.stringify({
     camera: settings.camera, camV: CAMERA_GENERATION, dev: settings.devTools ? 1 : 0, nat: settings.nativeAvatar ? 1 : 0, open: settings.openAll ? 1 : 0,
-    gwIntro: settings.gravewatchIntroSeen ? 1 : 0, gcReveal: settings.gravecallerRevealSeen ? 1 : 0, mobileTap: settings.mobileTapWorld ? 1 : 0,
+    gwIntro: settings.gravewatchIntroSeen ? 1 : 0, gcReveal: settings.gravecallerRevealSeen ? 1 : 0, mobileTap: settings.mobileTapWorld ? 1 : 0, shake: settings.cameraShake ? 1 : 0,
     lang: settings.language, hints: seenHints(), fresh: newGearIds(), lv: 1, ps: 1, bg: 1,
-    bagx: [bagExpansions().weapon, bagExpansions().armor]
+    bagx: [bagExpansions().weapon, bagExpansions().armor],
+    tomes: savedTomes(), starsIntro: settings.starsIntroSeen ? 1 : 0
   })
 }
 
@@ -174,7 +189,9 @@ export function loadSettings(json: string) {
     settings.openAll = prefsOpenAll(json)
     settings.gravewatchIntroSeen = value.gwIntro === 1 || value.gwIntro === true
     settings.gravecallerRevealSeen = value.gcReveal === 1 || value.gcReveal === true
+    settings.starsIntroSeen = value.starsIntro === 1
     settings.mobileTapWorld = value.mobileTap === 1 || value.mobileTap === true
+    setCameraShake(value.shake !== 0)
     // A save from before languages, or one made in another session's tongue,
     // never overrides a choice made on this title screen, nor the wearable's.
     if (wearableLanguage && !languageChosen) setLanguage(settings.language = wearableLanguage)
@@ -184,6 +201,8 @@ export function loadSettings(json: string) {
     loadNewGear(value.fresh)
     const bagx = Array.isArray(value.bagx) ? value.bagx : []
     setBagExpansions(Number(bagx[0]) || 0, Number(bagx[1]) || 0)
+    const tomes = Array.isArray(value.tomes) ? value.tomes : []
+    setTomes(Number(tomes[0]) || 0, Number(tomes[1]) || 0)
   }
   applyCameraSetting()
 }

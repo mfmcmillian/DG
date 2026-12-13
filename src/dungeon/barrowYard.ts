@@ -78,6 +78,18 @@ export const YARD_STAGES: Stage[] = [
  * and opens the stair to the master, who raises three more waves as he is worn
  * down. Every wave is sized to the crowd.
  */
+/** Eight mixed waves, then the original boss with four reinforcement waves. */
+export function streamerRaidStages(crowd: number): Stage[] {
+  const stages = risingStages(4)
+  const count = Math.max(10, Math.min(24, Math.ceil(crowd * 0.85)))
+  const wave = (n: number): WaveUnit[] => Array.from({ length: n }, (_, i) => i % 4 === 3 ? 'archer' : i % 2 ? 'scout' : 'striker')
+  stages[0].name = 'The Rising / Waves'
+  stages[0].waves = Array.from({ length: 8 }, (_, i) => wave(count - 2 + i % 3))
+  stages[1].name = 'The First Rising'
+  stages[1].waves = [['boss'], ...Array.from({ length: 4 }, () => wave(Math.max(6, Math.ceil(count * 0.5))))]
+  return stages
+}
+
 export function risingStages(addsPerRaise: number): Stage[] {
   const sized = (count: number) => (specials: WaveUnit[], fill: WaveUnit[]): WaveUnit[] => {
     const out = specials.slice(0, count)
@@ -115,6 +127,13 @@ export function risingStages(addsPerRaise: number): Stage[] {
     }
   ]
 }
+
+/** The Trial (src/shared/levels.ts TRIAL_LEVEL): the master alone in his circle, woken when the hero steps into the barrow; nothing else rises. */
+export function trialStages(): Stage[] {
+  return [{ room: 1, rect: B, kind: 'boss', name: 'The Trial', entry: 's', bossAt: [YARD_CIRCLE.x / TILE - 0.5, YARD_CIRCLE.z / TILE - 0.5], waves: [['boss']] }]
+}
+/** Where the Trial's hero arrives: on the stair, a few steps short of the barrow, so the clock waits for them. */
+export const YARD_TRIAL_ENTRY = { x: 85, z: 116 }
 
 /** Grid cell (fractional) under a point in metres. */
 function m(wx: number, wz: number): { x: number; y: number } {

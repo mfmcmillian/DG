@@ -17,6 +17,11 @@ export function tapSkillSlot(slot: number) {
   hudPointerBlockedUntil = Date.now() + 250
 }
 
+/** A click on a panel over the dungeon is also a pointer press to the scene; it must not double as a click on the floor behind it. */
+export function consumeWorldPointer() {
+  hudPointerBlockedUntil = Date.now() + 250
+}
+
 export function hudConsumedWorldPointer(): boolean {
   return Date.now() < hudPointerBlockedUntil
 }

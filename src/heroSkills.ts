@@ -67,7 +67,7 @@ export function initializeHeroSkills() {
 export function skillBar(): SkillSlotView[] {
   const level = pvpActive() ? pvpLevel() : localXp().level
   const vitals = getPlayerVitals()
-  if(['vanguard','scout','striker','brute'].includes(getEquippedCharacter().id))requestSkillLoadout(getEquippedCharacter().id)
+  if(['vanguard','scout','striker','brute','gravecaller'].includes(getEquippedCharacter().id))requestSkillLoadout(getEquippedCharacter().id)
   return (pvpActive()?skillsFor(heroClassId()):equippedSkills(getEquippedCharacter().id)).map((def) => ({
     slot: def.slot, def, unlocked: level >= (pvpActive() ? def.level : Math.max(requiredSkillLevel(def),requiredSlotLevel(def.slot,getEquippedCharacter().id))),
     cooldownLeft: vitals.cooldowns[def.slot] ?? 0, casting: vitals.casting === def.id

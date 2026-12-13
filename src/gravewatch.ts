@@ -12,11 +12,13 @@ import { getPlayerCharacterState, setPumpkinCurse } from './playerCharacter'
 import { myPhase } from './party'
 import { HUB } from './partyLookup'
 import { isTitleOpen } from './titleScreen'
-import { GW_BOARD, GW_BOARD_MILESTONES, GW_BOARD_TOKENS, GW_EVENT_END, GW_RISINGS, GW_WHEEL, GwItem, GwRisingPhase, risingAt } from './shared/gravewatch'
+import { GW_BOARD, GW_BOARD_MILESTONES, GW_BOARD_TOKENS, GW_CROWN_TRADE, GW_EVENT_END, GW_GEAR_PACK_PIECES, GW_RISINGS, GW_WHEEL, GW_WHEEL_JACKPOT, GwGood, GwItem, GwRisingPhase, risingAt, TRIAL_CLASSES, TRIAL_SECONDS } from './shared/gravewatch'
 import { RISING_PARTY } from './shared/levels'
 import { fxSound } from './combatFx'
 import { t, TextParams } from './i18n'
 import { barrowRunRefused, initializeBarrowRun, startBarrowRun } from './barrowRun'
+import { initializeFrostDress } from './frostDress'
+import { initializeFrostSnow } from './frostSnow'
 import { RUN_TOKENS, RunStat } from './shared/barrowRun'
 
 export type GwTab = 'rounds' | 'wheel' | 'board' | 'rising' | 'reliquary'
@@ -51,6 +53,9 @@ export type GwSheet = {
   train: [number, number, number]
   /** Spins since the wheel last gave gear. */
   pity: number
+  /** The Long Night (src/longNight.ts): chapters cleared, and which characters of the next one have been heard out. */
+  quest: number
+  questTalks: number
   live: GwItem[]
   won: GwItem[]
   sold: GwItem[]
@@ -70,7 +75,8 @@ export type GwSheet = {
   noteFor: number
 }
 
-type Wheel = { target: number; t: number; seq: number; done: boolean }
+/** A spin: the wedge it ends on, the angle it started from and the one it rests at (degrees clockwise, the rest a little off the wedge's middle). */
+type Wheel = { target: number; t: number; seq: number; done: boolean; from: number; land: number }
 type Board = { dice: [number, number]; from: number; to: number; passed: boolean; paid: number; said: string; t: number }
 type Gain = { amount: number; age: number }
 
@@ -80,23 +86,23 @@ type Gain = { amount: number; age: number }
 export const WHEEL_FRAMES = 64
 export const WHEEL_SHEET_FRAMES = 16
 export const WHEEL_SHEET_COLS = 4
-export const WHEEL_SHEETS = [0, 1, 2, 3].map((i) => `images/gravewatch/wheel-${i}.png`)
+export const WHEEL_SHEETS = [0, 1, 2, 3].map((i) => `images/frostwatch/wheel-${i}.png`)
 export function wheelSheet(frame: number): string { return WHEEL_SHEETS[Math.floor(frame / WHEEL_SHEET_FRAMES)] }
 export const WHEEL_POINTER = 'images/gravewatch/wheel-pointer.png'
 export const DICE_STRIP = 'images/gravewatch/dice.png'
 /** A "+n embers" toast stays this long. */
 export const GAIN_SECONDS = 3.5
 
-const WHEEL_SECONDS = 3.2
-const WHEEL_TURNS = 3
-const DICE_SECONDS = 0.9
+const WHEEL_SECONDS = 4.6
+const WHEEL_TURNS = 5
+export const DICE_SECONDS = 0.9
 /** The pawn takes this long per tile after the dice settle. */
 const STEP_SECONDS = 0.16
 const NOTE_SECONDS = 4
 const POLL_SECONDS = 10
 
 const sheet: GwSheet = {
-  known: false, over: false, guest: false, embers: 0, rounds: 0, clears: 0, spins: 0, rolls: 0, pos: 0, tiles: GW_BOARD.map(() => 1), points: 0, miles: 0, mult: 0, curse: 0, held: false, heads: 0, pity: 0, runs: 0, best: 0, mileage: 0, train: [0, 0, 0],
+  known: false, over: false, guest: false, embers: 0, rounds: 0, clears: 0, spins: 0, rolls: 0, pos: 0, tiles: GW_BOARD.map(() => 1), points: 0, miles: 0, mult: 0, curse: 0, held: false, heads: 0, pity: 0, quest: 0, questTalks: 0, runs: 0, best: 0, mileage: 0, train: [0, 0, 0],
   live: ['w1'], won: [], sold: [], keyed: [], redeemed: {}, rising: 0, phase: 'idle', signed: 0, signedUp: false, arena: 0, chapter: 1, prize: 300, auto: true, armed: false, note: '', noteFor: 0
 }
 let open = false
@@ -107,6 +113,8 @@ let askedOnce = false
 let clockOffset = 0
 let lastSeq = 0
 let wheel: Wheel | undefined
+/** Where the wheel was left by its last spin, degrees clockwise, so the next starts from there. */
+let wheelRest = 0
 let board: Board | undefined
 /** How far the pawn had hopped when we last made a sound, and the wheel's last lit wedge, so each gets one tick. */
 let hopsHeard = 0
@@ -127,7 +135,7 @@ const TICK_SECONDS = 1.0
 const TICK_AFTER_LANDING = 0.35
 /** Waiting on the host's answer to a spin, a roll or a redeem. */
 let busy = ''
-let confirmItem: GwItem | '' = ''
+let confirmItem: GwItem | GwGood | '' = ''
 let screenNote = ''
 let screenNoteFor = 0
 let initialized = false
@@ -140,8 +148,16 @@ export function initializeGravewatch() {
   if (initialized) return
   initialized = true
   initializeBarrowRun()
+  initializeFrostSnow()
+  initializeFrostDress()
   onNet('gwBoardState', (msg) => {
     ladder = { ...ladder, loaded: true, week: msg.week.map((r) => ({ ...r })), all: msg.all.map((r) => ({ ...r })) }
+  })
+  onNet('gwTrial', (msg) => {
+    trial = { dealt: msg.dealt, left: msg.left, begun: msg.begun, over: msg.over, scored: msg.scored, place: msg.place, best: msg.best, at: Date.now() }
+  })
+  onNet('gwTrialBoards', (msg) => {
+    trialBoards = { ...trialBoards, loaded: true, used: msg.used, mine: [...msg.mine], boards: msg.boards.map((b) => ({ cid: b.cid, rows: b.rows.map((r) => ({ ...r })) })) }
   })
   onNet('gwState', (msg) => {
     clockOffset = msg.now - Date.now()
@@ -170,6 +186,8 @@ export function initializeGravewatch() {
     sheet.held = msg.held
     sheet.heads = msg.heads
     sheet.pity = msg.pity
+    sheet.quest = msg.quest
+    sheet.questTalks = msg.questTalks
     sheet.runs = msg.runs
     sheet.best = msg.best
     sheet.mileage = msg.mileage
@@ -229,7 +247,10 @@ export function initializeGravewatch() {
 
 function takeNote(note: string, msg: { spin: number; roll: number[] }, embersBefore: number) {
   if (note.startsWith('spin:')) {
-    wheel = { target: msg.spin, t: 0, seq: lastSeq, done: false }
+    // Full turns, then on to the wedge: somewhere inside it rather than dead centre, as a real wheel stops (but clear of the pegs at its edges).
+    const rest = (((360 - msg.spin * 36 + (Math.random() - 0.5) * 20) % 360) + 360) % 360
+    wheel = { target: msg.spin, t: 0, seq: lastSeq, done: false, from: wheelRest, land: wheelRest + WHEEL_TURNS * 360 + ((rest - wheelRest + 360) % 360) }
+    wheelRest = rest
     fxSound('coin', 0.5)
     return
   }
@@ -253,12 +274,13 @@ function takeNote(note: string, msg: { spin: number; roll: number[] }, embersBef
 /** The host's short reasons, in the player's words. */
 function noteText(note: string, embersBefore: number): string {
   switch (note) {
-    case 'over': return t('Gravewatch has ended.')
-    case 'guest': return t('Sign in with a wallet to take part in Gravewatch.')
-    case 'poor': return t('Not enough embers.')
+    case 'over': return t('Yuletide Slayer has ended.')
+    case 'guest': return t('Sign in with a wallet to take part in Yuletide Slayer.')
+    case 'poor': return t('Not enough snowflakes.')
     case 'miles': return t('Not enough mileage points.')
     case 'trained': return t('Trained.')
     case 'capped': return t('No rolls left today. Come back tomorrow.')
+    case 'tried': return t('No Trial tries left today. Come back tomorrow.')
     case 'nokey': return t('Not yet available.')
     case 'locked': return t('Not unlocked yet.')
     case 'ladder': return t('Claim the tier before it first.')
@@ -267,14 +289,17 @@ function noteText(note: string, embersBefore: number): string {
     case 'owned': return t('This wallet already holds one.')
     case 'minting': return t('Minting. Check your backpack in a minute.')
     case 'granted': return t('It is yours. Look in your backpack.')
-    case 'failed': return t('The mint was refused; your embers are back.')
+    case 'failed': return t('The mint was refused; your snowflakes are back.')
+    case 'pack': return t('Gear Pack opened: {n} pieces of gear.', { n: GW_GEAR_PACK_PIECES })
     case 'closed': return t('Not open right now.')
     case 'won': return t('The Rising was won tonight. The yard rests.')
     case 'busy': return t('Finish your run first.')
     case 'joined': return ''
     case 'signed': return t('You are on the list. Be in the hall at 9:15.')
     case 'party': return t('They have to be in your party.')
-    case 'cursed': return sheet.curse > 0 ? t('You wear the Pumpkin Head: ×1.5 embers for an hour.') : t('The Pumpkin Head is given.')
+    case 'crowned': return t('They already wear a crown.')
+    case 'traded': return t('Crown traded for {n} snowflakes.', { n: GW_CROWN_TRADE })
+    case 'cursed': return sheet.curse > 0 ? t('You wear the Antler Crown: ×1.5 snowflakes for an hour.') : t('The Antler Crown is given.')
     default:
       return embersBefore !== sheet.embers ? '' : ''
   }
@@ -297,7 +322,10 @@ function update(dt: number) {
       // The stop: a chime, and a reveal on the big prizes.
       const kind = GW_WHEEL[wheel.target].kind
       fxSound('bell', 0.6)
-      if (kind === 'gear') fxSound('rare', 0.9)
+      if (kind === 'embers' && GW_WHEEL[wheel.target].amount >= GW_WHEEL_JACKPOT) {
+        fxSound('legendary', 1)
+        fxSound('sleigh_bells', 0.9)
+      } else if (kind === 'gear') fxSound('rare', 0.9)
       else if (kind === 'mult' || kind === 'curse') fxSound('reveal', 0.8)
     } else {
       // A tick as each wedge passes the pointer.
@@ -390,7 +418,7 @@ export function gravewatchBusy(): string {
   return busy
 }
 
-export function gravewatchConfirm(): GwItem | '' {
+export function gravewatchConfirm(): GwItem | GwGood | '' {
   return confirmItem
 }
 
@@ -409,20 +437,25 @@ export function available(): boolean {
 }
 
 /**
- * The wheel as it turns: the sheet frame to show (its angle), the segment
- * under the pointer right now, and whether it has stopped. Turning clockwise
- * by 36 * i degrees brings segment i under the pointer, so the landing angle
- * is 360 - 36 * target plus the full turns.
+ * The wheel as it turns: its angle (degrees clockwise, and the sheet frame
+ * nearest it), how fast it is turning (degrees a second), the segment under
+ * the pointer right now, and whether it has stopped. Segment i sits 36 * i
+ * degrees clockwise of segment 0, so 360 - 36 * i brings it under the pointer.
  */
-export function wheelState(): { frame: number; lit: number; done: boolean; target: number; sinceDone: number } | undefined {
+export function wheelState(): { frame: number; angle: number; speed: number; lit: number; done: boolean; target: number; sinceDone: number } | undefined {
   if (!wheel) return undefined
-  const landing = WHEEL_TURNS * 360 + ((360 - wheel.target * 36) % 360)
-  if (wheel.done) return { frame: frameAt(landing), lit: wheel.target, done: true, target: wheel.target, sinceDone: Math.max(0, wheel.t - WHEEL_SECONDS) }
+  if (wheel.done) return { frame: frameAt(wheel.land), angle: wheel.land % 360, speed: 0, lit: wheel.target, done: true, target: wheel.target, sinceDone: Math.max(0, wheel.t - WHEEL_SECONDS) }
   const k = Math.min(1, wheel.t / WHEEL_SECONDS)
-  const eased = 1 - Math.pow(1 - k, 3)
-  const angle = eased * landing
+  // Fast off the hand, then a long crawl onto the wedge.
+  const eased = 1 - Math.pow(1 - k, 4)
+  const angle = wheel.from + eased * (wheel.land - wheel.from)
   const lit = ((GW_WHEEL.length - Math.round(angle / 36)) % GW_WHEEL.length + GW_WHEEL.length) % GW_WHEEL.length
-  return { frame: frameAt(angle), lit, done: false, target: wheel.target, sinceDone: 0 }
+  return { frame: frameAt(angle), angle: angle % 360, speed: (4 * Math.pow(1 - k, 3) * (wheel.land - wheel.from)) / WHEEL_SECONDS, lit, done: false, target: wheel.target, sinceDone: 0 }
+}
+
+/** Where the wheel stands with no spin in play: as its last spin left it, degrees clockwise. */
+export function wheelRestAngle(): number {
+  return wheelRest
 }
 
 /**
@@ -546,6 +579,7 @@ export function closeGravewatch() {
   confirmItem = ''
   gearPrize = undefined
   ladder.open = false
+  trialBoards.open = false
   InputModifier.deleteFrom(engine.PlayerEntity)
 }
 
@@ -558,6 +592,16 @@ export function setGravewatchTab(which: GwTab) {
 function ask(what: string) {
   if (!localAddress()) return
   sendNet('gwAct', { what })
+}
+
+/** The Long Night: one of a chapter's characters was heard out (src/longNight.ts); the host pays if it is owed. */
+export function gravewatchQuestTalk(map: number, which: number) {
+  ask(`quest-talk:${map}:${which}`)
+}
+
+/** Developer-only on the host: the Long Night from its first step. */
+export function resetQuest() {
+  ask('quest-reset')
 }
 
 /** Developer-only on the host: add test embers and refresh the sheet. */
@@ -593,6 +637,50 @@ export function toggleRunBoard() {
   }
 }
 
+// --- the Trial (src/gravewatchServer.ts): Krampus alone, a fixed clock, the damage is the score ---
+
+/** The run under way (or just over), as the host last told it; `at` is our clock when it did. */
+export type TrialRun = { dealt: number; left: number; begun: boolean; over: boolean; scored: boolean; place: number; best: number; at: number }
+let trial: TrialRun | undefined
+let trialBoards: { open: boolean; loaded: boolean; used: number; mine: number[]; cid: string; boards: { cid: string; rows: RunBoardRow[] }[] } =
+  { open: false, loaded: false, used: 0, mine: [], cid: '', boards: [] }
+
+export function trialRun(): Readonly<TrialRun> | undefined {
+  return trial
+}
+
+/** Seconds left on the Trial's clock, counted on from the host's last word. */
+export function trialLeft(): number {
+  if (!trial || !trial.begun) return TRIAL_SECONDS
+  return trial.over ? 0 : Math.max(0, trial.left - (Date.now() - trial.at) / 1000)
+}
+
+export function trialSheet(): Readonly<typeof trialBoards> {
+  return trialBoards
+}
+
+/** The Trial's card over the Rising tab: asked of the host when opened (which also pays a finished week), on the hero's own champion's board. */
+export function toggleTrialSheet() {
+  trialBoards.open = !trialBoards.open
+  if (!trialBoards.open) return
+  trialBoards.loaded = false
+  const mine = getPlayerCharacterState().characterId ?? ''
+  trialBoards.cid = (TRIAL_CLASSES as readonly string[]).includes(mine) ? mine : TRIAL_CLASSES[0]
+  ask('trial-board')
+}
+
+export function pickTrialClass(cid: string) {
+  trialBoards.cid = cid
+}
+
+/** Into the yard, alone: the sheet closes and the host starts the run. */
+export function gravewatchTrial() {
+  if (sheet.guest || sheet.over) return
+  trial = undefined
+  ask('trial')
+  closeGravewatch()
+}
+
 /** The Barrow Run: the sheet closes and the host is asked for a run (src/barrowRun.ts takes it from there). */
 export function gravewatchRun() {
   if (sheet.guest || sheet.over) return
@@ -616,7 +704,7 @@ export function gravewatchRoll(double: boolean) {
 }
 
 /** Two taps: the first asks, the second buys. */
-export function gravewatchRedeem(item: GwItem) {
+export function gravewatchRedeem(item: GwItem | GwGood) {
   if (busy) return
   if (confirmItem !== item) {
     confirmItem = item
@@ -642,18 +730,23 @@ export function gravewatchCurse(target: string) {
   ask(`curse:${target}`)
 }
 
+/** A crown with nobody to wear it, back to the host for snowflakes. */
+export function gravewatchCrownTrade() {
+  ask('crown-trade')
+}
+
 /** The hall button's second line: what is waiting today. */
 export function gravewatchButtonLine(): string {
   const clock = risingClock()
   if (clock.phase === 'fight' && (clock.start === GW_RISINGS[0] || !sheet.auto) && sheet.arena === 0) return t('The Rising is near. Stay in the hall!')
   if (clock.phase === 'fight') return t('The Rising is on. Join!')
   if (clock.phase === 'lobby') return t('The Rising in {m} min', { m: Math.max(1, Math.ceil(clock.seconds / 60)) })
-  if (sheet.known && sheet.runs < RUN_TOKENS) return t('Run ready')
+  if (sheet.known && sheet.runs < RUN_TOKENS) return t('Sleigh ready')
   if (sheet.known && sheet.spins === 0) return t('Wheel ready')
   if (sheet.known && sheet.rolls === 0) return t('Board ready')
   if (clock.start > 0) {
     const h = Math.floor(clock.seconds / 3600)
     return h >= 48 ? t('Rising in {d} days', { d: Math.floor(h / 24) }) : t('Rising in {h}h', { h: Math.max(1, h) })
   }
-  return t('Embers: {n}', { n: sheet.embers })
+  return t('Snowflakes: {n}', { n: sheet.embers })
 }

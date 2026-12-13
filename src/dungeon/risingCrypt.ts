@@ -15,7 +15,7 @@ export function risingCryptStages(crowd: number): Stage[] {
   return CRYPT_STAGES.map((room, i): Stage => {
     if (i === 0) return { ...room, waves: Array.from({ length: 4 }, (_, n) => wave(n)) }
     const chapter = i
-    const name = ['The Demon', 'The Gargoyle', 'Morvane the Lich', 'The Gravekeeper'][i - 1]
+    const name = ['Krampus', 'The Gargoyle', 'Morvane the Lich', 'The Gravekeeper'][i - 1]
     return {
       ...room, kind: 'warden', name: room.name.replace("The Lich's Vault", 'The Final Vault') + ' / ' + name,
       risingChapter: chapter, risingHealthShare: [0.55, 0.65, 0.75, 1.2][i - 1],

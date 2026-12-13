@@ -16,6 +16,8 @@ export const UI_KIT = {
   titleBg: 'images/ui/kit/title-bg.jpg',
   /** The Gravewatch title's first frame: the village under the harvest moon, its windows lit green. */
   titleBgGravewatch: 'images/ui/kit/title-bg-gravewatch.jpg',
+  /** The Frostwatch title: the castle on a Christmas night, snowed in and lit, under the northern lights. */
+  titleBgFrostwatch: 'images/ui/kit/title-bg-frostwatch.jpg',
   /** The game's crest, drawn for the title: the shield, the crossed swords and the name. */
   titleEmblem: 'images/ui/kit/title-emblem.png'
 } as const
@@ -24,9 +26,12 @@ export function kitTexture(src: string) {
   return { textureMode: 'stretch' as const, texture: { src } }
 }
 
-/** The title's still: the Gravewatch village while the event runs, the castle at dusk after. Each is the first frame of its clip (titleVideo.ts). */
+/** The running event's own title still, if it has one (the Halloween village is UI_KIT.titleBgGravewatch). */
+const EVENT_TITLE_BG: string | undefined = UI_KIT.titleBgFrostwatch
+
+/** The title's still: the event's while it runs, the castle at dusk after. Where there is a clip (titleVideo.ts), the still is its first frame. */
 export function titleBackdrop(): string {
-  return Date.now() < GW_EVENT_END ? UI_KIT.titleBgGravewatch : UI_KIT.titleBg
+  return EVENT_TITLE_BG && Date.now() < GW_EVENT_END ? EVENT_TITLE_BG : UI_KIT.titleBg
 }
 
 /**

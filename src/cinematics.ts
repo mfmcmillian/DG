@@ -45,6 +45,14 @@ type Shot = {
   /** Runs every tick with the seconds elapsed (the reveal's beats and the item's rise). */
   onTick?: (t: number, dt: number) => void
   onEnd?: () => void
+  /** A story shot: black bars for its length, and a title that fades in at `from` and out by `to` (seconds). */
+  card?: { kicker: string; title: string; from: number; to: number }
+  /** A conversation's shot: it lasts while this says so, however long the keys run. */
+  hold?: () => boolean
+  /** Words spoken over the shot, shown as a subtitle from `from` to `to` (seconds); `who` is empty for a narrator. */
+  line?: { who: string; text: string; from: number; to: number }
+  /** A shot that comes on mid-fight is not skipped before this many seconds, so the last swings do not end it. */
+  skipAfter?: number
 }
 
 /** The cut into the first key. */
@@ -73,7 +81,26 @@ export function cinematicPlaying(): boolean {
 
 /** ...and a press ends it. */
 export function cinematicSkippable(): boolean {
-  return !!shot?.skippable && elapsed >= SKIP_ARMED_AFTER
+  return !!shot?.skippable && elapsed >= (shot.skipAfter ?? SKIP_ARMED_AFTER)
+}
+
+/** A story shot's title card: what it reads and how lit it is right now (0 to 1). The HUD draws the black bars while there is one. */
+export function cinematicCard(): { kicker: string; title: string; alpha: number } | undefined {
+  const card = shot?.card
+  if (!card) return undefined
+  const alpha = Math.max(0, Math.min(1, (elapsed - card.from) / 0.7, (card.to - elapsed) / 0.7))
+  return { kicker: card.kicker, title: card.title, alpha }
+}
+
+/** What is being said over the shot right now, for the subtitle. */
+export function cinematicLine(): { who: string; text: string } | undefined {
+  const line = shot?.line
+  return line && elapsed >= line.from && elapsed <= line.to ? { who: line.who, text: line.text } : undefined
+}
+
+/** A story shot (a chapter's opening, or someone being heard out): the HUD draws black bars over and under it. */
+export function cinematicLetterbox(): boolean {
+  return !!shot && (!!shot.card || !!shot.hold)
 }
 
 export function initializeCinematics() {
@@ -164,7 +191,7 @@ function update(dt: number) {
   }
   if (isMobile()) {
     shot.onTick?.(elapsed, step)
-    if (elapsed >= last.at) release()
+    if (shot.hold ? !shot.hold() : elapsed >= last.at) release()
     return
   }
   if (isGodotClient()) {
@@ -183,7 +210,7 @@ function update(dt: number) {
     Transform.getMutable(focus).position = Vector3.lerp(a.focus, b.focus, k)
   }
   shot.onTick?.(elapsed, step)
-  if (elapsed >= last.at) release()
+  if (shot.hold ? !shot.hold() : elapsed >= last.at) release()
 }
 
 /** Unit vectors for a facing: yaw 0 looks along +Z, PI/2 along +X; right is a quarter turn on. */
@@ -196,6 +223,160 @@ function onFloor(spot: Vector3, toward: Vector3): Vector3 {
   let p = spot
   for (let i = 0; i < 4 && !isDungeonFloor(p.x, p.z); i++) p = Vector3.lerp(p, toward, 0.3)
   return p
+}
+
+// --- the Long Night: a chapter opens ----------------------------------------------------
+
+const CHAPTER_SECONDS = 8.4
+
+/**
+ * A chapter of the Long Night begins (src/longNight.ts): the camera hangs high
+ * over where the party came in, looking up the trail into the snow while the
+ * chapter's name comes up; drops across the party; and settles close on the
+ * one who is waiting for them. `door` is the middle of the room they arrive
+ * in, `guide` where that character stands (both at floor height). A narrator
+ * speaks over it (`narration`; `say` starts the voice). A press skips it.
+ */
+export function playChapterOpening(door: Vector3, guide: Vector3, kicker: string, title: string, narration?: { text: string; say: () => void }): boolean {
+  if (!canStart()) return false
+  // From the guide toward the party, and a step to the side of that line.
+  const dx = door.x - guide.x
+  const dz = door.z - guide.z
+  const d = Math.hypot(dx, dz) || 1
+  const ux = dx / d
+  const uz = dz / d
+  const face = Vector3.create(guide.x, guide.y + 1.45, guide.z)
+  const close = (back: number, side: number, up: number) =>
+    Vector3.create(guide.x + ux * back - uz * side, guide.y + up, guide.z + uz * back + ux * side)
+  let sounded = false
+  let spoken = false
+  return start({
+    keys: [
+      { at: 0, position: onFloor(Vector3.create(door.x - 6, door.y + 9, door.z + 7), door), focus: Vector3.create(door.x, door.y + 1, door.z - 16) },
+      { at: 3.4, position: onFloor(Vector3.create(door.x - 5, door.y + 3.4, door.z + 3.5), door), focus: Vector3.create(door.x + 1, door.y + 1.2, door.z - 2) },
+      { at: 6.2, position: close(2.6, 1.1, 1.6), focus: face },
+      // The last second barely moves: the shot rests on them before the camera is handed back.
+      { at: CHAPTER_SECONDS, position: close(2.3, 1, 1.55), focus: face }
+    ],
+    skippable: true,
+    card: { kicker, title, from: 0.6, to: 5.4 },
+    line: narration ? { who: '', text: narration.text, from: 1, to: CHAPTER_SECONDS - 0.2 } : undefined,
+    onTick: (s) => {
+      if (!sounded && s >= 0.5) { sounded = true; fxSound('wind_gust', 0.6); fxSound('sleigh_bells', 0.45) }
+      if (narration && !spoken && s >= 1) { spoken = true; narration.say() }
+    }
+  })
+}
+
+// --- the Long Night: a chapter closes ----------------------------------------------------
+
+/** When the closing shot cuts from the party to Krampus, and when he goes (seconds). */
+const CLOSE_CUT = 3.3
+const CLOSE_GONE = 9.9
+const CLOSE_SECONDS = 10.5
+
+/**
+ * A chapter's boss has fallen (src/longNight.ts): the camera rises off the
+ * hero while the chapter is called done, then cuts across the room to
+ * Krampus, who has been watching, pushes in low on him as he speaks, and he
+ * is gone. `hero` and `demon` are at floor height; `tall` is how high his
+ * head stands. `appear` brings him on and starts his voice, `vanish` takes
+ * him away, `end` runs whenever the shot is over (a press skips it).
+ */
+export function playChapterClose(
+  hero: Vector3, demon: Vector3, tall: number, kicker: string, title: string, words: string,
+  beats: { appear: () => void; vanish: () => void; end: () => void }
+): boolean {
+  if (!canStart()) return false
+  // From Krampus toward the hero, and a step to the side of that line.
+  const dx = hero.x - demon.x
+  const dz = hero.z - demon.z
+  const d = Math.hypot(dx, dz) || 1
+  const ux = dx / d
+  const uz = dz / d
+  const chest = Vector3.create(hero.x, hero.y + 1.2, hero.z)
+  const head = Vector3.create(demon.x, demon.y + tall * 0.8, demon.z)
+  const byHero = (back: number, side: number, up: number) =>
+    onFloor(Vector3.create(hero.x + ux * back - uz * side, hero.y + up, hero.z + uz * back + ux * side), hero)
+  const byDemon = (back: number, side: number, up: number) =>
+    onFloor(Vector3.create(demon.x + ux * back - uz * side, demon.y + up, demon.z + uz * back + ux * side), demon)
+  let appeared = false
+  let vanished = false
+  return start({
+    keys: [
+      { at: 0, position: byHero(3, 1.4, 1.1), focus: chest },
+      { at: CLOSE_CUT - 0.1, position: byHero(5.5, 2.2, 3.6), focus: chest },
+      // The cut: one tenth of a second from the hero's side of the room to his.
+      { at: CLOSE_CUT, position: byDemon(Math.min(9, d * 0.7), 1.6, 1.5), focus: head },
+      { at: CLOSE_GONE, position: byDemon(Math.min(5.5, d * 0.45), 1, 1.1), focus: head },
+      { at: CLOSE_SECONDS, position: byDemon(Math.min(5.5, d * 0.45), 1, 1.1), focus: head }
+    ],
+    skippable: true,
+    skipAfter: 1.5,
+    card: { kicker, title, from: 0.4, to: CLOSE_CUT - 0.2 },
+    line: { who: 'Krampus', text: words, from: CLOSE_CUT + 0.5, to: CLOSE_GONE },
+    onTick: (s) => {
+      if (!appeared && s >= CLOSE_CUT) { appeared = true; beats.appear() }
+      if (!vanished && s >= CLOSE_GONE) { vanished = true; beats.vanish() }
+    },
+    onEnd: beats.end
+  })
+}
+
+/**
+ * The last chapter's boss has fallen, and he was Krampus: the camera rises
+ * slowly off the hero while the story is called done and the narrator has
+ * the last word (`say` starts the voice, `end` runs whenever the shot is over).
+ */
+export function playQuestEnding(hero: Vector3, kicker: string, title: string, words: string, say: () => void, end: () => void): boolean {
+  if (!canStart()) return false
+  const chest = Vector3.create(hero.x, hero.y + 1.2, hero.z)
+  const spot = (back: number, side: number, up: number) => onFloor(Vector3.create(hero.x + side, hero.y + up, hero.z + back), hero)
+  let spoken = false
+  return start({
+    keys: [
+      { at: 0, position: spot(3, 1.4, 1.1), focus: chest },
+      { at: 5, position: spot(6, 2.6, 4.2), focus: chest },
+      { at: CLOSE_SECONDS, position: spot(8.5, 3.4, 7), focus: chest }
+    ],
+    skippable: true,
+    skipAfter: 1.5,
+    card: { kicker, title, from: 0.4, to: 3.4 },
+    line: { who: '', text: words, from: 1.5, to: CLOSE_SECONDS - 0.2 },
+    onTick: (s) => {
+      if (!spoken && s >= 1.5) { spoken = true; say() }
+    },
+    onEnd: end
+  })
+}
+
+// --- the Long Night: someone is heard out ------------------------------------------------
+
+/**
+ * A chapter's character is spoken to (src/hallTalk.ts): the camera comes in
+ * over the hero's shoulder and pushes slowly toward the one talking, and
+ * stays on them until the conversation ends (`talking`). Their lines run as
+ * subtitles under it (src/worldHudUi.tsx); a press turns the page rather
+ * than skipping. Both spots are at floor height.
+ */
+export function playTalkShot(speaker: Vector3, listener: Vector3, talking: () => boolean): boolean {
+  if (!canStart()) return false
+  const dx = listener.x - speaker.x
+  const dz = listener.z - speaker.z
+  const d = Math.hypot(dx, dz) || 1
+  const ux = dx / d
+  const uz = dz / d
+  const face = Vector3.create(speaker.x, speaker.y + 1.45, speaker.z)
+  const spot = (back: number, side: number, up: number) =>
+    onFloor(Vector3.create(speaker.x + ux * back - uz * side, speaker.y + up, speaker.z + uz * back + ux * side), speaker)
+  return start({
+    keys: [
+      { at: 0, position: spot(3.4, 1.3, 1.8), focus: face },
+      { at: 9, position: spot(2.3, 0.95, 1.6), focus: face }
+    ],
+    skippable: false,
+    hold: talking
+  })
 }
 
 // --- the boss wakes -------------------------------------------------------------------

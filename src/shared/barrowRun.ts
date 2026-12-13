@@ -84,16 +84,19 @@ export function isObstacle(kind: RunItemKind): boolean {
 
 export type RunItemBounds = Readonly<{ width: number; height: number; depth: number }>
 
-/** Model-sized boxes in metres. Pickups stay slightly generous so they remain pleasant to collect. */
+/** Model-sized boxes in metres. Pickups stay slightly generous so they remain pleasant to collect. One table, read every step of every race: nothing is made per call. */
+const ITEM_BOUNDS: Readonly<Record<RunItemKind, RunItemBounds>> = {
+  stone: { width: 0.651, height: 1.776, depth: 0.649 },
+  // Slightly inset from the stone model so its long ends and corners do not feel unfair from the overhead camera.
+  tomb: { width: 1.22, height: 1.77, depth: 2.35 },
+  ghoul: { width: 0.9, height: 2, depth: 0.65 },
+  lantern: { width: 0.6, height: 0.8, depth: 0.6 },
+  ember: { width: 0.8, height: 0.8, depth: 0.8 },
+  ward: { width: 0.8, height: 0.8, depth: 0.8 }
+}
+
 export function runItemBounds(kind: RunItemKind): RunItemBounds {
-  switch (kind) {
-    case 'stone': return { width: 0.651, height: 1.776, depth: 0.649 }
-    // Slightly inset from the stone model so its long ends and corners do not feel unfair from the overhead camera.
-    case 'tomb': return { width: 1.22, height: 1.77, depth: 2.35 }
-    case 'ghoul': return { width: 0.9, height: 2, depth: 0.65 }
-    case 'lantern': return { width: 0.6, height: 0.8, depth: 0.6 }
-    default: return { width: 0.8, height: 0.8, depth: 0.8 }
-  }
+  return ITEM_BOUNDS[kind]
 }
 
 export function runItemHitRadius(kind: RunItemKind): number {
@@ -112,7 +115,9 @@ function rng(seed: number): () => number {
   }
 }
 
+/** The road already laid, by seed and chunk. Emptied when it grows past this: a road is cheap to lay again, and the host would otherwise keep every race it ever ran. */
 const chunkCache = new Map<string, RunItem[]>()
+const CHUNK_CACHE_MAX = 400
 
 /**
  * The items on chunk `index` of the road laid from `seed`: obstacles at steps
@@ -164,6 +169,7 @@ export function chunkItems(seed: number, index: number, luck = 0): RunItem[] {
       at += gapMin + r() * (gapMax - gapMin)
     }
   }
+  if (chunkCache.size >= CHUNK_CACHE_MAX) chunkCache.clear()
   chunkCache.set(cacheKey, items)
   return items
 }

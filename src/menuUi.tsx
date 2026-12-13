@@ -4,6 +4,8 @@ import { isMobile } from '@dcl/sdk/platform'
 import { kitSliced, UI_KIT } from './uiKit'
 import { markupOverTapsOk } from './explorerAgent'
 import { fxSound } from './combatFx'
+import { t, tn } from './i18n'
+import { starsOf } from './shared/gearBag'
 
 /** A button caption in bold, except on clients whose rich text would swallow the tap (see clientInfo). */
 export function boldCaption(text: string): string {
@@ -62,6 +64,22 @@ function captionWidth(text: string, px: number): number {
  * A coin amount: the coin from the loot pile, then the number. `width` is the
  * box it right- or left-aligns in; left out, it hugs its content.
  */
+const STAR_ICON = 'images/gravewatch/star.png'
+
+/** A copy's standing in words: its level, or its stars once tomes have taken it past the coin levels. */
+export function levelLabel(level: number): string {
+  const stars = starsOf(level)
+  return stars ? tn(stars, '1 star', '{n} stars') : t('Lv {n}', { n: level })
+}
+
+/** A row of `n` stars, each `size` across. */
+export function Stars({ n, size, scale: s, color }: { n: number; size: number; scale: number; color?: Color4 }) {
+  return <UiEntity uiTransform={{ height: size * s, flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>
+    {Array.from({ length: n }, (_, i) => <UiEntity key={'star-' + i} uiTransform={{ width: size * s, height: size * s, flexShrink: 0, pointerFilter: 'none' }}
+      uiBackground={{ textureMode: 'stretch', texture: { src: STAR_ICON }, color }} />)}
+  </UiEntity>
+}
+
 export function CoinAmount({ value, scale: s, fontSize = 14, color = menuColors.gold, align = 'right', width, height, font }: {
   value: number | string; scale: number; fontSize?: number; color?: Color4; align?: 'left' | 'right'
   width?: number; height?: number; font?: 'sans-serif' | 'serif' | 'monospace'

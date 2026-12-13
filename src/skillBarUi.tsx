@@ -7,7 +7,7 @@ import { pvpActive, pvpLevel } from './pvp'
 import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { myBuff, skillBar, skillRefusal, skillSummaryText } from './heroSkills'
-import { SkillDef, skillById, NEW_VANGUARD_IDS, NEW_SCOUT_IDS, NEW_STRIKER_IDS } from './shared/skills'
+import { SkillDef, skillById, NEW_VANGUARD_IDS, NEW_SCOUT_IDS, NEW_STRIKER_IDS, NEW_GRAVECALLER_IDS } from './shared/skills'
 import type { HeroClass } from './heroClasses'
 import { t } from './i18n'
 import { localXp } from './heroXp'
@@ -43,21 +43,24 @@ function tint(color: [number, number, number], alpha: number, k = 1): Color4 {
 
 /**
  * The skill pictures, images/hud/skills.png: a 4x4 sheet, one row per original class.
- * Gravecaller temporarily shares the magic row until its own four icons are painted.
+ * Gravecaller has its own 4x4 sheet, in GRAVE_ART_IDS order: images/hud/gravecaller-skills.jpg.
  */
 const SHEET = 'images/hud/skills.png'
+const GRAVE_SHEET = 'images/hud/gravecaller-skills.jpg'
+const SCOUT_SHEET = 'images/hud/scout-skills.jpg'
 const BERSERKER_ART_IDS=['cleave','second_wind','berserk','ground_slam','double_cleave','battle_roar','bloodrush','faultbreaker','crosscut','warband','rampage','seismic_crash','executioner','unbroken','juggernaut','worldbreaker']
 const STRIKER_ART_IDS=['chain_bolt','fire_circle','mend','arcane_shield',...NEW_STRIKER_IDS]
 const SCOUT_ART_IDS=['piercing_shot','arrow_rain','explosive_arrow','focus',...NEW_SCOUT_IDS]
 const VANGUARD_ART_IDS=['lunge','whirlwind','iron_ward','rally',...NEW_VANGUARD_IDS]
-export function skillTexture(def:SkillDef,locked=false){return def.cls==='heavy'?(locked?'https://antrom-profile-assets.vercel.app/berserker-skills-locked-v1.png':'https://antrom-profile-assets.vercel.app/berserker-skills-v1.png'):def.cls==='magic'?(locked?'https://antrom-profile-assets.vercel.app/striker-skills-locked-v2.png':'https://antrom-profile-assets.vercel.app/striker-skills-v2.png'):def.cls==='blade'?(locked?'https://antrom-profile-assets.vercel.app/vanguard-skills-locked-v2.png':'https://antrom-profile-assets.vercel.app/vanguard-skills-v2.png'):def.cls==='bow'?(locked?'https://antrom-profile-assets.vercel.app/scout-skills-locked-v1.png':'https://antrom-profile-assets.vercel.app/scout-skills-v1.png'):SHEET}
+const GRAVE_ART_IDS=['gravespike','raise_legion','soul_siphon','dread_ascension',...NEW_GRAVECALLER_IDS]
+export function skillTexture(def:SkillDef,locked=false){return def.cls==='grave'?GRAVE_SHEET:def.cls==='heavy'?(locked?'https://antrom-profile-assets.vercel.app/berserker-skills-locked-v1.png':'https://antrom-profile-assets.vercel.app/berserker-skills-v1.png'):def.cls==='magic'?(locked?'https://antrom-profile-assets.vercel.app/striker-skills-locked-v2.png':'https://antrom-profile-assets.vercel.app/striker-skills-v2.png'):def.cls==='blade'?(locked?'https://antrom-profile-assets.vercel.app/vanguard-skills-locked-v2.png':'https://antrom-profile-assets.vercel.app/vanguard-skills-v2.png'):def.cls==='bow'?SCOUT_SHEET:SHEET}
 const SHEET_ROWS: HeroClass[] = ['blade', 'heavy', 'bow', 'magic']
 
 /** UV corners of a skill's cell: bottom-left, top-left, top-right, bottom-right (v runs up). */
 export function sheetUvs(def: SkillDef): number[] {
-  const index = (def.cls==='heavy'?BERSERKER_ART_IDS:def.cls==='magic'?STRIKER_ART_IDS:def.cls==='bow'?SCOUT_ART_IDS:VANGUARD_ART_IDS).indexOf(def.id)
+  const index = (def.cls==='grave'?GRAVE_ART_IDS:def.cls==='heavy'?BERSERKER_ART_IDS:def.cls==='magic'?STRIKER_ART_IDS:def.cls==='bow'?SCOUT_ART_IDS:VANGUARD_ART_IDS).indexOf(def.id)
   if(index>=0){const pad=.001,u=(index%4)/4+pad,right=(index%4+1)/4-pad,top=1-Math.floor(index/4)/4-pad,bottom=1-(Math.floor(index/4)+1)/4+pad;return [u,bottom,u,top,right,top,right,bottom]}
-  const row = def.cls === 'grave' ? SHEET_ROWS.indexOf('magic') : Math.max(0, SHEET_ROWS.indexOf(def.cls))
+  const row = Math.max(0, SHEET_ROWS.indexOf(def.cls))
   const scoutCell = def.effect.kind==='aura'?3:def.effect.kind==='zone'?1:def.effect.kind==='shot'&&def.effect.variant==='burst'?2:0
   const u0 = (def.cls==='heavy'?(def.effect.kind==='strike'?1:def.effect.kind==='zone'?0:def.effect.kind==='aura'&&def.effect.target==='party'?2:3):def.cls==='bow'?scoutCell:(skillById(def.id)?.slot ?? def.slot)) / 4
   const u1 = u0 + 1 / 4

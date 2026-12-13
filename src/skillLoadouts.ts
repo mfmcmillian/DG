@@ -11,7 +11,7 @@ import { skillById, skillsFor, SkillDef, SKILL_LEVELS } from './shared/skills'
 const cache=new Map<string,string[]>(), pending=new Set<string>(), requested=new Map<string,number>(),errors=new Map<string,string>()
 const queues=new Map<string,Promise<unknown>>()
 let initialized=false
-export function requiredSkillLevel(def:SkillDef){return isPreview()&&(def.cls==='blade'||def.cls==='bow'||def.cls==='magic'||def.cls==='heavy')?1:def.level}
+export function requiredSkillLevel(def:SkillDef){return isPreview()&&(def.cls==='blade'||def.cls==='bow'||def.cls==='magic'||def.cls==='heavy'||def.cls==='grave')?1:def.level}
 export function requiredSlotLevel(slot:number,cid?:string){return (isPreview()||cid==='striker'||cid==='brute')?1:(SKILL_LEVELS[slot]??Infinity)}
 function defaults(cid:string){return skillsFor(heroClassOf(cid).id).map(d=>d.id)}
 function key(id:string,cid:string){return id.toLowerCase()+':'+cid}
@@ -34,7 +34,7 @@ export function initializeSkillLoadouts(){
  if(initialized)return;initialized=true;isPreview()
  const reply=(id:string,cid:string,error='')=>sendNet('skillLoadoutState',{cid,skills:cache.get(key(id,cid))??defaults(cid),error},{to:[id]})
  const run=(id:string,fn:()=>Promise<void>)=>{const job=(queues.get(id)??Promise.resolve()).catch(()=>{}).then(fn);queues.set(id,job);void job.catch(()=>{}).finally(()=>{if(queues.get(id)===job)queues.delete(id)})}
- const valid=(cid:string)=>(cid==='vanguard'||cid==='scout'||cid==='striker'||cid==='brute')
+ const valid=(cid:string)=>(cid==='vanguard'||cid==='scout'||cid==='striker'||cid==='brute'||cid==='gravecaller')
  const load=async(id:string,cid:string)=>{const k=key(id,cid);if(cache.has(k))return
  const raw=isSolo()?null:await Storage.player.get<string[]>(id,'skills-v1-'+cid)
  const ids=Array.isArray(raw)&&raw.length===4&&new Set(raw).size===4&&raw.every(s=>skillById(s)?.cls===heroClassOf(cid).id)?raw:defaults(cid)

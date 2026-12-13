@@ -64,9 +64,9 @@ let visible = false
 let characterId: string | undefined
 let requestedLoadout: EquipmentLoadout | undefined
 let demonFormLeft = 0
-/** Gravewatch's pumpkin curse: until this local time the hero wears the grinning mask over whatever helm they chose (cosmetic; the bonuses stay the chosen helm's). */
+/** The event's crown (Gravewatch's pumpkin, Frostwatch's antlers): until this local time the hero wears the mask over whatever helm they chose (cosmetic; the bonuses stay the chosen helm's). */
 let curseUntil = 0
-const CURSE_HEAD = 'brute-head'
+const CURSE_HEAD = 'stag-head'
 
 /** Put the pumpkin on (or take it off: 0) and show it at once, here and to everyone else through the published look. */
 export function setPumpkinCurse(untilLocal: number) {

@@ -43,6 +43,9 @@ function skillStatRows(def:SkillDef,cid:string):{label:string;value:string}[] {
   ...(e.movement?[{label:'Movement speed',value:`+${Math.round((e.movement-1)*100)}%`}]:[]),
   ...(e.seconds?[{label:'Duration',value:`${e.seconds} s`}]:[])
  ]
+ if(e.kind==='drain')return [{label:'Total damage per enemy',value:String(damage(e.mult)*e.ticks)},{label:'Hits',value:`${e.ticks} x ${damage(e.mult)}`},{label:'Life returned',value:`${Math.round(e.leech*100)}% of damage`},{label:'Most healing per cast',value:`${e.healCap} HP`}]
+ if(e.kind==='summon')return [{label:'Warriors',value:String(e.count)},{label:'Damage per blow',value:String(damage(e.damageShare*.75))},{label:'Duration',value:`${e.seconds} s`}]
+ if(e.kind==='transform')return [{label:'Melee damage',value:`+${Math.round((e.meleeMight-1)*100)}%`},{label:'Duration',value:`${e.seconds} s`}]
  return []
 }
 let selected='',page=0,chooseSlot=false
@@ -52,15 +55,15 @@ export function closeSkillsInventory(){skillsInventoryOpen=false;chooseSlot=fals
 export function SkillsInventoryUi({bounds}:{bounds:{x:number;y:number;width:number;height:number}}){
  const v=uiViewport(),cid=getInventoryState().characterId,m=v.mobile,w=bounds.width,h=bounds.height
  const library=skillLibrary(heroClassOf(cid).id),def=library.find(d=>d.id===selected)??library[0],level=heroLevel(localAddress(),cid),equipped=equippedSkills(cid)
- const editable=['vanguard','scout','striker','brute'].includes(cid)&&myPhase()===HUB,busy=loadoutBusy(cid),locked=level<requiredSkillLevel(def)
- if(['vanguard','scout','striker','brute'].includes(cid))requestSkillLoadout(cid)
+ const editable=['vanguard','scout','striker','brute','gravecaller'].includes(cid)&&myPhase()===HUB,busy=loadoutBusy(cid),locked=level<requiredSkillLevel(def)
+ if(['vanguard','scout','striker','brute','gravecaller'].includes(cid))requestSkillLoadout(cid)
  const pages=Math.max(1,Math.ceil(library.length/8));page=Math.min(page,pages-1)
  const left=(w-48)*.64,right=w-48-left-18,bodyH=h-136,slotH=m?70:100,gridH=bodyH-slotH-105,cellH=(gridH-12)/2
  const btn=(id:string,text:string,fn:()=>void,width:number,disabled=false,primary=false)=><MenuAction id={'skills-'+id} text={text} onClick={fn} width={width} height={m?38:44} scale={1} fontSize={m?16:18} disabled={disabled} primary={primary}/>
  const text=(value:string,height=30,size=18)=><Label value={value} fontSize={size} color={c.white} uiTransform={{width:'100%',height,flexShrink:0}}/>
- const effect=def.effect,category=effect.kind==='aura'?(effect.heal?effect.target==='party'?'PARTY HEAL':'SELF HEAL':effect.target==='party'?'PARTY BUFF':'SELF BUFF'):effect.kind==='shot'?'PROJECTILE':effect.kind==='line'?'LINE ATTACK':effect.kind==='zone'?'AREA ATTACK':'MELEE ATTACK'
+ const effect=def.effect,category=effect.kind==='aura'?(effect.heal?effect.target==='party'?'PARTY HEAL':'SELF HEAL':effect.target==='party'?'PARTY BUFF':'SELF BUFF'):effect.kind==='shot'?'PROJECTILE':effect.kind==='line'?'LINE ATTACK':effect.kind==='zone'?'AREA ATTACK':effect.kind==='drain'?'LIFE DRAIN':effect.kind==='summon'?'SUMMON':effect.kind==='transform'?'TRANSFORMATION':'MELEE ATTACK'
  return <UiEntity uiTransform={{positionType:'absolute',position:{left:bounds.x,top:bounds.y},width:w,height:h,padding:18,borderWidth:1,borderColor:c.goldLine,borderRadius:8,flexDirection:'column'}} uiBackground={{color:c.ink}}>
- <UiEntity uiTransform={{width:'100%',height:52,flexDirection:'row',justifyContent:'space-between',flexShrink:0}}><Label value={(cid==='brute'?'Berserker':cid==='striker'?'Striker':cid==='scout'?'Scout':'Vanguard')+' / Skills'+(isPreview()?' / Level 1 test unlocks':'')} fontSize={m?22:28} color={c.gold} uiTransform={{width:w-350,height:48}}/>{btn('gear','Weapons / Armor',closeSkillsInventory,190)}{btn('close','Close',()=>{closeSkillsInventory();closeInventory()},100)}</UiEntity>
+ <UiEntity uiTransform={{width:'100%',height:52,flexDirection:'row',justifyContent:'space-between',flexShrink:0}}><Label value={(cid==='gravecaller'?'Gravecaller':cid==='brute'?'Berserker':cid==='striker'?'Striker':cid==='scout'?'Scout':'Vanguard')+' / Skills'+(isPreview()?' / Level 1 test unlocks':'')} fontSize={m?22:28} color={c.gold} uiTransform={{width:w-350,height:48}}/>{btn('gear','Weapons / Armor',closeSkillsInventory,190)}{btn('close','Close',()=>{closeSkillsInventory();closeInventory()},100)}</UiEntity>
  {<UiEntity uiTransform={{width:'100%',height:bodyH,flexDirection:'row',justifyContent:'space-between',flexShrink:0}}>
  <UiEntity uiTransform={{width:left,height:'100%',flexDirection:'column'}}>
  {text(chooseSlot?'Choose the slot to replace':'Equipped skills',30,20)}
@@ -88,8 +91,8 @@ export function SkillsInventoryUi({bounds}:{bounds:{x:number;y:number;width:numb
  <Label value={def.stamina+' stamina'} fontSize={m?15:17} color={c.white} uiTransform={{width:'50%',height:'100%'}}/>
  </UiEntity>
  <UiEntity uiTransform={{flexGrow:1}}/>
- {!['vanguard','scout','striker','brute'].includes(cid)?btn('hero','Select Vanguard',()=>{switchInventoryClass('vanguard');chooseSlot=false},right-26):busy||locked?text(busy?'Saving...':'Unlocks at level '+requiredSkillLevel(def),32,18):null}
+ {!['vanguard','scout','striker','brute','gravecaller'].includes(cid)?btn('hero','Select Vanguard',()=>{switchInventoryClass('vanguard');chooseSlot=false},right-26):busy||locked?text(busy?'Saving...':'Unlocks at level '+requiredSkillLevel(def),32,18):null}
  </UiEntity></UiEntity>}
- <Label value={loadoutError(cid)||(!['vanguard','scout','striker','brute'].includes(cid)?'Select Vanguard, Scout, Striker or Berserker to customize skills.':!editable?'Change skills in the hall.':chooseSlot?'Select an unlocked slot.':'Select a skill, then choose its slot. Changes save automatically.')} color={loadoutError(cid)?c.coral:c.muted} fontSize={m?15:17} uiTransform={{width:'100%',height:44,flexShrink:0}}/>
+ <Label value={loadoutError(cid)||(!['vanguard','scout','striker','brute','gravecaller'].includes(cid)?'Select Vanguard, Scout, Striker or Berserker to customize skills.':!editable?'Change skills in the hall.':chooseSlot?'Select an unlocked slot.':'Select a skill, then choose its slot. Changes save automatically.')} color={loadoutError(cid)?c.coral:c.muted} fontSize={m?15:17} uiTransform={{width:'100%',height:44,flexShrink:0}}/>
  </UiEntity>
 }

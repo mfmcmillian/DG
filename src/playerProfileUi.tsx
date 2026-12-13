@@ -9,11 +9,14 @@ import { localAddress } from './multiplayer'
 import { playerDisplayName } from './heroNameTag'
 import { ACHIEVEMENTS,allowed,FRAMES,PlayerProfile,reward } from './shared/playerProfile'
 import { closePlayerProfile,ensureProfile,equipProfile,profileFor,profilePortraitUrl,profileTab,profileTarget,requestProfile,rewardNotice,dismissRewardNotice,setProfileTab,showPlayerProfile } from './playerProfile'
-import { PROFILE_ATLAS,DUNGEON_FRAME_ATLAS,ASCENDANT_FRAME_ATLAS,achievementArtwork } from './profileAssets'
+import { PROFILE_ATLAS,DUNGEON_FRAME_ATLAS,ASCENDANT_FRAME_ATLAS,ADVANCED_FRAME_ATLAS,advancedFrameIds,achievementArtwork } from './profileAssets'
 import { presence } from './presence'
 import { CHARACTERS } from './characterPicker'
 let publicPreview=false
 let filter='All',page=0,appearanceKind:'frame'|'title'|'background'='frame',selected='',lastTarget=''
+// The frame, title or background picked on its tab (undefined: the one equipped). Its own variable because '' is a real choice: no title.
+let picked:string|undefined=undefined
+const backgroundSrc=(id:string)=>id==='champion'?'images/levels/fortress.jpg':'images/ui/kit/title-bg.jpg'
 function uvs(tile:number,cols=3,rows=3){const x=tile%cols,y=Math.floor(tile/cols);return [x/cols,1-(y+1)/rows,x/cols,1-y/rows,(x+1)/cols,1-y/rows,(x+1)/cols,1-(y+1)/rows]}
 function Art({tile,size,src=PROFILE_ATLAS,rows=3,locked=false}:{tile:number;size:number;src?:string;rows?:number;locked?:boolean}){
  return <UiEntity uiTransform={{width:size,height:size,flexShrink:0,pointerFilter:'none'}} uiBackground={{textureMode:'stretch',texture:{src},uvs:uvs(tile,3,rows),color:locked?Color4.create(0,0,0,1):Color4.White()}}/>
@@ -31,6 +34,7 @@ function Text({value,size=20,height=32,color=c.white}:{value:string;size?:number
 const dungeonTiles:Record<string,number>={fortress:0,pass:1,bog:2,crypt:3,coast:4}
 function FrameArt({frame,size,locked=false}:{frame:string;size:number;locked?:boolean}){
  const f=FRAMES.find(x=>x.id===frame),realm=frame.replace('-prestige','')
+ if(advancedFrameIds.includes(frame))return <Art tile={advancedFrameIds.indexOf(frame)} size={size} locked={locked} src={ADVANCED_FRAME_ATLAS} rows={2}/>
  if(realm in dungeonTiles)return <Art tile={dungeonTiles[realm]} size={size} locked={locked} src={frame.endsWith('-prestige')?ASCENDANT_FRAME_ATLAS:DUNGEON_FRAME_ATLAS} rows={2}/>
  // Generated frames have unequal padding; use measured bounds rather than equal grid cells.
  const bounds:Record<number,number[]>={0:[60,10,434,392],1:[440,0,818,400],2:[820,0,1214,414],3:[40,400,440,802]}
@@ -59,7 +63,7 @@ export function ProfileLink({id,size=40}:{id:string;size?:number}){
  return <UiEntity uiTransform={{width:size,height:size,flexShrink:0}} onMouseDown={()=>showPlayerProfile(id)}><ProfilePortrait id={id} size={size}/></UiEntity>
 }
 export function PlayerProfileUi(){
- if(lastTarget!==profileTarget){lastTarget=profileTarget;page=0;selected='';filter='All';publicPreview=false}
+ if(lastTarget!==profileTarget){lastTarget=profileTarget;page=0;selected='';picked=undefined;filter='All';publicPreview=false}
  const v=uiViewport(),mobile=v.mobile
  // Leave the expanded desktop chat usable; the explorer does not always report its full width.
  const left=Math.max(mobile?12:390,v.reserved.left+12),right=Math.max(16,v.reserved.right+12)
@@ -73,24 +77,30 @@ export function PlayerProfileUi(){
  const bodyH=h-146,leftW=mobile?210:Math.min(270,w*.24),rightW=w-leftW-68
  const featured=p?.featured.map(id=>ACHIEVEMENTS.find(a=>a.id===id)).filter((a):a is typeof ACHIEVEMENTS[number]=>!!a)??[]
  const tracked=own&&p&&(ACHIEVEMENTS.find(a=>a.id===p.tracked&&!p.earned[a.id])??ACHIEVEMENTS.find(a=>!p.earned[a.id]))
- const pageSize=mobile?2:3
  const cols=mobile?3:4,rows=mobile?1:2,gridSize=cols*rows
  const list=p?ACHIEVEMENTS.filter(a=>filter==='All'||filter==='Earned'&&p.earned[a.id]||filter==='In progress'&&!p.earned[a.id]||filter==='Tracked'&&p.tracked===a.id):[]
  const pages=Math.max(1,Math.ceil(list.length/gridSize));if(profileTab==='Achievements')page=Math.min(page,pages-1)
  const badge=ACHIEVEMENTS.find(a=>a.id===selected)??list[0]??ACHIEVEMENTS[0]
  const choiceList=p?(appearanceKind==='frame'?FRAMES.map(f=>({id:f.id,name:f.name})):appearanceKind==='title'?[{id:'',name:'No title'},...ACHIEVEMENTS.filter(a=>a.title).map(a=>({id:a.title!,name:a.title!}))]:[{id:'hall',name:'Hall of Antrom'},{id:'champion',name:'Champion hall'}]):[]
- const choices=choiceList.slice(page*pageSize,(page+1)*pageSize)
+ // Frames, titles and backgrounds are each a tab of their own, laid out as the badges are: a grid of cards, the picked one on the left.
+ const choicePages=Math.max(1,Math.ceil(choiceList.length/gridSize));if(profileTab==='Appearance')page=Math.min(page,choicePages-1)
+ const choices=choiceList.slice(page*gridSize,(page+1)*gridSize)
+ const pick=p&&profileTab==='Appearance'?choiceList.find(x=>x.id===(picked??p[appearanceKind]))??choiceList[0]:undefined
+ const pickFrom=pick&&ACHIEVEMENTS.find(a=>a[appearanceKind]===pick.id)
+ const tabs:{id:string;text:string;tab:typeof profileTab;kind?:typeof appearanceKind}[]=[{id:'Profile',text:'Profile',tab:'Profile'},{id:'Achievements',text:'Badges',tab:'Achievements'},
+ ...(own?[{id:'frame',text:'Frames',tab:'Appearance' as const,kind:'frame' as const},{id:'title',text:'Titles',tab:'Appearance' as const,kind:'title' as const},{id:'background',text:'Backgrounds',tab:'Appearance' as const,kind:'background' as const}]:[])]
+ const tabW=Math.min(220,(w-36)/tabs.length-4)
  return <UiEntity uiTransform={{positionType:'absolute',position:{left:x,top:y},width:w,height:h,padding:18,flexDirection:'column',borderWidth:1,borderColor:c.goldLine,borderRadius:8}} uiBackground={{color:c.ink}}>
  <UiEntity uiTransform={{height:48,width:'100%',flexDirection:'row',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
  <Label value="ANTROM / PLAYER PROFILE" color={c.gold} fontSize={mobile?22:28} uiTransform={{width:w-230,height:48}}/>
  {button('back',publicPreview?'Edit profile':'Back',()=>{if(publicPreview)publicPreview=false;else closePlayerProfile()},130)}
  </UiEntity>
  <UiEntity uiTransform={{height:56,width:'100%',flexDirection:'row',justifyContent:'center',flexShrink:0}}>
- {(['Profile','Achievements','Appearance'] as const).filter(t=>own||t!=='Appearance').map(t=><MenuAction key={t} id={'profile-tab-'+t} text={t==='Appearance'?'Frames':t==='Achievements'?'Badges':t} width={mobile?180:220} height={44} scale={1} fontSize={20} active={profileTab===t} onClick={()=>{setProfileTab(t);page=0;selected='';filter='All'}}/>)}
+ {tabs.map(t=><MenuAction key={t.id} id={'profile-tab-'+t.id} text={t.text} width={tabW} height={44} scale={1} fontSize={tabW<170?16:20} active={profileTab===t.tab&&(!t.kind||t.kind===appearanceKind)} onClick={()=>{setProfileTab(t.tab);if(t.kind)appearanceKind=t.kind;page=0;selected='';picked=undefined;filter='All'}}/>)}
  </UiEntity>
  {!p?<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center'}}><Text value={state?.error||'Loading your Antrom profile...'} height={80}/>{button('retry','Retry',()=>requestProfile(profileTarget))}</UiEntity>:
  <UiEntity uiTransform={{width:'100%',height:bodyH,flexDirection:'row',justifyContent:'space-between',flexShrink:0}}>
- <UiEntity uiTransform={{width:leftW,height:'100%',flexDirection:'column',alignItems:'center',padding:12,borderWidth:1,borderColor:c.goldLine}} uiBackground={{textureMode:'stretch',texture:{src:p.background==='champion'?'images/levels/fortress.jpg':'images/ui/kit/title-bg.jpg'},color:Color4.create(.4,.4,.4,1)}}>
+ <UiEntity uiTransform={{width:leftW,height:'100%',flexDirection:'column',alignItems:'center',padding:12,borderWidth:1,borderColor:c.goldLine}} uiBackground={{textureMode:'stretch',texture:{src:backgroundSrc(pick&&appearanceKind==='background'?pick.id:p.background)},color:Color4.create(.4,.4,.4,1)}}>
  {profileTab==='Achievements'?<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center'}}>
  <BadgeArt achievement={badge} size={mobile?70:165} locked={!p.earned[badge.id]}/>
  <Text value={badge.name} size={20} height={48}/>
@@ -99,8 +109,15 @@ export function PlayerProfileUi(){
  <Text value={Math.min(badge.target,badge.value(p))+' / '+badge.target} size={16} height={24}/>
  <Text value={'Reward: '+reward(badge)} size={15} height={48} color={c.gold}/>
  {own&&button('badge-action',p.earned[badge.id]?(p.featured.includes(badge.id)?'Remove featured':'Feature on profile'):(p.tracked===badge.id?'Tracking':'Track progress'),()=>change(p.earned[badge.id]?{featured:p.featured.includes(badge.id)?p.featured.filter(x=>x!==badge.id):[...p.featured,badge.id].slice(-3)}:{tracked:badge.id}),leftW-26,!!state?.busy)}
+ </UiEntity>:pick?<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center'}}>
+ <ProfilePortrait id={profileTarget} size={mobile?70:165} frame={appearanceKind==='frame'?pick.id:p.frame}/>
+ <Text value={pick.name} size={20} height={48}/>
+ <Text value={p[appearanceKind]===pick.id?'Equipped ✓':allowed(p,appearanceKind,pick.id)?'Unlocked':'Locked'} size={16} height={24} color={c.gold}/>
+ <Text value={pickFrom?pickFrom.goal:'Always available'} size={16} height={52}/>
+ <Text value={pickFrom?Math.min(pickFrom.target,pickFrom.value(p))+' / '+pickFrom.target:''} size={16} height={24}/>
+ {button('equip',p[appearanceKind]===pick.id?'Equipped':allowed(p,appearanceKind,pick.id)?'Equip':'Locked',()=>change({[appearanceKind]:pick.id}),leftW-26,!allowed(p,appearanceKind,pick.id)||!!state?.busy||p[appearanceKind]===pick.id,true)}
  </UiEntity>:<UiEntity uiTransform={{width:'100%',flexDirection:'column',alignItems:'center'}}>
- <ProfilePortrait id={profileTarget} size={Math.min(leftW-30,bodyH-225)} frame={own&&profileTab==='Appearance'&&appearanceKind==='frame'&&selected?selected:p.frame}/>
+ <ProfilePortrait id={profileTarget} size={Math.min(leftW-30,bodyH-225)} frame={p.frame}/>
  <Text value={(state?.name||playerDisplayName(profileTarget)||'Adventurer').slice(0,22)} size={mobile?20:24} height={42}/>
  <Text value={p.title||'Adventurer of Antrom'} size={18} color={c.gold} height={44}/>
  <Text value={Object.keys(p.earned).length+' badges earned'} size={17}/>
@@ -145,18 +162,20 @@ export function PlayerProfileUi(){
  {button('prev','Previous',()=>page--,120,page===0)}<Label value={(page+1)+' / '+pages} color={c.white} fontSize={18} uiTransform={{width:90,height:44}}/>{button('next','Next',()=>page++,120,page+1>=pages)}
  </UiEntity></UiEntity>:
  <UiEntity uiTransform={{width:'100%',height:'100%',flexDirection:'column'}}>
- <UiEntity uiTransform={{height:48,width:'100%',flexDirection:'row',justifyContent:'space-around'}}>
- {(['frame','title','background'] as const).map(k=>button(k,k==='frame'?'Frames':k==='title'?'Titles':'Backgrounds',()=>{appearanceKind=k;page=0;selected=''},rightW/3-10))}
+ <Text value={choiceList.filter(x=>allowed(p,appearanceKind,x.id)).length+' / '+choiceList.length+' unlocked · Select one to preview it'} size={14} height={28}/>
+ <UiEntity uiTransform={{width:'100%',height:bodyH-78,flexDirection:'column',flexShrink:0}}>
+ {Array.from({length:rows},(_,row)=><UiEntity key={row} uiTransform={{width:'100%',height:(bodyH-78)/rows,flexDirection:'row',flexShrink:0}}>
+ {choices.slice(row*cols,(row+1)*cols).map(item=>{const unlocked=allowed(p,appearanceKind,item.id),equipped=p[appearanceKind]===item.id,a=ACHIEVEMENTS.find(a=>a[appearanceKind]===item.id),cw=rightW/cols-8,ch=(bodyH-78)/rows-8,art=Math.max(40,Math.min(cw-16,ch-80,140));return <UiEntity key={appearanceKind+':'+item.id} uiTransform={{width:cw,height:ch,margin:{right:8,bottom:8},padding:6,flexDirection:'column',alignItems:'center',justifyContent:'center',flexShrink:0,borderRadius:8,borderWidth:2,borderColor:pick?.id===item.id?c.gold:c.line}} uiBackground={{color:c.card}} onMouseDown={()=>{picked=item.id}}>
+ <UiEntity uiTransform={{width:art,height:art,flexShrink:0,alignItems:'center',justifyContent:'center',pointerFilter:'none'}}>
+ {appearanceKind==='frame'?<FrameArt frame={item.id} size={art} locked={!unlocked}/>:appearanceKind==='title'?(a?<BadgeArt achievement={a} size={art} locked={!unlocked}/>:null):<UiEntity uiTransform={{width:art,height:art,pointerFilter:'none'}} uiBackground={{textureMode:'stretch',texture:{src:backgroundSrc(item.id)},color:unlocked?Color4.White():Color4.create(.2,.2,.2,1)}}/>}
  </UiEntity>
- {choices.map(item=>{const unlocked=allowed(p,appearanceKind,item.id),a=ACHIEVEMENTS.find(a=>a[appearanceKind]===item.id);return <UiEntity key={item.id} uiTransform={{width:'100%',height:(bodyH-104)/pageSize-6,margin:{bottom:6},flexDirection:'row',alignItems:'center',padding:8,borderWidth:1,borderColor:selected===item.id?c.goldLine:c.line}} uiBackground={{color:c.card}} onMouseDown={()=>{if(unlocked)selected=item.id}}>
- {appearanceKind==='frame'&&<UiEntity uiTransform={{width:mobile?66:78,height:mobile?66:78,flexShrink:0,alignItems:'center',justifyContent:'center'}}><FrameArt frame={item.id} size={mobile?66:78} locked={!unlocked}/></UiEntity>}
- <UiEntity uiTransform={{flexGrow:1,flexBasis:0,minWidth:0,flexDirection:'column'}}>
- <Text value={item.name} size={20}/>
- <Text value={unlocked?'Unlocked':a?a.goal+' ('+Math.min(a.target,a.value(p))+'/'+a.target+')':'Locked'} size={16} height={44} color={unlocked?c.gold:c.muted}/>
- </UiEntity>{button('equip-'+item.id,p[appearanceKind]===item.id?'Equipped':unlocked?'Equip':'Locked',()=>change({[appearanceKind]:item.id}),110,!unlocked||!!state?.busy||p[appearanceKind]===item.id,true)}
- </UiEntity>})}
+ <Text value={item.name} size={16} height={44}/>
+ <Text value={equipped?'Equipped ✓':unlocked?'Unlocked':a?Math.min(a.target,a.value(p))+' / '+a.target:'Locked'} size={15} height={24} color={unlocked?c.gold:c.muted}/>
+ {!unlocked&&a&&<UiEntity uiTransform={{width:'80%',height:5,flexShrink:0}} uiBackground={{color:c.line}}><UiEntity uiTransform={{width:`${Math.min(1,a.value(p)/a.target)*100}%`,height:'100%'}} uiBackground={{color:c.cyan}}/></UiEntity>}
+ </UiEntity>})}</UiEntity>)}
+ </UiEntity>
  <UiEntity uiTransform={{height:46,width:'100%',flexDirection:'row',justifyContent:'space-between',margin:{top:4}}}>
- {button('appearance-prev','Previous',()=>page--,120,page===0)}<Label value={(page+1)+' / '+Math.ceil(choiceList.length/pageSize)} color={c.white} fontSize={18} uiTransform={{width:90,height:44}}/>{button('appearance-next','Next',()=>page++,120,(page+1)*pageSize>=choiceList.length)}
+ {button('appearance-prev','Previous',()=>page--,120,page===0)}<Label value={(page+1)+' / '+choicePages} color={c.white} fontSize={18} uiTransform={{width:90,height:44}}/>{button('appearance-next','Next',()=>page++,120,page+1>=choicePages)}
  </UiEntity></UiEntity>}
  </UiEntity>
  </UiEntity>}

@@ -10,10 +10,14 @@ import ReactEcs, { Label, UiEntity } from '@dcl/sdk/react-ecs'
 import { engine, InputModifier, PointerLock } from '@dcl/sdk/ecs'
 import { Color4 } from '@dcl/sdk/math'
 import { onDungeonLoaded } from './dungeon'
+import { STAR_HEALTH } from './armor'
 import { getEquipmentItemOrNull } from './equipmentCatalog'
-import { t } from './i18n'
+import { t, tn } from './i18n'
+import { showGravewatchItems } from './gravewatchUi'
 import { getLootState } from './loot'
-import { menuColors, MenuAction as Action, CoinAmount } from './menuUi'
+import { MYTHIC_TOME_COST, STAR_LEVELS, starsOf, TOME_COSTS, tomeCounts } from './shared/gearBag'
+import { MYTHIC_STEP, nextSpecial, SPECIAL_INFO, SpecialId, specialsAt, specialStep } from './shared/specials'
+import { menuColors, MenuAction as Action, CoinAmount, levelLabel } from './menuUi'
 import { startPitCinematic } from './pitCinematic'
 import { attemptUpgrade, LEVEL_FLAT_DAMAGE, LEVEL_PERCENT, UpgradeOffer, upgradeOffers } from './upgrades'
 import { MAX_LEVEL } from './shared/upgradeRanks'
@@ -21,6 +25,7 @@ import { RARITIES } from './weapons'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 
 const { white, muted, gold, ink, panel, card, line, goldLine, coral } = menuColors
+const MYTHIC = RARITIES.mythic.color
 const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
 const sheet = Color4.create(0.025, 0.045, 0.07, 0.97)
 const FRAME = { width: 760, height: 600 }
@@ -61,6 +66,70 @@ export function closeUpgradePicker() {
   open = false
   const current = InputModifier.getOrNull(engine.PlayerEntity)
   if (current?.mode?.$case === 'standard' && current.mode.standard.disableAll) InputModifier.deleteFrom(engine.PlayerEntity)
+}
+
+/** A step above the coin levels: it asks tomes as well as coins. */
+function onTomes(offer: UpgradeOffer): boolean {
+  return offer.tomes > 0 || offer.mythics > 0
+}
+
+/** "20 Tomes" or "10 Mythic Tomes": the tomes such a step asks. */
+function tomeCount(offer: UpgradeOffer): string {
+  return offer.mythic ? tn(offer.mythics, '1 Mythic Tome', '{n} Mythic Tomes') : tn(offer.tomes, '1 Tome', '{n} Tomes')
+}
+
+/** "20 Tomes + 1560 coins": everything such a step asks. */
+function tomePrice(offer: UpgradeOffer): string {
+  return `${tomeCount(offer)} + ${offer.coins} ${t('coins')}`
+}
+
+/**
+ * For a copy on the star steps: what each star is worth, the special the
+ * chosen step unlocks (or the next one and when), and those already earned
+ * (src/shared/specials.ts). Empty for a copy still on the coin levels.
+ */
+function specialsBlurb(chosen: UpgradeOffer): string {
+  const step = specialStep(chosen.rank, chosen.from)
+  if (!onTomes(chosen) && step === 0) return ''
+  const weapon = !!getEquipmentItemOrNull(chosen.id)?.weapon
+  const say = (id: SpecialId) => `${t(SPECIAL_INFO[id].name)} (${t(SPECIAL_INFO[id].about)})`
+  const parts: string[] = []
+  if (chosen.to && !chosen.mythic) {
+    parts.push(weapon
+      ? t('Each star adds {pct}% weapon damage and +{flat} flat damage.', { pct: LEVEL_PERCENT * STAR_LEVELS, flat: LEVEL_FLAT_DAMAGE * STAR_LEVELS })
+      : t('Each star adds {pct}% to this armor\'s damage and defense, and +{health} health or +{stamina} stamina.', { pct: LEVEL_PERCENT * STAR_LEVELS, health: STAR_HEALTH, stamina: STAR_LEVELS }))
+  }
+  const next = nextSpecial(weapon, step)
+  if (next && chosen.to) {
+    const reached = chosen.mythic ? MYTHIC_STEP : starsOf(chosen.to)
+    parts.push(reached >= next.at
+      ? t('This step unlocks {special}.', { special: say(next.id) })
+      : t('At {when}: {special}.', { when: next.at === MYTHIC_STEP ? t('Mythic') : levelLabel(MAX_LEVEL + next.at), special: say(next.id) }))
+  }
+  const have = specialsAt(weapon, step).map(say)
+  if (have.length) parts.push(t('Earned: {list}.', { list: have.join(' · ') }))
+  return parts.join(' ')
+}
+
+/** The footer's line for the chosen card: what it costs, or why the fire will not have it. */
+function offerLine(chosen: UpgradeOffer | undefined): string {
+  if (!chosen) return ''
+  if (!chosen.to) return chosen.rarity === 'mythic' ? t('Mythic: nothing stands above it') : t('Already at level {n}', { n: chosen.from })
+  if (!chosen.affordable) return chosen.mythics > tomeCounts().mythic ? t('Not enough Mythic Tomes') : chosen.tomes > tomeCounts().plain ? t('Not enough tomes') : t('Not enough coins')
+  if (chosen.mythic) return t('{price} · the fire makes it Mythic', { price: tomePrice(chosen) })
+  if (chosen.tomes) return t(chosen.equipped ? '{price} · worn now · the fire always takes' : '{price} · the fire always takes', { price: tomePrice(chosen) })
+  return t(chosen.equipped ? '{n} coins · worn now · the fire always takes' : '{n} coins · the fire always takes', { n: chosen.coins })
+}
+
+/** The fire asks tomes the hero does not hold. */
+function shortOfTomes(offer: UpgradeOffer | undefined): boolean {
+  return !!offer?.to && !offer.affordable && (offer.mythics > tomeCounts().mythic || offer.tomes > tomeCounts().plain)
+}
+
+/** Tomes are sold on the event sheet's Items page: leave the pit's sheet and open that one. */
+function getTomes() {
+  closeUpgradePicker()
+  showGravewatchItems()
 }
 
 function confirm() {
@@ -107,18 +176,22 @@ function WeaponCard({ offer, scale: s }: { key?: string; offer: UpgradeOffer; sc
     <Label value={t(rarity.label)} color={rarity.color} fontSize={11.5 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 16 * s, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: '100%', height: 16 * s, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-      <Label value={t('Lv {n}', { n: offer.from })} color={muted} fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
+      <Label value={levelLabel(offer.from)} color={muted} fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
         uiTransform={{ width: 50 * s, height: '100%', pointerFilter: 'none' }} />
       <Label value={to ? '→' : ''} color={muted} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
         uiTransform={{ width: 18 * s, height: '100%', pointerFilter: 'none' }} />
-      <Label value={to ? t('Lv {n}', { n: to }) : ''} color={to ? gold : muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+      <Label value={!to ? '' : offer.mythic ? t('Mythic') : levelLabel(to)} color={!to ? muted : offer.mythic ? MYTHIC : gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ width: 50 * s, height: '100%', pointerFilter: 'none' }} />
     </UiEntity>
-    {to
-      ? <CoinAmount value={offer.coins} scale={s} fontSize={12} color={offer.affordable ? gold : coral} align="left" height={16} />
-      : <Label value={t('Cannot rise further')}
-        color={muted} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
-        uiTransform={{ width: '100%', height: 16 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
+    {!to ? <Label value={t('Cannot rise further')} color={muted} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 16 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+      : !onTomes(offer) ? <CoinAmount value={offer.coins} scale={s} fontSize={12} color={offer.affordable ? gold : coral} align="left" height={16} />
+      // A star: its tomes, then its coins, on the one line the card has.
+      : <UiEntity uiTransform={{ width: '100%', height: 16 * s, margin: { top: 2 * s }, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value={tomeCount(offer)} color={offer.affordable ? (offer.mythic ? MYTHIC : gold) : coral} fontSize={11 * s} textWrap="nowrap"
+          uiTransform={{ height: '100%', margin: { right: 5 * s }, pointerFilter: 'none' }} />
+        <CoinAmount value={offer.coins} scale={s} fontSize={11} color={offer.affordable ? gold : coral} align="left" height={16} />
+      </UiEntity>}
     {offer.equipped && <UiEntity uiTransform={{ width: 46 * s, height: 16 * s, positionType: 'absolute', position: { top: -8 * s, right: 8 * s },
       borderRadius: 8 * s, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
       uiBackground={{ color: gold }}>
@@ -165,18 +238,22 @@ function MobileUpgradeUi() {
               <Label value={offer.equipped ? t('Equipped') : t(RARITIES[offer.rarity].label)} fontSize={22} color={gold} uiTransform={{ width: '100%', height: 34, flexShrink: 0 }} />
               <UiEntity uiTransform={{ width: 116, height: 116, flexShrink: 0 }} uiBackground={gear?.icon ? { textureMode: 'stretch', texture: { src: gear.icon } } : { color: panel }} />
               <Label value={gear ? t(gear.name) : offer.id} fontSize={24} color={white} textWrap="wrap" textAlign="middle-center" uiTransform={{ width: '100%', height: 94, flexShrink: 0 }} />
-              <Label value={offer.to ? 'Lv ' + offer.from + ' → ' + offer.to : 'Lv ' + offer.from + ' · Max'} fontSize={26} color={gold} uiTransform={{ width: '100%', height: 40, flexShrink: 0 }} />
-              <Label value={offer.to ? offer.coins + ' coins' : t('Cannot rise further')} fontSize={24} color={offer.to && !offer.affordable ? coral : white} uiTransform={{ width: '100%', height: 38, flexShrink: 0 }} />
+              <Label value={offer.to ? levelLabel(offer.from) + ' → ' + (offer.mythic ? t('Mythic') : levelLabel(offer.to)) : levelLabel(offer.from) + ' · Max'} fontSize={26} color={gold} uiTransform={{ width: '100%', height: 40, flexShrink: 0 }} />
+              <Label value={!offer.to ? t('Cannot rise further') : onTomes(offer) ? tomePrice(offer) : offer.coins + ' coins'} fontSize={24} color={offer.to && !offer.affordable ? coral : white} uiTransform={{ width: '100%', height: 38, flexShrink: 0 }} />
             </UiEntity>
           })}
         </UiEntity>
         <UiEntity uiTransform={{ width: detailWidth, height: '100%', padding: 16, borderWidth: 1, borderColor: goldLine, borderRadius: 8, flexDirection: 'column' }} uiBackground={{ color: panel }}>
           {text(item ? t(item.name) : t('Select an item'), 88, 28, gold)}
-          {text(chosen?.to ? 'Level ' + chosen.from + ' → Level ' + chosen.to : 'Maximum level ' + MAX_LEVEL, 40)}
-          {text(chosen?.to ? (item?.slot === 'weapon' ? '+' + LEVEL_PERCENT + '% weapon damage and +' + LEVEL_FLAT_DAMAGE + ' flat damage.' : 'Improves this armor’s existing bonuses.') : 'This item is fully upgraded.', 94, 24)}
-          {text(chosen?.to && !chosen.affordable ? 'Need ' + Math.max(0, chosen.coins - getLootState().coins) + ' more coins' : chosen?.to ? 'Guaranteed upgrade' : '', 40, 24, chosen?.to && !chosen.affordable ? coral : muted)}
+          {text(!chosen ? '' : !chosen.to ? levelLabel(chosen.from) + ' · Max' : levelLabel(chosen.from) + ' → ' + (chosen.mythic ? t('Mythic') : levelLabel(chosen.to)), 40)}
+          {text(!chosen?.to ? 'This item is fully upgraded.' : chosen.mythic ? 'The fire makes this item Mythic.' : item?.slot === 'weapon' ? '+' + LEVEL_PERCENT * (onTomes(chosen) ? STAR_LEVELS : 1) + '% weapon damage and +' + LEVEL_FLAT_DAMAGE * (onTomes(chosen) ? STAR_LEVELS : 1) + ' flat damage.' : 'Improves this armor’s existing bonuses.', 94, 24)}
+          {/* A step above the coin levels asks tomes too: what the hero holds of them. */}
+          {text(!chosen?.to ? '' : onTomes(chosen) ? t('Tomes {a}  ·  Mythic {b}', { a: tomeCounts().plain, b: tomeCounts().mythic })
+            : !chosen.affordable ? 'Need ' + Math.max(0, chosen.coins - getLootState().coins) + ' more coins' : 'Guaranteed upgrade', 40, 24, chosen?.to && !chosen.affordable ? coral : muted)}
           <UiEntity uiTransform={{ flexGrow: 1 }} />
-          <Action id="mobile-up-confirm" text={chosen?.to ? 'Upgrade · ' + chosen.coins + ' coins' : 'Fully upgraded'} onClick={() => { if (chosen) { selectedId = chosen.uid; confirm() } }} width={detailWidth - 34} height={56} scale={1} fontSize={26} primary disabled={!chosen?.to || !chosen.affordable} />
+          {shortOfTomes(chosen)
+            ? <Action id="mobile-up-tomes" text={t('Get tomes') + ' ›'} onClick={getTomes} width={detailWidth - 34} height={56} scale={1} fontSize={26} primary />
+            : <Action id="mobile-up-confirm" text={!chosen?.to ? 'Fully upgraded' : 'Upgrade · ' + (onTomes(chosen) ? tomePrice(chosen) : chosen.coins + ' coins')} onClick={() => { if (chosen) { selectedId = chosen.uid; confirm() } }} width={detailWidth - 34} height={56} scale={1} fontSize={26} primary disabled={!chosen?.to || !chosen.affordable} />}
         </UiEntity>
       </UiEntity>
       <UiEntity uiTransform={{ width: '100%', height: 58, flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', flexShrink: 0 }}>
@@ -215,6 +292,8 @@ export function UpgradeUi() {
             uiTransform={{ width: 300 * s, height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />
         </UiEntity>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+          <Label value={t('Tomes {a}  ·  Mythic {b}', { a: tomeCounts().plain, b: tomeCounts().mythic })} color={muted} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
+            uiTransform={{ width: 190 * s, height: 38 * s, margin: { right: 14 * s }, pointerFilter: 'none' }} />
           <CoinAmount value={coins} scale={s} fontSize={16} width={120} height={38} />
           <UiEntity uiTransform={{ width: 16 * s, pointerFilter: 'none' }} />
           <Action id="upgrade-close" text="×" onClick={closeUpgradePicker} width={38} height={38} scale={s} fontSize={26} accent="gold" />
@@ -222,8 +301,9 @@ export function UpgradeUi() {
       </UiEntity>
       <UiEntity uiTransform={{ width: 200 * s, height: 2 * s, margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}
         uiBackground={{ color: gold }} />
-      <Label value={t('Offer gear to the fire to forge it up to level {max}. Each level adds {pct}% weapon damage or armor damage and defense. Health and stamina gain flat points; weapons also gain +{flat} flat damage.', { max: MAX_LEVEL, pct: LEVEL_PERCENT, flat: LEVEL_FLAT_DAMAGE })}
-        color={muted} fontSize={13 * s} textAlign="top-left" textWrap="wrap"
+      <Label value={(chosen && specialsBlurb(chosen)) || t('Offer gear to the fire to forge it up to level {max}. Each level adds {pct}% weapon damage or armor damage and defense. Health and stamina gain flat points; weapons also gain +{flat} flat damage.', { max: MAX_LEVEL, pct: LEVEL_PERCENT, flat: LEVEL_FLAT_DAMAGE })
+        + ' ' + t('Legendary gear then earns up to {top} stars on tomes; {n} Mythic Tomes then make it Mythic.', { top: TOME_COSTS.length, n: MYTHIC_TOME_COST })}
+        color={chosen && specialsBlurb(chosen) ? gold : muted} fontSize={13 * s} textAlign="top-left" textWrap="wrap"
         uiTransform={{ width: '100%', height: 52 * s, margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }} />
 
       <UiEntity uiTransform={{ width: '100%', height: (PER_PAGE / PER_ROW) * (CARD.height + CARD.gap) * s, padding: { left: gridPad * s }, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
@@ -238,10 +318,14 @@ export function UpgradeUi() {
           {pages > 1 && <Action id="upgrade-next" text="›" onClick={() => turnPage(1, offers, pages)} width={38} height={38} scale={s} fontSize={20} accent="gold" disabled={page >= pages - 1} />}
         </UiEntity>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
-          <Label value={chosen?.to ? (chosen.affordable ? t(chosen.equipped ? '{n} coins · worn now · the fire always takes' : '{n} coins · the fire always takes', { n: chosen.coins }) : t('Not enough coins'))
-            : chosen ? t('Already at level {n}', { n: MAX_LEVEL }) : ''}
-            color={chosen?.to && !chosen.affordable ? coral : muted} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
-            uiTransform={{ width: 270 * s, height: 38 * s, margin: { right: 12 * s }, pointerFilter: 'none' }} />
+          {/* Short of tomes: the line is a way to the sheet that sells them. */}
+          {shortOfTomes(chosen)
+            ? <Label value={`${offerLine(chosen)}  ·  ${t('Get tomes')} ›`} color={hovered === 'get-tomes' ? white : coral} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
+              uiTransform={{ width: 270 * s, height: 38 * s, margin: { right: 12 * s }, pointerFilter: 'block' }}
+              onMouseDown={getTomes} onMouseEnter={() => { hovered = 'get-tomes' }} onMouseLeave={() => { if (hovered === 'get-tomes') hovered = '' }} />
+            : <Label value={offerLine(chosen)}
+              color={chosen?.to && !chosen.affordable ? coral : muted} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap"
+              uiTransform={{ width: 270 * s, height: 38 * s, margin: { right: 12 * s }, pointerFilter: 'none' }} />}
           <Action id="upgrade-cancel" text={t('Cancel')} onClick={closeUpgradePicker} width={100} height={40} scale={s} fontSize={14} accent="gold" />
           <UiEntity uiTransform={{ width: 10 * s, pointerFilter: 'none' }} />
           <Action id="upgrade-confirm" text={t('Offer to the fire')} onClick={confirm} width={160} height={40} scale={s} fontSize={14} accent="gold" primary disabled={!canOffer} />

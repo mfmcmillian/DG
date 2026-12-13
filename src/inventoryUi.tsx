@@ -9,7 +9,9 @@ import {
 } from './inventory'
 import { CHARACTERS, CharacterId, isCharacterUnlocked } from './characterPicker'
 import { EquipmentItem, EquipmentSlot, EQUIPMENT_SLOTS, getEquipmentItem, getUnequippedItem } from './equipmentCatalog'
-import { menuColors, MenuAction as Action, CoinAmount, SheetClose, sheetCloseSize } from './menuUi'
+import { menuColors, MenuAction as Action, CoinAmount, levelLabel, SheetClose, sheetCloseSize, Stars } from './menuUi'
+import { MAX_LEVEL, starsOf } from './shared/gearBag'
+import { MYTHIC_STEP, nextSpecial, SPECIAL_INFO, SpecialId, specialsAt, specialStep } from './shared/specials'
 import { gearDisplayName, RARITIES, rarityOf, weaponStats } from './weapons'
 import { armorBonuses, armorPieceStats } from './armor'
 import { HeroAttackMotion, resolveCombatHit } from './combatActions'
@@ -19,7 +21,7 @@ import { t } from './i18n'
 import { isGearNew } from './newGear'
 import { copyCommittedBy, getCommittedCopy } from './equipmentState'
 import { getLootState, spendCoins } from './loot'
-import { sellGear, sellPrice } from './sell'
+import { sellGear, sellPrice, tomeForged } from './sell'
 import { BAG_STEP, bagCap, bagCount, bagExpandCost, BagKind, expandBag } from './shared/gearBag'
 import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 
@@ -35,10 +37,16 @@ let hoveredEntry: InventoryEntry | undefined
 let selectedUid: string | undefined
 /** The copy whose sale is being confirmed. */
 let confirmSale: InventoryEntry | undefined
+export function resetInventoryDialogs() {
+  confirmSale = undefined
+  selectedUid = undefined
+  hoveredEntry = undefined
+  closeSkillsInventory()
+}
 
 /** A copy the hero can part with: one in the bag that no other champion has on. Starters are not for sale. */
 function sellable(entry: InventoryEntry): boolean {
-  if (entry.virtual) return false
+  if (entry.virtual || tomeForged(entry.rank, entry.level)) return false
   const worn = copyCommittedBy(entry.uid)
   return !worn || worn.characterId === getInventoryState().characterId
 }
@@ -169,12 +177,26 @@ function hoverStatLine(characterId: string, entry: InventoryEntry): { text: stri
     const a = weaponHits(characterId, entry)
     let detail = `${t('Base')} ${hits(weaponHits(characterId, entry, 0))}`
     if (wornShown && worn.item.weapon) {
-      detail += `    ${t('Equipped')} Lv ${worn.level}: ${hits(weaponHits(characterId, worn))}  (${t('Base')} ${hits(weaponHits(characterId, worn, 0))})`
+      detail += `    ${t('Equipped')} ${levelLabel(worn.level)}: ${hits(weaponHits(characterId, worn))}  (${t('Base')} ${hits(weaponHits(characterId, worn, 0))})`
     }
     return { text: `${t('Light hit')} ${a.light}  ·  ${t('Heavy hit')} ${a.shots > 1 ? `${a.shots}×${a.heavy}` : a.heavy}`, detail, deltaText, better }
   }
-  const detail = wornShown ? `${t('Equipped')} Lv ${worn.level}: ${armorLine(worn)}` : ''
+  const detail = wornShown ? `${t('Equipped')} ${levelLabel(worn.level)}: ${armorLine(worn)}` : ''
   return { text: armorLine(entry), detail, deltaText, better }
+}
+
+/** What a Legendary copy's stars have unlocked (src/shared/specials.ts) and the special it earns next; empty for gear that cannot climb yet. */
+function specialsLine(entry: InventoryEntry): string {
+  if (entry.level < MAX_LEVEL || RARITIES[rarityOf(entry.item.id, entry.rank)].rank < RARITIES.legendary.rank) return ''
+  const weapon = !!entry.item.weapon
+  const step = specialStep(entry.rank, entry.level)
+  const say = (id: SpecialId) => `${t(SPECIAL_INFO[id].name)} (${t(SPECIAL_INFO[id].about)})`
+  const have = specialsAt(weapon, step).map(say)
+  const next = nextSpecial(weapon, step)
+  const parts: string[] = []
+  if (have.length) parts.push(have.join(' · '))
+  if (next) parts.push(t('Next ({when}): {special}', { when: next.at === MYTHIC_STEP ? t('Mythic') : levelLabel(MAX_LEVEL + next.at), special: say(next.id) }))
+  return parts.join('\n')
 }
 
 function ItemIcon({ item, size, scale: s }: { item?: EquipmentItem; size: number; scale: number }) {
@@ -228,7 +250,9 @@ function EquippedTile({ slot, size = 66, scale: s }: { key?: string; slot: Equip
       <ItemIcon item={item} size={size - 14} scale={s} />
       {active && rarity && rarity.rank > 0 && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 2 * s, top: 2 * s },
         width: (size - 2 * 2.5 - 2 * 2) * s, height: (size - 2 * 2.5 - 2 * 2) * s, borderRadius: 6 * s, borderWidth: 1.5 * s, borderColor: rarity.color, pointerFilter: 'none' }} />}
-      {!empty && worn.level > 1 && <Label value={`Lv ${worn.level}`} color={rarity?.color ?? white} fontSize={9.5 * s}
+      {!empty && starsOf(worn.level) > 0 ? <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 4 * s, bottom: 3 * s }, pointerFilter: 'none' }}>
+        <Stars n={starsOf(worn.level)} size={10} scale={s} color={rarity === RARITIES.mythic ? RARITIES.mythic.color : undefined} />
+      </UiEntity> : !empty && worn.level > 1 && <Label value={`Lv ${worn.level}`} color={rarity?.color ?? white} fontSize={9.5 * s}
         textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { left: 4 * s, bottom: 2 * s }, width: 42 * s, height: 14 * s, pointerFilter: 'none' }} />}
     </UiEntity>
@@ -274,8 +298,10 @@ function GridTile({ entry, index, scale: s }: { key?: string; entry?: InventoryE
     {equipped && rarity && rarity.rank > 0 && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 2 * s, top: 2 * s },
       width: (92 - 2 * 2.5 - 2 * 2) * s, height: (92 - 2 * 2.5 - 2 * 2) * s, borderRadius: 6 * s, borderWidth: 1.5 * s, borderColor: rarity.color, pointerFilter: 'none' }} />}
 
-    {/* Bottom-left: Lv N */}
-    {entry && entry.level > 1 && <Label value={`Lv ${entry.level}`} color={rarity?.color ?? white} fontSize={10 * s}
+    {/* Bottom-left: Lv N, or its stars once tomes have taken it past the coin levels */}
+    {entry && starsOf(entry.level) > 0 ? <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 6 * s, bottom: 4 * s }, pointerFilter: 'none' }}>
+      <Stars n={starsOf(entry.level)} size={11} scale={s} color={rarity === RARITIES.mythic ? RARITIES.mythic.color : undefined} />
+    </UiEntity> : entry && entry.level > 1 && <Label value={`Lv ${entry.level}`} color={rarity?.color ?? white} fontSize={10 * s}
       textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ positionType: 'absolute', position: { left: 6 * s, bottom: 3 * s }, width: 48 * s, height: 15 * s, pointerFilter: 'none' }} />}
 
@@ -372,7 +398,7 @@ function MobileInventoryUi() {
             {visible.map(entry => <UiEntity key={entry.uid} uiTransform={{ width: '32%', height: bagHeight - 8, margin: { bottom: 8, right: '1%' }, flexShrink: 0, borderWidth: 2, borderColor: inspect?.uid === entry.uid ? gold : line, borderRadius: 8, alignItems: 'center', justifyContent: 'center', flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: inspect?.uid === entry.uid ? selectedGold : panel }} onMouseDown={() => { selectedUid = entry.uid }}>
               <ItemIcon item={entry.item} size={iconSize} scale={1} />
               {activeUid(entry.item.id, entry.item.slot) === entry.uid && <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 6, top: 6 }, width: 30, height: 30, borderRadius: 15, borderWidth: 1, borderColor: green, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0.06, 0.18, 0.09, 1) }}><Label value="✓" fontSize={24} color={green} textAlign="middle-center" uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} /></UiEntity>}
-              <Label value={'Lv ' + entry.level} color={white} fontSize={24} textAlign="middle-center" uiTransform={{ width: '100%', height: 32, flexShrink: 0, pointerFilter: 'none' }} />
+              <Label value={levelLabel(entry.level)} color={white} fontSize={24} textAlign="middle-center" uiTransform={{ width: '100%', height: 32, flexShrink: 0, pointerFilter: 'none' }} />
             </UiEntity>)}
             {!visible.length && label(t('Nothing here yet'), 70, muted)}
           </UiEntity>
@@ -382,7 +408,7 @@ function MobileInventoryUi() {
                 <ItemIcon item={inspect?.item} size={104} scale={1} />
               </UiEntity>
               <UiEntity uiTransform={{ flexGrow: 1, flexBasis: 0, height: '100%', flexDirection: 'column' }}>
-                {label(inspect ? gearDisplayName(inspect.item, inspect.affix) + ' · Lv ' + inspect.level : t('Select an item'), 64, white, 26)}
+                {label(inspect ? gearDisplayName(inspect.item, inspect.affix) + ' · ' + levelLabel(inspect.level) : t('Select an item'), 64, white, 26)}
                 {label(stats?.text ?? '', 64, white, 24)}
                 {label(inspect ? (wornByOther(inspect) ? t('Worn by {name}', { name: wornByOther(inspect) }) : equipped ? t(rarity?.label ?? '') : stats?.deltaText ?? '') : '', 36, stats?.better ? green : gold, 22)}
                 <UiEntity uiTransform={{ width: '100%', height: 52, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0 }}>
@@ -475,7 +501,7 @@ export function InventoryUi() {
   const inspectWornBy = inspect ? wornByOther(inspect) : ''
   // Why the clicked tile cannot go: the free starter copy is not a thing in the bag; another champion's gear is theirs.
   const saleBlock = selected && salePrice === undefined
-    ? (selected.virtual ? t('Starter · not for sale') : t('Worn by {name}', { name: t(wornByOther(selected)) }))
+    ? (selected.virtual ? t('Starter · not for sale') : tomeForged(selected.rank, selected.level) ? t('Tome-forged · not for sale') : t('Worn by {name}', { name: t(wornByOther(selected)) }))
     : undefined
 
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
@@ -592,19 +618,19 @@ export function InventoryUi() {
           </UiEntity>
 
           {/* Compact Hover Strip: shows what you're pointing at */}
-          <UiEntity uiTransform={{ width: '100%', height: 60 * s, padding: { left: 12 * s, right: 12 * s, top: 6 * s }, borderRadius: 6 * s,
+          <UiEntity uiTransform={{ width: '100%', height: 90 * s, padding: { left: 12 * s, right: 12 * s, top: 6 * s }, borderRadius: 6 * s,
             borderWidth: s, borderColor: inspect && inspectRarity && inspectRarity.rank > 0 ? inspectRarity.color : line,
             flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'center', pointerFilter: 'none' }}
             uiBackground={{ color: panel }}>
             {inspect ? <UiEntity uiTransform={{ width: '100%', height: 24 * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', pointerFilter: 'none' }}>
-              <Label value={`${gearDisplayName(inspect.item, inspect.affix)}  ·  Lv ${inspect.level}`}
+              <Label value={`${gearDisplayName(inspect.item, inspect.affix)}  ·  ${levelLabel(inspect.level)}`}
                 color={inspectRarity?.color ?? white} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
                 uiTransform={{ width: 190 * s, height: 24 * s, pointerFilter: 'none' }} />
               <Label value={inspectStats?.text ?? ''} color={white} fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
-                uiTransform={{ width: 150 * s, height: 24 * s, pointerFilter: 'none' }} />
-              <Label value={inspectWornBy ? t('Worn by {name}', { name: t(inspectWornBy) }) : inspect?.virtual ? t('Starter') : ''}
+                uiTransform={{ width: (inspectWornBy || inspect.virtual ? 150 : 226) * s, height: 24 * s, pointerFilter: 'none' }} />
+              {(inspectWornBy || inspect.virtual) && <Label value={inspectWornBy ? t('Worn by {name}', { name: t(inspectWornBy) }) : t('Starter')}
                 color={inspectWornBy ? gold : muted} fontSize={11 * s} textAlign="middle-right" textWrap="nowrap"
-                uiTransform={{ width: 76 * s, height: 24 * s, pointerFilter: 'none' }} />
+                uiTransform={{ width: 76 * s, height: 24 * s, pointerFilter: 'none' }} />}
               <Label value={inspectStats?.deltaText ?? ''}
                 color={inspectStats?.better === true ? green : inspectStats?.better === false ? coral : gold}
                 fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
@@ -612,8 +638,11 @@ export function InventoryUi() {
             </UiEntity>
               : null}
             {/* Second line: the base (unforged) numbers, and the worn piece's own, so upgrades don't hide which weapon is better. */}
-            {inspect ? <Label value={inspectStats?.detail ?? ''} color={muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
-              uiTransform={{ width: '100%', height: 20 * s, pointerFilter: 'none' }} /> : null}
+            {inspect && inspectStats?.detail ? <Label value={inspectStats.detail} color={muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap"
+              uiTransform={{ width: '100%', height: 16 * s, pointerFilter: 'none' }} /> : null}
+            {/* Third line: what the copy's stars have unlocked, and what comes next. */}
+            {inspect ? <Label value={specialsLine(inspect)} color={gold} fontSize={10 * s} textAlign="top-left" textWrap="wrap"
+              uiTransform={{ width: '100%', height: 40 * s, pointerFilter: 'none' }} /> : null}
           </UiEntity>
 
           {/* Footer: Bag room · Sell · Pager */}
@@ -653,7 +682,7 @@ function SaleCard({ entry, scale: s }: { entry: InventoryEntry; scale: number })
     flexDirection: 'column', alignItems: 'center', pointerFilter: 'block' }}
     uiBackground={{ color: sheet }}>
     <ItemIcon item={entry.item} size={64} scale={s} />
-    <Label value={`${gearDisplayName(entry.item, entry.affix)}  ·  Lv ${entry.level}`} color={rarity.color} fontSize={14 * s}
+    <Label value={`${gearDisplayName(entry.item, entry.affix)}  ·  ${levelLabel(entry.level)}`} color={rarity.color} fontSize={14 * s}
       textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 24 * s, margin: { top: 8 * s }, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', height: 30 * s, margin: { bottom: 14 * s }, pointerFilter: 'none' }}>

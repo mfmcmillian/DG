@@ -1,3 +1,4 @@
+import { closeTransitionMenus } from './uiLifecycle'
 import { risingFilm } from './raid/risingFilms'
 // Client mirror of the host's parties, and the lobby actions. The host's
 // `parties` broadcast is the truth; this module keeps the latest copy, works
@@ -11,7 +12,7 @@ import { markMilestone } from './clientInfo'
 import { devToolsOn, isPreview } from './devAccess'
 import { COURTYARD } from './courtyard'
 import { getDungeonState, loadDungeon, loadDungeonAsync } from './dungeon'
-import { YARD_RISING_ENTRY } from './dungeon/barrowYard'
+import { YARD_CIRCLE, YARD_RISING_ENTRY, YARD_TRIAL_ENTRY } from './dungeon/barrowYard'
 import { isCrawlerCameraOn, snapCrawlerCameraToPlayer } from './dungeon/crawlerCamera'
 import { PIT_GATE_REACH, PIT_GATE_TAG } from './dungeon/hub'
 import { setClientRun } from './dungeonEnemies'
@@ -27,7 +28,8 @@ import { isRealmPreloaded } from './preloadPlan'
 import { t } from './i18n'
 import { getPickerState, setCharacterProgress } from './characterPicker'
 import { getPlayerCharacterState } from './playerCharacter'
-import { COMING_SOON, DIFFICULTIES, difficultyById, HUB_LEVEL, levelById, LEVELS, MAX_PARTY, RAID_PARTY, RealmDefinition, RISING_PARTY } from './shared/levels'
+import { GW_EVENT_END } from './shared/gravewatch'
+import { COMING_SOON, DIFFICULTIES, difficultyById, HUB_LEVEL, levelById, LEVELS, MAX_PARTY, FROST_LEVEL, RAID_PARTY, RealmDefinition, RISING_PARTY, runSeed, TRIAL_LEVEL } from './shared/levels'
 import { Parties } from './shared/parties'
 import { ClearRecord, ClearRecords, mergeRecords, parseRecords, rankRun, recordKey } from './shared/ranks'
 import { fxSound } from './combatFx'
@@ -68,11 +70,13 @@ function visibleLevel(level: number): number {
 
 /**
  * Pages on the war table, as pick levels in order: every dungeon not hidden
- * (plus the hidden ones where hiddenLevelsShown), then the realms with no map
- * yet (COMING_SOON, numbered on past LEVELS), which cannot be picked for a party.
+ * (plus the hidden ones where hiddenLevelsShown), the Frozen Depths while
+ * Yuletide Slayer runs, then the realms with no map yet (COMING_SOON, numbered
+ * on past LEVELS), which cannot be picked for a party.
  */
 export function lobbyPages(): number[] {
   const pages = LEVELS.filter((l) => !l.shelved && (!l.hidden || hiddenLevelsShown())).map((l) => l.id)
+  if (Date.now() < GW_EVENT_END) pages.push(FROST_LEVEL.id)
   for (let i = 0; i < COMING_SOON.length; i++) pages.push(LEVELS.length + i)
   return pages
 }
@@ -83,7 +87,7 @@ export function comingSoonPick(level: number): RealmDefinition | undefined {
 }
 
 export function setLobbyPickLevel(level: number) {
-  pickLevel = Math.max(0, Math.min(LEVELS.length + COMING_SOON.length - 1, Math.floor(level)))
+  pickLevel = level === FROST_LEVEL.id ? level : Math.max(0, Math.min(LEVELS.length + COMING_SOON.length - 1, Math.floor(level)))
   const party = myParty()
   if (party && isLeader() && pickLevel < LEVELS.length) setPartyLevel(pickLevel)
 }
@@ -186,14 +190,21 @@ const NOTICE_SECONDS = 9
  * past the table plays the last one's.
  */
 const RISING_INTROS: Record<number, {
-  videoUrl: string; videoSeconds: number
+  videoUrl?: string; videoSeconds?: number
   chapter: { eyebrow: string; title: string; lines: string[]; seconds: number }
-  outro: { videoUrl: string; videoSeconds: number }
+  outro: { videoUrl?: string; videoSeconds?: number }
 }> = {
+  // Opening night: Krampus climbs out of the circle in the snow; a plain fade when he falls.
+  1: {
+    videoUrl: risingFilm('krampus'), videoSeconds: 8,
+    chapter: { eyebrow: 'CHAPTER I', title: 'KRAMPUS',
+      lines: ['He has come down the hill for the naughty.', 'Hold the Lychgate. Then bring him down.'], seconds: 5 },
+    outro: {}
+  },
   4: {
     videoUrl: risingFilm('opening'), videoSeconds: 8,
     chapter: { eyebrow: 'THE RISING / FINALE', title: 'THE LAST SEAL',
-      lines: ['The Demon. The Gargoyle. Morvane.', 'Defeat the three masters. Face the Gravekeeper.'], seconds: 5 },
+      lines: ['Krampus. The Gargoyle. Morvane.', 'Defeat the three masters. Face the Gravekeeper.'], seconds: 5 },
     outro: { videoUrl: risingFilm('victory'), videoSeconds: 8 }
   },
   2: {
@@ -237,7 +248,7 @@ export function initializeParty() {
   onNet('progress', (msg) => {
     if (msg.id.toLowerCase() === localAddress()) {
       if (state.progress.length > 2 && (state.progress[2] ?? 0) === 0 && (msg.progress[2] ?? 0) > 0 && !getSettings().gravecallerRevealSeen) {
-        state.gravecallerReveal = true
+        state.gravecallerReveal = SHOW_GRAVECALLER_UNLOCK_REVEAL
         state.gravecallerNew = true
       }
       state.progress = [...msg.progress]
@@ -344,6 +355,15 @@ export function bestClear(level: number, diff: number): ClearRecord | undefined 
   return state.records[recordKey(level, diff)]
 }
 
+// Game-night safety switch: keep progression and the NEW marker, but do not
+// interrupt players with the automatic character-unlock modal. Re-enable explicitly
+// after the event; suppressed reveals are not marked as seen in saved preferences.
+const SHOW_GRAVECALLER_UNLOCK_REVEAL = false
+
+export function clearGravecallerRevealForTransition() {
+  state.gravecallerReveal = false
+}
+
 export function dismissGravecallerReveal() {
   state.gravecallerReveal = false
   setGravecallerRevealSeen()
@@ -356,7 +376,7 @@ export function acknowledgeGravecaller() {
 /** Called after saved preferences load, so an unlocked wallet sees the reveal exactly once across sessions. */
 export function presentGravecallerUnlockIfNeeded() {
   if ((state.progress[2] ?? 0) <= 0 || getSettings().gravecallerRevealSeen) return
-  state.gravecallerReveal = true
+  state.gravecallerReveal = SHOW_GRAVECALLER_UNLOCK_REVEAL
   state.gravecallerNew = true
 }
 
@@ -641,7 +661,8 @@ function update(dt: number) {
     if (leaving <= 0) enterRun(party)
   }
   if (party && phase !== HUB && party.state === 'done' && appliedState !== 'done') {
-    fxSound(party.won ? 'victory' : 'defeat', 0.7)
+    closeTransitionMenus()
+    fxSound(party.won || party.level === TRIAL_LEVEL.id ? 'victory' : 'defeat', 0.7)
     state.result = {
       won: party.won, level: party.level, diff: party.diff, time: party.time,
       slain: party.slain, total: party.total,
@@ -692,10 +713,15 @@ function enterRun(party: PartyInfo) {
   beginSceneTransition(t(level.name), async () => {
     setClientRun({ party: party.id, level: party.level, diff: party.diff, crowd: party.crowd, chapter: party.chapter })
     applyCameraSetting()
-    await loadDungeonAsync(level.seed, level.style)
+    await loadDungeonAsync(runSeed(level, party.chapter), level.style)
     if (party.id === RISING_PARTY) {
       const spawn = risingSpawn(localAddress())
       const focus = Vector3.create(88, COURTYARD.characterFloorY + 1.5, YARD_RISING_ENTRY.z)
+      await preparePlayerForCameraReturn(spawn, isCrawlerCameraOn() ? undefined : focus)
+    } else if (party.level === TRIAL_LEVEL.id) {
+      // The Trial starts on the stair, facing the circle: its clock waits for the first step into the barrow.
+      const spawn = Vector3.create(YARD_TRIAL_ENTRY.x, COURTYARD.characterFloorY, YARD_TRIAL_ENTRY.z)
+      const focus = Vector3.create(YARD_CIRCLE.x, COURTYARD.characterFloorY + 1.5, YARD_CIRCLE.z)
       await preparePlayerForCameraReturn(spawn, isCrawlerCameraOn() ? undefined : focus)
     } else {
       await movePlayerToSpawnAndWait()
@@ -722,6 +748,7 @@ function enterHub() {
   // Finish the covered rebuild before another phase can change its layout.
   if (sceneTransitionActive()) return
   const fromRun = appliedPhase !== HUB
+  if (fromRun) closeTransitionMenus()
   appliedPhase = HUB
   appliedRun = -1
   state.levelId = HUB_LEVEL.id

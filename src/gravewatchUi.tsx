@@ -10,19 +10,22 @@ import { sheetLayout, uiViewport, wholeCanvas } from './uiScale'
 import { menuColors, MenuAction as Action } from './menuUi'
 import {
   available, boardRolling, boardState, boardTiming, closeGravewatch, DICE_STRIP, dismissGearCard, emberGains, GAIN_SECONDS, gearCard, getGravewatch, gravewatchBusy, gravewatchButtonLine, gravewatchConfirm,
-  gravewatchCurse, gravewatchGrant, gravewatchRedeem, gravewatchRising, gravewatchRoll, gravewatchRun, gravewatchScreenNote, gravewatchSpin, gravewatchTab, gravewatchTrain, GW_TABS, GwTab,
-  runBoard, RunBoardRow, toggleRunBoard,
-  emberTickLeft, inRisingArena, isAutoRoll, openGravewatch, risingClock, runEmberGain, serverNow, setGravewatchTab, shownEmbers, toggleAutoRoll, WHEEL_POINTER, WHEEL_SHEET_COLS, WHEEL_SHEET_FRAMES, wheelSheet, wheelState
+  gravewatchCrownTrade, gravewatchCurse, gravewatchGrant, gravewatchRedeem, gravewatchRising, gravewatchRoll, gravewatchRun, gravewatchScreenNote, gravewatchSpin, gravewatchTab, gravewatchTrain, GW_TABS, GwTab,
+  runBoard, RunBoardRow, toggleRunBoard, gravewatchTrial, pickTrialClass, toggleTrialSheet, trialSheet,
+  emberTickLeft, inRisingArena, isAutoRoll, openGravewatch, risingClock, runEmberGain, serverNow, setGravewatchTab, shownEmbers, toggleAutoRoll, WHEEL_FRAMES, WHEEL_POINTER, WHEEL_SHEET_COLS, WHEEL_SHEET_FRAMES, wheelRestAngle, wheelSheet, wheelState
 } from './gravewatch'
+import { BOARD_SCREEN_RIGHT, BOARD_SIDE, boardCell as tileCell, isFrostBoardShown } from './frostBoard'
+import { WHEEL_SCREEN } from './frostWheel'
 import { heroLabel } from './lobbyUi'
 import { myParty, openLobby } from './party'
 import { localAddress } from './multiplayer'
 import { isDeveloper } from './devAccess'
-import { t } from './i18n'
+import { t, tn } from './i18n'
+import { MYTHIC_TOME_COST, MYTHIC_TOME_ITEM, TOME_ITEM, tomeCounts } from './shared/gearBag'
 import {
-  etOffset, GW_BACKSTOPS, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_EVENT_END,
+  GW_GEAR_PACK, GW_GEAR_PACK_PIECES, GW_GOOD_PRICES, GW_GOODS, GwGood, etOffset, GW_BACKSTOPS, GW_BOARD, GW_BOARD_DOUBLE_COST, GW_CROWN_TRADE, GW_BOARD_MILESTONES, GW_BOARD_PASS_EMBERS, GW_BOARD_TOKENS, GW_EVENT_END,
   GW_HAT_STEPS, GW_ITEM_INFO, GW_ITEMS, GW_MULT, GW_PRICES, GW_RISING_FIGHT_EMBERS, GW_RISING_UNLOCKS, GW_RISINGS, GW_SPIN_COST,
-  GW_TILE_MAX_LEVEL, GW_WHEEL, GW_WHEEL_PITY, GwItem, GwSegment, GwTileKind, previousItem, tilePay
+  GW_TILE_MAX_LEVEL, GW_WHEEL, GW_WHEEL_JACKPOT, GW_WHEEL_PITY, GwItem, GwSegment, GwTileKind, previousItem, tilePay, TRIAL_CLASSES, TRIAL_PRIZES, TRIAL_SECONDS, TRIAL_TOKENS
 } from './shared/gravewatch'
 import { RUN_END_STEP, RUN_EXTRA_COST, RUN_MILE, RUN_SPD_STEP, RUN_STATS, RUN_TIERS, RUN_TOKENS, RUN_TRAIN_MAX, runTrainCost, RunStat } from './shared/barrowRun'
 import { getEquipmentItemOrNull } from './equipmentCatalog'
@@ -31,47 +34,71 @@ import { getSettings, setGravewatchIntroSeen } from './settings'
 import { flushHeroSave } from './heroSave'
 
 const { white, muted, gold, panel: panelColor, card, line, goldLine, green, coral, cyan } = menuColors
-const veil = Color4.create(0.01, 0.02, 0.03, 0.62)
-const sheetColor = Color4.create(0.025, 0.045, 0.07, 0.97)
-const ember = Color4.create(1, 0.55, 0.2, 1)
-const emberDark = Color4.create(0.22, 0.09, 0.03, 0.96)
+const veil = Color4.create(0.01, 0.03, 0.02, 0.62)
+// Yuletide Slayer's colours: an evergreen sheet, holly-red pills, and frost white for the snowflakes
+// (`ember` is the currency's colour and `emberDark` what it sits on; the names are Gravewatch's).
+const sheetColor = Color4.create(0.02, 0.075, 0.05, 0.97)
+/** The sheet with the snowfield behind it: a little of the snow shows through. */
+const sheetOverSnow = Color4.create(0.02, 0.075, 0.05, 0.88)
+const none = Color4.create(0, 0, 0, 0)
+const ember = Color4.create(0.84, 0.95, 1, 1)
+const emberDark = Color4.create(0.36, 0.05, 0.07, 0.96)
+const holly = Color4.create(0.3, 0.05, 0.07, 0.96)
 const FRAME = { width: 640, height: 600 }
-const TAB_NAMES: Record<GwTab, string> = { rounds: 'The Run', wheel: 'Wheel of Bones', board: 'Gravewalk', rising: 'The Rising', reliquary: 'Reliquary' }
-const BOARD_IMAGE = 'images/gravewatch/board.png'
-const PAWN_IMAGE = 'images/gravewatch/pumpkin.png'
+const TAB_NAMES: Record<GwTab, string> = { rounds: 'Sleigh Dash', wheel: 'Yule Wheel', board: 'Reindeer Games', rising: 'The Rising', reliquary: 'Shop' }
+const BOARD_IMAGE = 'images/frostwatch/board.jpg'
+const PAWN_IMAGE = 'images/frostwatch/reindeer.png'
 const STAR_IMAGE = 'images/gravewatch/star.png'
 const CHEST_IMAGE = 'images/gravewatch/chest.png'
 const GEAR_BADGE_IMAGE = 'images/gravewatch/gear-badge.png'
-const RUN_BANNER = 'images/gravewatch/run-banner.png'
-const RUN_ICONS = 'images/gravewatch/run-icons.png'
-const GW_ICONS = 'images/gravewatch/icons.png'
+const RUN_BANNER = 'images/frostwatch/run-banner.jpg'
+const RUN_ICONS = 'images/frostwatch/run-icons.png'
+const GW_ICONS = 'images/frostwatch/icons.png'
 const RISING_BANNER = 'images/gravewatch/rising-banner.png'
-const WHEEL_STRIP = 'images/gravewatch/wheel-strip.png'
-const RELIQUARY_STRIP = 'images/gravewatch/reliquary-strip.png'
+const WHEEL_STRIP = 'images/frostwatch/wheel-strip.png'
+const RELIQUARY_STRIP = 'images/frostwatch/reliquary-strip.jpg'
 /** Tiles of the prize icon sheet. */
 const ICON = { ember: 0, coins: 1, gear: 2, mult: 3, dice: 4, demon: 5 } as const
 const RARITY_COLORS: Record<GwItem, Color4> = { w1: cyan, w2: gold, w3: coral }
+/** The Items page's cards. */
+const GOOD_INFO: Record<GwGood, { name: string; picture: string; tint: Color4 }> = {
+  [TOME_ITEM]: { name: 'Tome', picture: 'images/frostwatch/tome.jpg', tint: gold },
+  [MYTHIC_TOME_ITEM]: { name: 'Mythic Tome', picture: 'images/frostwatch/tome-mythic.jpg', tint: coral },
+  [GW_GEAR_PACK]: { name: 'Gear Pack', picture: 'images/frostwatch/gear-pack.jpg', tint: gold }
+}
+/** Which half of the Reliquary is showing. */
+let reliquaryPage: 'wearables' | 'items' = 'wearables'
+
+/** Open the sheet on the Items page, where tomes are sold (the upgrade pit sends a hero here when short of them). */
+export function showGravewatchItems() {
+  reliquaryPage = 'items'
+  openGravewatch('reliquary')
+}
 let rulesOpen = false
 let gravewatchHovered = false
 /** Dev-only +1000 embers button; hidden for now, flip to true when testing payouts. */
 const SHOW_GRANT = false
 /** The wheel's prize stays popped over it this long. */
 const RESULT_SECONDS = 4
-/** Six tiles a side; twenty around the edge. */
-const BOARD_SIDE = 6
-const BOARD_ICONS = 'images/gravewatch/board-icons.png'
+const FLAKE_IMAGE = 'images/frostwatch/flake.png'
+/** Where a tab's own part of the sheet starts, in the frame's pixels: under the padding, the header and the tabs. */
+const TAB_TOP = 152
+/** The board tab: where its board starts (under the season bar as well). The wheel tab: where its wheel may show (right under the tabs). */
+const BOARD_TOP = 208
+const WHEEL_TOP = 160
+const BOARD_ICONS = 'images/frostwatch/board-icons.png'
 /** Cells in BOARD_ICONS (four columns by two rows), cut onto transparency. */
 const BOARD_TILE_ICON: Record<GwTileKind, readonly [number, number]> = {
   start: [0, 0], embers: [1, 0], coins: [2, 0], chest: [3, 0], curse: [0, 1], mystery: [1, 1], gear: [2, 1]
 }
 const TILE_COLORS: Record<GwTileKind, Color4> = {
-  start: Color4.create(0.2, 0.15, 0.05, 0.92),
-  embers: Color4.create(0.2, 0.08, 0.03, 0.9),
-  coins: Color4.create(0.18, 0.14, 0.03, 0.9),
-  chest: Color4.create(0.14, 0.07, 0.2, 0.92),
-  gear: Color4.create(0.04, 0.14, 0.18, 0.92),
-  curse: Color4.create(0.22, 0.06, 0.05, 0.92),
-  mystery: Color4.create(0.08, 0.08, 0.1, 0.92)
+  start: Color4.create(0.24, 0.18, 0.05, 0.92),
+  embers: Color4.create(0.05, 0.16, 0.27, 0.92),
+  coins: Color4.create(0.22, 0.17, 0.03, 0.92),
+  chest: Color4.create(0.34, 0.05, 0.07, 0.92),
+  gear: Color4.create(0.04, 0.22, 0.11, 0.92),
+  curse: Color4.create(0.26, 0.11, 0.05, 0.92),
+  mystery: Color4.create(0.1, 0.12, 0.2, 0.92)
 }
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -142,18 +169,27 @@ export function GravewatchUi() {
   const { scale: s, width, height, x, y, inner } = layout()
   const mobile = uiViewport().mobile
   const tab = gravewatchTab()
+  // The snowfield of src/frostBoard.ts is behind the sheet while it is open in the hall: no veil, and the sheet lets a
+  // little of it through. On the board's tab and the wheel's the sheet goes clear but for a band behind its header and
+  // tabs (and the board's season bar), and the board or the wheel shows under it.
+  const backdrop = isFrostBoardShown()
+  const clear = backdrop && (tab === 'board' || tab === 'wheel')
+  const bandHeight = ((tab === 'wheel' ? WHEEL_TOP : BOARD_TOP) + (gw.over || gw.guest ? 26 : 0)) * s
   return <UiEntity uiTransform={{ width: '100%', height: '100%', positionType: 'absolute', position: { left: 0, top: 0 }, pointerFilter: 'none' }}>
-    <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />
+    {!backdrop && <UiEntity uiTransform={wholeCanvas()} uiBackground={{ color: veil }} />}
     <UiEntity uiTransform={{ width, height, positionType: 'absolute', position: { left: x, top: y },
-      padding: { left: 40 * s, right: 40 * s, top: 28 * s, bottom: 28 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine,
+      padding: { left: 40 * s, right: 40 * s, top: 28 * s, bottom: 28 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: clear ? none : goldLine,
       flexDirection: 'column', pointerFilter: 'none' }}
-      uiBackground={{ color: sheetColor }}>
+      uiBackground={{ color: clear ? none : backdrop ? sheetOverSnow : sheetColor }}>
+      {clear && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height: bandHeight,
+        borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, pointerFilter: 'none' }} uiBackground={{ color: sheetColor }} />}
+      <Garland width={width} scale={s} />
       {/* A phone's sheet is short: the big title goes, leaving the event line beside the tools. */}
       <UiEntity uiTransform={{ width: '100%', height: (mobile ? 38 : 62) * s, flexDirection: 'row', justifyContent: 'space-between', alignItems: mobile ? 'center' : 'flex-start', flexShrink: 0, pointerFilter: 'none' }}>
         <UiEntity uiTransform={{ flexDirection: 'column', flexGrow: 1, flexShrink: 1, minWidth: 0, margin: { right: 12 * s }, pointerFilter: 'none' }}>
           <Label value={`${t('UNTIL')} ${etLabel(GW_EVENT_END, false).toUpperCase()}  ·  ${t('DAILY RESET IN')} ${countdown(untilReset())}`} color={gold} fontSize={10.5 * s} textAlign="middle-left" textWrap="nowrap"
             uiTransform={{ width: '100%', height: 18 * s, flexShrink: 0, pointerFilter: 'none' }} />
-          {!mobile && <Label value={t('Gravewatch')} font="serif" color={white} fontSize={32 * s} textAlign="middle-left" textWrap="nowrap"
+          {!mobile && <Label value={t('Yuletide Slayer')} font="serif" color={white} fontSize={32 * s} textAlign="middle-left" textWrap="nowrap"
             uiTransform={{ width: '100%', height: 42 * s, flexShrink: 0, pointerFilter: 'none' }} />}
         </UiEntity>
         <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
@@ -161,9 +197,9 @@ export function GravewatchUi() {
             uiTransform={{ width: 80 * s, height: 38 * s, margin: { right: 10 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
           <UiEntity uiTransform={{ width: 142 * s, height: 38 * s, padding: { left: 10 * s, right: 10 * s }, margin: { right: 10 * s }, borderRadius: 4 * s, borderWidth: shownEmbers() !== gw.embers ? 2 * s : s, borderColor: shownEmbers() !== gw.embers ? gold : ember,
             flexDirection: 'column', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: emberDark }}>
-            <Label value={`${shownEmbers()}  ${t('embers')}`} color={shownEmbers() !== gw.embers ? gold : ember} font="serif" fontSize={15 * s} textWrap="nowrap"
+            <Label value={`${shownEmbers()}  ${t('snowflakes')}`} color={shownEmbers() !== gw.embers ? gold : ember} font="serif" fontSize={15 * s} textWrap="nowrap"
               uiTransform={{ height: 20 * s, flexShrink: 0, pointerFilter: 'none' }} />
-            <Label value={t('Spend in the Reliquary')} color={Color4.create(1, 0.73, 0.44, 1)} font="sans-serif" fontSize={8.5 * s} textWrap="nowrap"
+            <Label value={t('Spend in the Shop')} color={Color4.create(1, 0.84, 0.84, 1)} font="sans-serif" fontSize={8.5 * s} textWrap="nowrap"
               uiTransform={{ height: 11 * s, flexShrink: 0, pointerFilter: 'none' }} />
           </UiEntity>
           {gw.mult > serverNow() && <UiEntity uiTransform={{ flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: 38 * s, margin: { right: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
@@ -186,8 +222,8 @@ export function GravewatchUi() {
           width={(inner - 4 * 6) / 5} height={36} scale={s} fontSize={13} accent="gold" active={tab === id} />)}
       </UiEntity>
 
-      {gw.over && <Line text={t('Gravewatch has ended. Thank you for keeping the watch.')} scale={s} color={coral} />}
-      {gw.guest && !gw.over && <Line text={t('Sign in with a wallet to earn embers and claim the wearables; guests may look.')} scale={s} color={coral} />}
+      {gw.over && <Line text={t('Yuletide Slayer has ended. Thank you for keeping the watch.')} scale={s} color={coral} />}
+      {gw.guest && !gw.over && <Line text={t('Sign in with a wallet to earn snowflakes and claim the wearables; guests may look.')} scale={s} color={coral} />}
 
       {/* A phone's sheet is short: a tab taller than the room it has scrolls inside the sheet. */}
       <UiEntity uiTransform={{ width: '100%', flexGrow: 1, flexDirection: 'column',
@@ -198,6 +234,7 @@ export function GravewatchUi() {
         {tab === 'wheel' && <WheelTab scale={s} inner={inner} />}
         {tab === 'board' && <BoardTab scale={s} inner={inner} />}
         {tab === 'rising' && <RisingTab scale={s} inner={inner} />}
+        {tab === 'rising' && trialSheet().open && !rulesOpen && <TrialSheet scale={s} inner={inner} />}
         {tab === 'reliquary' && <ReliquaryTab scale={s} inner={inner} />}
         {rulesOpen && <Rules scale={s} inner={inner} tab={tab} />}
         {!rulesOpen && gearCard() && <GearCard scale={s} prize={gearCard()!} />}
@@ -207,34 +244,82 @@ export function GravewatchUi() {
 
       <Label value={gw.note} color={gw.note ? coral : muted} fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
         uiTransform={{ width: '100%', height: 24 * s, flexShrink: 0, pointerFilter: 'none' }} />
+      <Snowfall width={width} height={height} scale={s} />
     </UiEntity>
+  </UiEntity>
+}
+
+/** Where each flake of the sheet's snow falls and how: fixed, so the same flakes come round again. */
+const FLAKES = Array.from({ length: 28 }, (_v, i) => ({
+  x: 0.03 + ((i * 0.618034) % 1) * 0.94,
+  speed: 0.045 + ((i * 7) % 5) * 0.011,
+  phase: (i * 0.37) % 1,
+  size: 9 + (i % 3) * 4,
+  alpha: 0.4 + (i % 4) * 0.15,
+  sway: 0.6 + (i % 5) * 0.2
+}))
+
+const BULBS = [Color4.create(1, 0.2, 0.18, 1), Color4.create(0.25, 1, 0.42, 1), Color4.create(1, 0.8, 0.28, 1), Color4.create(0.62, 0.88, 1, 1)]
+const BULB_COUNT = 30
+
+/** A string of fairy lights along the sheet's top edge, sagging between its pins and twinkling out of step. */
+function Garland({ width, scale: s }: { width: number; scale: number }) {
+  const now = Date.now() / 1000
+  const size = 9 * s
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height: 1, pointerFilter: 'none' }}>
+    {Array.from({ length: BULB_COUNT }, (_v, i) => {
+      const along = (i + 0.5) / BULB_COUNT
+      const colour = BULBS[i % BULBS.length]
+      const lit = 0.55 + 0.45 * Math.sin(now * 2.2 + i * 2.4)
+      return <UiEntity key={`gw-bulb-${i}`} uiTransform={{ positionType: 'absolute',
+        position: { left: along * width - size / 2, top: -size / 2 + Math.abs(Math.sin(along * Math.PI * 5)) * 7 * s },
+        width: size, height: size, borderRadius: size / 2, pointerFilter: 'none' }}
+        uiBackground={{ color: Color4.create(colour.r, colour.g, colour.b, 0.35 + 0.65 * lit) }} />
+    })}
+  </UiEntity>
+}
+
+/** Snow drifting down the front of the sheet: a few snowflakes placed from the clock, so nothing is kept and nothing is clicked. */
+function Snowfall({ width, height, scale: s }: { width: number; height: number; scale: number }) {
+  const now = Date.now() / 1000
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>
+    {FLAKES.map((f, i) => {
+      const fall = (now * f.speed + f.phase) % 1
+      const size = f.size * s
+      // Faded in at the top and out at the foot, so no flake pops.
+      const alpha = f.alpha * Math.min(1, fall * 8, (1 - fall) * 8)
+      return <UiEntity key={`gw-snow-${i}`} uiTransform={{ positionType: 'absolute',
+        position: { left: (f.x + Math.sin(now * f.sway + i) * 0.012) * (width - size), top: fall * (height - size) },
+        width: size, height: size, pointerFilter: 'none' }}
+        uiBackground={{ textureMode: 'stretch', texture: { src: FLAKE_IMAGE }, color: Color4.create(1, 1, 1, alpha) }} />
+    })}
   </UiEntity>
 }
 
 /** Shown once per saved hero: the event loop before any tabs or numbers ask for attention. */
 function GravewatchIntro({ scale: s, inner }: { scale: number; inner: number }) {
   const steps = [
-    { n: '1', title: 'PLAY', text: 'Run, spin or roll' },
-    { n: '2', title: 'EARN', text: 'Collect Embers' },
-    { n: '3', title: 'CLAIM', text: 'Spend them in the Reliquary' }
+    { n: '1', title: 'PLAY', text: 'Dash, spin or roll' },
+    { n: '2', title: 'EARN', text: 'Collect Snowflakes' },
+    { n: '3', title: 'CLAIM', text: 'Spend them in the Shop' }
   ]
   const cardWidth = (inner - 32) / 3
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: inner * s, height: '100%',
     padding: { left: 22 * s, right: 22 * s, top: 24 * s, bottom: 18 * s }, borderRadius: 8 * s, borderWidth: 2 * s,
     borderColor: ember, flexDirection: 'column', alignItems: 'center', pointerFilter: 'block' }}
-    uiBackground={{ color: Color4.create(0.035, 0.025, 0.075, 1) }}>
-    <Label value={t('Welcome to Gravewatch')} color={white} font="serif" fontSize={29 * s} textAlign="middle-center" textWrap="nowrap"
+    uiBackground={{ color: Color4.create(0.02, 0.07, 0.045, 1) }}>
+    <Label value={t('Welcome to Yuletide Slayer')} color={white} font="serif" fontSize={29 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 40 * s, flexShrink: 0, pointerFilter: 'none' }} />
-    <Label value={t('Play events. Earn Embers. Spend them on rewards.')} color={ember} fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
+    <Label value={t('Play events. Earn Snowflakes. Spend them on rewards.')} color={ember} fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 24 * s, margin: { bottom: 22 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: '100%', height: 150 * s, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
       {steps.map((step) => <UiEntity key={`gw-intro-${step.n}`} uiTransform={{ width: cardWidth * s, height: 150 * s,
         borderRadius: 8 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', alignItems: 'center',
         justifyContent: 'center', padding: { left: 10 * s, right: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}
-        uiBackground={{ color: Color4.create(0.12, 0.045, 0.18, 0.96) }}>
+        uiBackground={{ color: holly }}>
         <UiEntity uiTransform={{ width: 42 * s, height: 42 * s, borderRadius: 21 * s, margin: { bottom: 10 * s },
           alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: ember }}>
-          <Label value={step.n} color={Color4.create(0.12, 0.04, 0.02, 1)} font="serif" fontSize={22 * s} textWrap="nowrap"
+          <Label value={step.n} color={Color4.create(0.03, 0.17, 0.09, 1)} font="serif" fontSize={22 * s} textWrap="nowrap"
             uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
         </UiEntity>
         <Label value={t(step.title)} color={gold} font="sans-serif" fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
@@ -258,15 +343,15 @@ function RunTab({ scale: s, inner }: { scale: number; inner: number }) {
   const party = myParty()
   const free = gw.runs < RUN_TOKENS
   const can = !gw.guest && !gw.over && !party && (free || gw.embers >= RUN_EXTRA_COST)
-  const label = party ? t('Leave your party first') : free ? t('Run') : t('Run ({n} embers)', { n: RUN_EXTRA_COST })
+  const label = party ? t('Leave your party first') : free ? t('Dash') : t('Dash ({n} snowflakes)', { n: RUN_EXTRA_COST })
   const cardW = (inner - 2 * 10) / 3
   const left = Math.max(0, RUN_TOKENS - gw.runs)
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', pointerFilter: 'none' }}>
     <UiEntity uiTransform={{ width: '100%', height: 132 * s, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexShrink: 0, pointerFilter: 'none' }}
       uiBackground={{ textureMode: 'stretch', texture: { src: RUN_BANNER }, color: Color4.White() }}>
       <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 18 * s, bottom: 12 * s }, flexDirection: 'column', pointerFilter: 'none' }}>
-        <Label value={t('THE BARROW RUN')} font="serif" color={white} fontSize={27 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: 34 * s, pointerFilter: 'none' }} />
-        <Label value={t('Earn embers by running')} color={white} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+        <Label value={t('SLEIGH DASH')} font="serif" color={white} fontSize={27 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: 34 * s, pointerFilter: 'none' }} />
+        <Label value={t('Earn snowflakes on the sleigh')} color={white} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ height: 18 * s, pointerFilter: 'none' }} />
         <Label value={`${t('Runs today')}: ${Math.min(gw.runs, RUN_TOKENS)}/${RUN_TOKENS}   ·   ${gw.best > 0 ? t('Best today: {n} m', { n: gw.best }) : t('No run yet today')}`}
           color={gold} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: 20 * s, pointerFilter: 'none' }} />
@@ -322,10 +407,10 @@ function Strip({ src, title, sub, height, scale: s }: { src: string; title: stri
   </UiEntity>
 }
 
-/** The ember glow around a tab's main button; dark and quiet while it cannot be pressed. */
+/** The glow around a tab's main button: frost on holly red; dark and quiet while it cannot be pressed. */
 function Glow({ on, scale: s, children }: { on: boolean; scale: number; children?: ReactEcs.JSX.Element | ReactEcs.JSX.Element[] }) {
   return <UiEntity uiTransform={{ padding: 3 * s, borderRadius: 6 * s, borderWidth: s, borderColor: on ? ember : line, flexShrink: 0, pointerFilter: 'none' }}
-    uiBackground={{ color: on ? Color4.create(0.98, 0.55, 0.2, 0.14) : Color4.create(0, 0, 0, 0) }}>{children}</UiEntity>
+    uiBackground={{ color: on ? Color4.create(0.9, 0.15, 0.17, 0.22) : Color4.create(0, 0, 0, 0) }}>{children}</UiEntity>
 }
 
 /** The road as a bar: the four distance marks as lamps along it, lit as far as today's best, the pumpkin pawn at the best itself. */
@@ -412,11 +497,11 @@ function Ladder({ scale: s, inner }: { scale: number; inner: number }) {
     })}
   </UiEntity>
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: inner * s, height: '100%', padding: { left: 20 * s, right: 20 * s, top: 14 * s, bottom: 14 * s },
-    borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.025, 0.045, 0.07, 1) }}>
+    borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.02, 0.075, 0.05, 1) }}>
     <UiEntity uiTransform={{ width: '100%', height: 34 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }}>
       <UiEntity uiTransform={{ flexDirection: 'row', alignItems: 'center', height: '100%', pointerFilter: 'none' }}>
         <RunIcon tile={3} size={26} scale={s} />
-        <Label value={t('The Barrow Run: the best')} font="serif" color={gold} fontSize={22 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
+        <Label value={t('Sleigh Dash: the best')} font="serif" color={gold} fontSize={22 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
       </UiEntity>
       <Action id="gw-ladder-close" text={t('Close')} onClick={toggleRunBoard} width={80} height={32} scale={s} fontSize={13} accent="gold" />
     </UiEntity>
@@ -430,24 +515,157 @@ function Ladder({ scale: s, inner }: { scale: number; inner: number }) {
 // --- the Wheel of Bones ---------------------------------------------------------------------
 
 function WheelTab({ scale: s, inner }: { scale: number; inner: number }) {
+  return isFrostBoardShown() ? <WheelStage scale={s} inner={inner} /> : <WheelFlat scale={s} inner={inner} />
+}
+
+/** Whether a wedge is the jackpot. */
+function isJackpot(seg: GwSegment): boolean {
+  return seg.kind === 'embers' && seg.amount >= GW_WHEEL_JACKPOT
+}
+
+/**
+ * The wheel's tab over the standing wheel of src/frostWheel.ts: the prize called out over the wheel as it stops, and a card
+ * at the screen's right edge with the spin, the count to the sure piece of gear, and what is on the wheel and how often.
+ */
+function WheelStage({ scale: s, inner }: { scale: number; inner: number }) {
   const gw = getGravewatch()
   const spin = wheelState()
   const free = gw.spins === 0
   const turning = !!spin && !spin.done
   const can = !gw.guest && !gw.over && !turning && !gravewatchBusy() && (free || gw.embers >= GW_SPIN_COST)
+  // Things over the wheel are placed by the screen, not the sheet: this tab's own corner on it, to measure from.
+  const view = uiViewport()
+  const sheet = layout()
+  const rowLeft = sheet.x + 40 * s
+  const rowTop = sheet.y + (TAB_TOP + (gw.over || gw.guest ? 26 : 0)) * s
+  const panel = inner - 330 - 16
+  const result = spin?.done && spin.sinceDone < RESULT_SECONDS ? GW_WHEEL[spin.target] : undefined
+  const pop = result ? 1 + 0.3 * Math.max(0, 1 - spin!.sinceDone / 0.3) : 1
+  const jackpot = !!result && isJackpot(result)
+  const bannerWidth = 330 * pop * s
+  const bannerHeight = (jackpot ? 104 : 74) * pop * s
+  const crown = gw.held && (!spin || (spin.done && spin.sinceDone >= 1.4))
+  return <UiEntity uiTransform={{ width: '100%', height: 330 * s, flexShrink: 0, pointerFilter: 'none' }}>
+    {result && <UiEntity uiTransform={{ positionType: 'absolute',
+      position: { left: view.width / 2 + WHEEL_SCREEN.right * view.height - bannerWidth / 2 - rowLeft, top: WHEEL_SCREEN.down * view.height - bannerHeight / 2 - rowTop },
+      width: bannerWidth, height: bannerHeight, borderRadius: 10 * s, borderWidth: 3 * s, borderColor: result.kind === 'curse' ? coral : gold, flexDirection: 'column',
+      alignItems: 'center', justifyContent: 'center', padding: { left: 10 * s, right: 10 * s }, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0.02, 0.06, 0.04, 0.95) }}>
+      {jackpot && <Label value={t('JACKPOT!')} color={gold} font="serif" fontSize={30 * pop * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 40 * pop * s, flexShrink: 0, pointerFilter: 'none' }} />}
+      <Label value={prizeLine(result)} color={result.kind === 'curse' ? coral : result.kind === 'gear' || result.kind === 'mult' ? gold : ember} font="serif"
+        fontSize={(result.kind === 'embers' || result.kind === 'coins' ? 30 : 22) * pop * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 44 * pop * s, flexShrink: 0, pointerFilter: 'none' }} />
+    </UiEntity>}
+    <UiEntity uiTransform={{ positionType: 'absolute', position: { left: Math.max(346 * s, view.width - 24 - (panel + 24) * s - rowLeft), top: 4 * s }, width: (panel + 24) * s, height: 446 * s,
+      padding: { left: 12 * s, right: 12 * s, top: 10 * s, bottom: 10 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'none' }}
+      uiBackground={{ color: sheetColor }}>
+      <Label value={t('Yule Wheel')} font="serif" color={white} fontSize={22 * s} textAlign="middle-left" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 30 * s, flexShrink: 0, pointerFilter: 'none' }} />
+      <Label value={t('ONE FREE SPIN A DAY; MORE FOR {n} SNOWFLAKES', { n: GW_SPIN_COST })} color={gold} fontSize={9.5 * s} textAlign="top-left" textWrap="wrap"
+        uiTransform={{ width: '100%', height: 28 * s, margin: { bottom: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+      <Glow on={can} scale={s}>
+        <Action id="gw-spin" text={turning ? t('Spinning…') : free ? t('Free spin') : t('Spin ({n} snowflakes)', { n: GW_SPIN_COST })} onClick={gravewatchSpin}
+          width={panel - 8} height={50} scale={s} fontSize={free || turning ? 18 : 14} primary accent="gold" disabled={!can} />
+      </Glow>
+      <Gap h={8} scale={s} />
+      <PityBar scale={s} inner={panel} stacked />
+      <UiEntity uiTransform={{ width: '100%', height: s, margin: { top: 8 * s, bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: goldLine }} />
+      {crown
+        ? <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
+          <UiEntity uiTransform={{ width: '100%', height: 40 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+            <UiEntity uiTransform={{ width: 38 * s, height: 38 * s, margin: { right: 8 * s }, flexShrink: 0, pointerFilter: 'none' }}
+              uiBackground={{ textureMode: 'stretch', texture: { src: PAWN_IMAGE }, color: Color4.White() }} />
+            <Label value={gw.heads > 1 ? t('You hold {n} Antler Crowns', { n: gw.heads }) : t('You hold an Antler Crown')} color={coral} font="serif" fontSize={13.5 * s} textAlign="middle-left" textWrap="wrap"
+              uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
+          </UiEntity>
+          <Label value={t('Wear it for an hour of ×{m} snowflakes, crown a party member, or trade it in.', { m: GW_MULT })} color={white} fontSize={11 * s} textAlign="top-left" textWrap="wrap"
+            uiTransform={{ width: '100%', height: 46 * s, margin: { top: 4 * s, bottom: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+          <CrownChoices scale={s} width={panel} stacked />
+        </UiEntity>
+        : <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
+          <Label value={t('ON THE WHEEL')} color={gold} fontSize={10 * s} textAlign="middle-left" textWrap="nowrap"
+            uiTransform={{ width: '100%', height: 16 * s, margin: { bottom: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+          <WheelLegend scale={s} row={19} size={11.5} />
+        </UiEntity>}
+    </UiEntity>
+  </UiEntity>
+}
+
+/** A wedge in a few words: the figure and what it is of. */
+function wedgeName(seg: GwSegment): string {
+  switch (seg.kind) {
+    case 'embers': return isJackpot(seg) ? `${t('Jackpot')}: ${seg.amount}` : `${seg.amount} ${t('snowflakes')}`
+    case 'coins': return `${seg.amount} ${t('coins')}`
+    case 'gear': return t('A piece of gear')
+    case 'mult': return t('×{m} for an hour', { m: GW_MULT })
+    default: return t('Antler Crown')
+  }
+}
+
+/** The wheel's wedges as a list, each with how often it comes up; the one under the pointer lit as the wheel turns, the one it stops on in gold. */
+function WheelLegend({ scale: s, row, size }: { scale: number; row: number; size: number }) {
+  const spin = wheelState()
+  let total = 0
+  for (const seg of GW_WHEEL) total += seg.weight
+  return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
+    {GW_WHEEL.map((seg, i) => {
+      const lit = spin?.lit === i
+      const landed = !!spin?.done && spin.target === i
+      const rare = seg.kind === 'gear' || seg.kind === 'mult' || isJackpot(seg)
+      const odds = (seg.weight / total) * 100
+      return <UiEntity key={`gw-seg-${i}`} uiTransform={{ width: '100%', height: row * s, margin: { bottom: 3 * s }, padding: { left: 8 * s, right: 8 * s }, flexDirection: 'row',
+        borderRadius: 3 * s, borderWidth: s, borderColor: landed ? gold : lit ? ember : rare ? goldLine : line, alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
+        uiBackground={{ color: landed ? Color4.create(0.16, 0.12, 0.06, 0.96) : lit ? emberDark : panelColor }}>
+        {seg.kind === 'curse'
+          ? <UiEntity uiTransform={{ width: (row - 4) * s, height: (row - 4) * s, margin: { right: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ textureMode: 'stretch', texture: { src: PAWN_IMAGE }, color: Color4.White() }} />
+          : <GwIcon tile={seg.kind === 'coins' ? ICON.coins : seg.kind === 'gear' ? ICON.gear : seg.kind === 'mult' ? ICON.mult : ICON.ember} height={row - 2} scale={s} />}
+        <Label value={wedgeName(seg)} color={landed ? gold : lit ? ember : seg.kind === 'curse' ? coral : rare ? gold : white} fontSize={size * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
+        <Label value={`${odds < 1 ? odds.toFixed(1) : Math.round(odds)}%`} color={landed || lit ? white : muted} fontSize={(size - 1.5) * s} textAlign="middle-right" textWrap="nowrap"
+          uiTransform={{ width: 34 * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
+      </UiEntity>
+    })}
+  </UiEntity>
+}
+
+/** What to do with a crown in hand: onto a party member, onto your own head (one at a time), or back for snowflakes. */
+function CrownChoices({ scale: s, width, stacked }: { scale: number; width: number; stacked?: boolean }) {
+  const gw = getGravewatch()
   const me = localAddress()
   const party = myParty()
   const others = party ? party.members.filter((m) => m !== me) : []
+  const worn = gw.curse > serverNow()
+  const gap = stacked ? { bottom: 5 * s } : { left: 4 * s, right: 4 * s, bottom: 6 * s }
+  return <UiEntity uiTransform={{ width: '100%', flexDirection: stacked ? 'column' : 'row', flexWrap: stacked ? 'nowrap' : 'wrap', justifyContent: 'center', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+    {others.slice(0, stacked ? 2 : 5).map((m) => <UiEntity key={`gw-curse-${m}`} uiTransform={{ margin: gap, flexShrink: 0, pointerFilter: 'none' }}>
+      <Action id={`gw-curse-${m}`} text={heroLabel(m)} onClick={() => gravewatchCurse(m)} width={stacked ? width : 118} height={stacked ? 30 : 36} scale={s} fontSize={12} accent="gold" />
+    </UiEntity>)}
+    <UiEntity uiTransform={{ margin: gap, flexShrink: 0, pointerFilter: 'none' }}>
+      <Action id="gw-curse-me" text={worn ? t('You wear one already') : t('Wear it myself')} onClick={() => gravewatchCurse('')} width={stacked ? width : 170} height={36} scale={s} fontSize={13} primary accent="gold" disabled={worn} />
+    </UiEntity>
+    <UiEntity uiTransform={{ margin: gap, flexShrink: 0, pointerFilter: 'none' }}>
+      <Action id="gw-curse-trade" text={t('Trade for {n} snowflakes', { n: GW_CROWN_TRADE })} onClick={gravewatchCrownTrade} width={stacked ? width : 190} height={stacked ? 32 : 36} scale={s} fontSize={12.5} accent="gold" />
+    </UiEntity>
+  </UiEntity>
+}
+
+/** The wheel drawn flat on the sheet, for when the snowfield is not behind it. */
+function WheelFlat({ scale: s, inner }: { scale: number; inner: number }) {
+  const gw = getGravewatch()
+  const spin = wheelState()
+  const free = gw.spins === 0
+  const turning = !!spin && !spin.done
+  const can = !gw.guest && !gw.over && !turning && !gravewatchBusy() && (free || gw.embers >= GW_SPIN_COST)
   const wheelSize = 230
   const rowHeight = wheelSize + 20
-  const frame = spin?.frame ?? 0
+  const frame = spin?.frame ?? Math.round(wheelRestAngle() / (360 / WHEEL_FRAMES)) % WHEEL_FRAMES
   const legendWidth = inner - wheelSize - 24
-  // The prize pops over the wheel as it stops and stays a few seconds; the Pumpkin Head card takes the row once that has been seen.
+  // The prize pops over the wheel as it stops and stays a few seconds; the crown's card takes the row once that has been seen.
   const result = spin?.done && spin.sinceDone < RESULT_SECONDS ? GW_WHEEL[spin.target] : undefined
   const pop = result ? 1 + 0.3 * Math.max(0, 1 - spin!.sinceDone / 0.3) : 1
-  const pumpkinCard = gw.held && (!spin || (spin.done && spin.sinceDone >= 1.4))
+  const crownCard = gw.held && (!spin || (spin.done && spin.sinceDone >= 1.4))
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', pointerFilter: 'none' }}>
-    <Strip src={WHEEL_STRIP} title={t('Wheel of Bones').toUpperCase()} sub={t('ONE FREE SPIN A DAY; MORE FOR {n} EMBERS', { n: GW_SPIN_COST })} height={60} scale={s} />
+    <Strip src={WHEEL_STRIP} title={t('Yule Wheel').toUpperCase()} sub={t('ONE FREE SPIN A DAY; MORE FOR {n} SNOWFLAKES', { n: GW_SPIN_COST })} height={60} scale={s} />
     <Gap h={8} scale={s} />
     <UiEntity uiTransform={{ width: '100%', height: rowHeight * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       {/* The wheel: one frame of the sheet per angle, the pointer fixed over it. */}
@@ -456,47 +674,26 @@ function WheelTab({ scale: s, inner }: { scale: number; inner: number }) {
           uiBackground={{ textureMode: 'stretch', texture: { src: wheelSheet(frame) }, uvs: sheetUvs((frame % WHEEL_SHEET_FRAMES) % WHEEL_SHEET_COLS, Math.floor((frame % WHEEL_SHEET_FRAMES) / WHEEL_SHEET_COLS), WHEEL_SHEET_COLS, WHEEL_SHEET_COLS), color: Color4.White() }} />
         <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (wheelSize / 2 - 18) * s, top: 4 * s }, width: 36 * s, height: 36 * s, pointerFilter: 'none' }}
           uiBackground={{ textureMode: 'stretch', texture: { src: WHEEL_POINTER }, color: Color4.White() }} />
-        {result && !pumpkinCard && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (wheelSize / 2 - 100 * pop) * s, top: (20 + wheelSize / 2 - 34 * pop) * s },
+        {result && !crownCard && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (wheelSize / 2 - 100 * pop) * s, top: (20 + wheelSize / 2 - 34 * pop) * s },
           width: 200 * pop * s, height: 68 * pop * s, borderRadius: 8 * s, borderWidth: 3 * s, borderColor: result.kind === 'curse' ? coral : gold, alignItems: 'center', justifyContent: 'center',
-          padding: { left: 10 * s, right: 10 * s }, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0.03, 0.04, 0.06, 0.96) }}>
+          padding: { left: 10 * s, right: 10 * s }, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0.02, 0.06, 0.04, 0.96) }}>
           <Label value={prizeLine(result)} color={result.kind === 'curse' ? coral : result.kind === 'gear' || result.kind === 'mult' ? gold : ember} font="serif"
             fontSize={(result.kind === 'embers' || result.kind === 'coins' ? 26 : 19) * pop * s} textAlign="middle-center" textWrap="wrap" uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
         </UiEntity>}
       </UiEntity>
       <UiEntity uiTransform={{ width: legendWidth * s, height: '100%', margin: { left: 24 * s }, flexDirection: 'column', justifyContent: 'center', pointerFilter: 'none' }}>
-        {GW_WHEEL.map((seg, i) => {
-          const lit = spin?.lit === i
-          const landed = !!spin?.done && spin.target === i
-          const rare = seg.kind === 'gear' || seg.kind === 'mult'
-          return <UiEntity key={`gw-seg-${i}`} uiTransform={{ width: '100%', height: 22 * s, margin: { bottom: 3 * s }, padding: { left: 8 * s, right: 6 * s }, flexDirection: 'row',
-            borderRadius: 3 * s, borderWidth: s, borderColor: landed ? gold : lit ? ember : rare ? goldLine : line, alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
-            uiBackground={{ color: landed ? Color4.create(0.16, 0.12, 0.06, 0.96) : lit ? emberDark : panelColor }}>
-            {seg.kind === 'curse'
-              ? <UiEntity uiTransform={{ width: 18 * s, height: 18 * s, margin: { right: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ textureMode: 'stretch', texture: { src: PAWN_IMAGE }, color: Color4.White() }} />
-              : <GwIcon tile={seg.kind === 'coins' ? ICON.coins : seg.kind === 'gear' ? ICON.gear : seg.kind === 'mult' ? ICON.mult : ICON.ember} height={20} scale={s} />}
-            <Label value={t(seg.label)} color={landed ? gold : lit ? ember : seg.kind === 'curse' ? coral : rare ? gold : white} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
-              uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
-            {rare && <UiEntity uiTransform={{ height: 16 * s, padding: { left: 6 * s, right: 6 * s }, borderRadius: 3 * s, borderWidth: s, borderColor: goldLine, alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
-              uiBackground={{ color: Color4.create(0.16, 0.12, 0.06, 0.96) }}>
-              <Label value={t('RARE')} color={gold} fontSize={9 * s} textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
-            </UiEntity>}
-          </UiEntity>
-        })}
+        <WheelLegend scale={s} row={22} size={13} />
       </UiEntity>
-      {/* The Pumpkin Head to give out: a card over the whole row, so the choice cannot be missed. */}
-      {pumpkinCard && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-        borderRadius: 8 * s, borderWidth: 2 * s, borderColor: coral, padding: { left: 24 * s, right: 24 * s }, pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.03, 0.04, 0.06, 0.98) }}>
+      {/* The crown to give out: a card over the whole row, so the choice cannot be missed. */}
+      {crownCard && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+        borderRadius: 8 * s, borderWidth: 2 * s, borderColor: coral, padding: { left: 24 * s, right: 24 * s }, pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.02, 0.06, 0.04, 0.98) }}>
         <UiEntity uiTransform={{ width: 56 * s, height: 56 * s, margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }}
           uiBackground={{ textureMode: 'stretch', texture: { src: PAWN_IMAGE }, color: Color4.White() }} />
-        <Label value={gw.heads > 1 ? t('You hold {n} Pumpkin Heads', { n: gw.heads }) : t('You hold a Pumpkin Head')} color={coral} font="serif" fontSize={22 * s} textAlign="middle-center" textWrap="nowrap"
+        <Label value={gw.heads > 1 ? t('You hold {n} Antler Crowns', { n: gw.heads }) : t('You hold an Antler Crown')} color={coral} font="serif" fontSize={22 * s} textAlign="middle-center" textWrap="nowrap"
           uiTransform={{ width: '100%', height: 30 * s, flexShrink: 0, pointerFilter: 'none' }} />
-        <Label value={(others.length ? t('Crown someone in your party, or wear it yourself. The wearer grins for an hour and earns ×{m} embers the while.', { m: GW_MULT })
-          : t('Nobody in your party to crown. Wear it yourself: a grin for an hour, and ×{m} embers the while.', { m: GW_MULT })) + (gw.heads > 1 ? ` ${t('One per hero: a second head on the same one does nothing.')}` : '')}
-          color={white} fontSize={14 * s} textAlign="middle-center" textWrap="wrap" uiTransform={{ width: '100%', height: 44 * s, flexShrink: 0, pointerFilter: 'none' }} />
-        <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', margin: { top: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
-          {others.slice(0, 5).map((m) => <Action key={`gw-curse-${m}`} id={`gw-curse-${m}`} text={heroLabel(m)} onClick={() => gravewatchCurse(m)} width={118} height={36} scale={s} fontSize={12} accent="gold" />)}
-          <Action id="gw-curse-me" text={t('Wear it myself')} onClick={() => gravewatchCurse('')} width={140} height={36} scale={s} fontSize={13} primary accent="gold" />
-        </UiEntity>
+        <Label value={t('Wear it for an hour of ×{m} snowflakes, crown a party member, or trade it in.', { m: GW_MULT })}
+          color={white} fontSize={14 * s} textAlign="middle-center" textWrap="wrap" uiTransform={{ width: '100%', height: 44 * s, margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+        <CrownChoices scale={s} width={inner} />
       </UiEntity>}
     </UiEntity>
     <Gap h={10} scale={s} />
@@ -506,7 +703,7 @@ function WheelTab({ scale: s, inner }: { scale: number; inner: number }) {
         <Label value={t('1 free spin today')} color={ember} fontSize={12 * s} textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
       </UiEntity>}
       <Glow on={can} scale={s}>
-        <Action id="gw-spin" text={turning ? t('Spinning…') : free ? t('Free spin') : t('Spin ({n} embers)', { n: GW_SPIN_COST })} onClick={gravewatchSpin}
+        <Action id="gw-spin" text={turning ? t('Spinning…') : free ? t('Free spin') : t('Spin ({n} snowflakes)', { n: GW_SPIN_COST })} onClick={gravewatchSpin}
           width={free ? 200 : 260} height={46} scale={s} fontSize={17} primary accent="gold" disabled={!can} />
       </Glow>
     </UiEntity>
@@ -518,40 +715,39 @@ function WheelTab({ scale: s, inner }: { scale: number; inner: number }) {
 /** The prize as it lands, in a few words. */
 function prizeLine(seg: GwSegment): string {
   switch (seg.kind) {
-    case 'embers': return `+${getGravewatch().mult > serverNow() ? Math.round(seg.amount * GW_MULT) : seg.amount} ${t('embers')}`
+    case 'embers': return `+${getGravewatch().mult > serverNow() ? Math.round(seg.amount * GW_MULT) : seg.amount} ${t('snowflakes')}`
     case 'coins': return `+${seg.amount} ${t('coins')}`
     case 'gear': return t('A piece of gear!')
-    case 'mult': return t('×{m} embers for an hour!', { m: GW_MULT })
-    default: return t('Pumpkin Head!')
+    case 'mult': return t('×{m} snowflakes for an hour!', { m: GW_MULT })
+    default: return t('Antler Crown!')
   }
 }
 
-/** Spins since the last gear: a thin track that fills toward the guaranteed piece. */
-function PityBar({ scale: s, inner }: { scale: number; inner: number }) {
+/** Spins since the last gear: a thin track that fills toward the guaranteed piece; in a narrow card the words go over the track. */
+function PityBar({ scale: s, inner, stacked }: { scale: number; inner: number; stacked?: boolean }) {
   const gw = getGravewatch()
   const left = Math.max(0, GW_WHEEL_PITY - gw.pity)
+  const words = left === 1 ? t('Next spin: guaranteed gear') : t('Guaranteed gear in {n} spins', { n: left })
+  const count = `${Math.min(gw.pity, GW_WHEEL_PITY)}/${GW_WHEEL_PITY}`
+  const fill = <UiEntity uiTransform={{ width: `${Math.min(100, (gw.pity / GW_WHEEL_PITY) * 100)}%`, height: '100%', borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />
+  if (stacked) return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', flexShrink: 0, pointerFilter: 'none' }}>
+    <UiEntity uiTransform={{ width: '100%', height: 18 * s, flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>
+      <Label value={words} color={muted} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
+      <Label value={count} color={muted} fontSize={11 * s} textAlign="middle-right" textWrap="nowrap" uiTransform={{ width: 36 * s, height: '100%', flexShrink: 0, pointerFilter: 'none' }} />
+    </UiEntity>
+    <UiEntity uiTransform={{ width: '100%', height: 8 * s, borderRadius: 4 * s, borderWidth: s, borderColor: line, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: panelColor }}>{fill}</UiEntity>
+  </UiEntity>
   const trackWidth = 200
   return <UiEntity uiTransform={{ width: '100%', height: 20 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
-    <Label value={left === 1 ? t('Next spin: guaranteed gear') : t('Guaranteed gear in {n} spins', { n: left })} color={muted} fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
+    <Label value={words} color={muted} fontSize={12 * s} textAlign="middle-right" textWrap="nowrap"
       uiTransform={{ width: (inner - trackWidth) / 2 * s, height: '100%', margin: { right: 10 * s }, pointerFilter: 'none' }} />
-    <UiEntity uiTransform={{ width: trackWidth * s, height: 8 * s, borderRadius: 4 * s, borderWidth: s, borderColor: line, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: panelColor }}>
-      <UiEntity uiTransform={{ width: `${Math.min(100, (gw.pity / GW_WHEEL_PITY) * 100)}%`, height: '100%', borderRadius: 4 * s, pointerFilter: 'none' }} uiBackground={{ color: gold }} />
-    </UiEntity>
-    <Label value={`${Math.min(gw.pity, GW_WHEEL_PITY)}/${GW_WHEEL_PITY}`} color={muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+    <UiEntity uiTransform={{ width: trackWidth * s, height: 8 * s, borderRadius: 4 * s, borderWidth: s, borderColor: line, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: panelColor }}>{fill}</UiEntity>
+    <Label value={count} color={muted} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ width: (inner - trackWidth) / 2 * s, height: '100%', margin: { left: 10 * s }, pointerFilter: 'none' }} />
   </UiEntity>
 }
 
 // --- Gravewalk, the board ----------------------------------------------------------------------
-
-/** Tile i's column and row on the six-by-six rim, clockwise from the top-left. */
-function tileCell(i: number): { col: number; row: number } {
-  const last = BOARD_SIDE - 1
-  if (i < BOARD_SIDE) return { col: i, row: 0 }
-  if (i < BOARD_SIDE + last) return { col: last, row: i - last }
-  if (i < BOARD_SIDE + 2 * last) return { col: last - (i - (BOARD_SIDE + last) + 1), row: last }
-  return { col: 0, row: last - (i - (BOARD_SIDE + 2 * last) + 1) }
-}
 
 function BoardTab({ scale: s, inner }: { scale: number; inner: number }) {
   const gw = getGravewatch()
@@ -570,11 +766,26 @@ function BoardTab({ scale: s, inner }: { scale: number; inner: number }) {
   const pulse = landed && timing.sinceLanded < 1 ? 0.5 + 0.5 * Math.cos(timing.sinceLanded * Math.PI * 4) : 0
   const pop = landed ? 1 + 0.35 * Math.max(0, 1 - timing.sinceLanded / 0.3) : 1
   const lift = Math.sin(timing.hop * Math.PI) * 12
+  const clear = isFrostBoardShown()
+  // Over the 3D board things are placed by the screen, not the sheet: the row's own left edge on it, to measure from.
+  const screenWidth = uiViewport().width
+  const rowLeft = layout().x + 40 * s
+  // The word in the middle: an invitation, then the dice's total, then what the landing gave.
+  const said = roll ? (landed ? landingLine(roll.said, roll.paid, roll.passed && roll.to !== 0) : play.settled ? `${play.faces[0] + play.faces[1]}` : '') : t('Roll to open the gifts')
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', pointerFilter: 'none' }}>
     <SeasonBar scale={s} inner={inner} />
     <UiEntity uiTransform={{ width: '100%', height: size * s, flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>
+      {/* The 3D board shows through here (src/frostBoard.ts); only the word on the landing is drawn, over the board's far edge. */}
+      {clear && <UiEntity uiTransform={{ width: size * s, height: size * s, flexShrink: 0, pointerFilter: 'none' }}>
+        {said !== '' && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: screenWidth / 2 + BOARD_SCREEN_RIGHT * uiViewport().height - 150 * s - rowLeft, top: 10 * s }, width: 300 * s, height: 44 * s,
+          borderRadius: 22 * s, borderWidth: s, borderColor: landed ? ember : goldLine, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
+          uiBackground={{ color: emberDark }}>
+          <Label value={said} color={landed ? ember : white} font="serif" fontSize={(landed ? 17 * pop : 17) * s} textAlign="middle-center" textWrap="nowrap"
+            uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
+        </UiEntity>}
+      </UiEntity>}
       {/* The board: the painted ground, twenty tiles on the rim, the pawn, the dice in the middle. */}
-      <UiEntity uiTransform={{ width: size * s, height: size * s, flexShrink: 0, pointerFilter: 'none' }}
+      {!clear && <UiEntity uiTransform={{ width: size * s, height: size * s, flexShrink: 0, pointerFilter: 'none' }}
         uiBackground={{ textureMode: 'stretch', texture: { src: BOARD_IMAGE }, color: Color4.White() }}>
         {GW_BOARD.map((tileInfo, i) => {
           const { col, row } = tileCell(i)
@@ -586,7 +797,7 @@ function BoardTab({ scale: s, inner }: { scale: number; inner: number }) {
             borderRadius: 3 * s, borderWidth: lit ? (2 + 2 * pulse) * s : s, borderColor: lit ? Color4.create(1, 0.85 + 0.15 * pulse, 0.45 + 0.4 * pulse, 1) : here ? ember : Color4.create(0.5, 0.42, 0.25, 0.45),
             flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', padding: { top: 2 * s, bottom: 3 * s }, pointerFilter: 'none' }}
             uiBackground={{ color: TILE_COLORS[tileInfo.kind] }}>
-            <Label value={tileInfo.kind === 'embers' ? `${tilePay(tileInfo.amount, level)} ${t('embers')}` : tileInfo.kind === 'coins' ? `${tilePay(tileInfo.amount, level)} ${t('coins')}` : t(tileInfo.label)}
+            <Label value={tileInfo.kind === 'embers' ? `${tilePay(tileInfo.amount, level)} ${t('snowflakes')}` : tileInfo.kind === 'coins' ? `${tilePay(tileInfo.amount, level)} ${t('coins')}` : t(tileInfo.label)}
               color={tileInfo.kind === 'curse' ? coral : tileInfo.kind === 'start' ? gold : white} fontSize={(tileInfo.kind === 'mystery' ? 12 : 8.5) * s} textAlign="middle-center" textWrap="nowrap"
               uiTransform={{ width: '100%', height: 14 * s, flexShrink: 0, pointerFilter: 'none' }} />
             <UiEntity uiTransform={{ width: 23 * s, height: 23 * s, flexShrink: 0, pointerFilter: 'none' }}
@@ -611,26 +822,30 @@ function BoardTab({ scale: s, inner }: { scale: number; inner: number }) {
             {play.faces[0] > 0 && <Die face={play.faces[0]} scale={s} size={46} dim={!play.settled} />}
             {play.faces[1] > 0 && <Die face={play.faces[1]} scale={s} size={46} dim={!play.settled} />}
           </UiEntity>
-          <Label value={roll ? (landed ? landingLine(roll.said, roll.paid, roll.passed && roll.to !== 0) : play.settled ? `${play.faces[0] + play.faces[1]}` : '') : t('Roll to walk the graves')}
+          <Label value={said}
             color={landed ? ember : white} font="serif" fontSize={(landed ? 19 * pop : 20) * s} textAlign="middle-center" textWrap="wrap"
             uiTransform={{ width: (size - 2 * cell - 16) * s, height: 60 * s, margin: { top: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
         </UiEntity>
-      </UiEntity>
-      {/* The side: rolls left, the two rolls, the daily meter. */}
-      <UiEntity uiTransform={{ width: panel * s, height: '100%', margin: { left: 16 * s }, flexDirection: 'column', pointerFilter: 'none' }}>
+      </UiEntity>}
+      {/* The side: rolls left, the two rolls, the daily meter. Over the 3D board it is a card of its own at the screen's right edge, out of the board's way. */}
+      <UiEntity uiTransform={clear
+        ? { positionType: 'absolute', position: { left: Math.max((size + 16) * s, screenWidth - 24 - (panel + 24) * s - rowLeft), top: 4 * s }, width: (panel + 24) * s, height: 400 * s,
+          padding: { left: 12 * s, right: 12 * s, top: 10 * s, bottom: 10 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'none' }
+        : { width: panel * s, height: '100%', margin: { left: 16 * s }, flexDirection: 'column', pointerFilter: 'none' }}
+        uiBackground={{ color: clear ? sheetColor : none }}>
         <UiEntity uiTransform={{ width: '100%', height: 50 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}>
           <GwIcon tile={ICON.dice} height={48} scale={s} right={10} />
           <Label value={`${left}`} color={left > 0 ? ember : muted} font="serif" fontSize={44 * s} textAlign="middle-left" textWrap="nowrap"
             uiTransform={{ flexGrow: 1, height: '100%', pointerFilter: 'none' }} />
         </UiEntity>
         <Line text={t('rolls left today')} scale={s} size={13} height={20} />
-        <Label value={t('Roll. Move. Win the grave you land on.')} color={white} fontSize={11.5 * s} textAlign="middle-left" textWrap="wrap"
+        <Label value={t('Roll. Move. Open the gift you land on.')} color={white} fontSize={11.5 * s} textAlign="middle-left" textWrap="wrap"
           uiTransform={{ width: '100%', height: 30 * s, margin: { top: 4 * s, bottom: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
         <Glow on={can} scale={s}>
           <Action id="gw-roll-one" text={rolling ? t('Rolling…') : t('Roll one die')} onClick={() => gravewatchRoll(false)} width={panel - 8} height={44} scale={s} fontSize={15} primary accent="gold" disabled={!can} />
         </Glow>
         <Gap h={8} scale={s} />
-        <Action id="gw-roll-two" text={t('Two dice ({n} embers)', { n: GW_BOARD_DOUBLE_COST })} onClick={() => gravewatchRoll(true)} width={panel} height={44} scale={s} fontSize={14} accent="gold"
+        <Action id="gw-roll-two" text={t('Two dice ({n} snowflakes)', { n: GW_BOARD_DOUBLE_COST })} onClick={() => gravewatchRoll(true)} width={panel} height={44} scale={s} fontSize={14} accent="gold"
           disabled={!can || gw.embers < GW_BOARD_DOUBLE_COST} />
         <Gap h={8} scale={s} />
         <Action id="gw-roll-auto" text={isAutoRoll() ? t('Auto-roll: on') : t('Auto-roll')} onClick={toggleAutoRoll} width={panel} height={34} scale={s} fontSize={12} accent="gold"
@@ -648,7 +863,7 @@ function BoardTab({ scale: s, inner }: { scale: number; inner: number }) {
             </UiEntity>
           })}
         </UiEntity>
-        {gw.held && <Label value={t('A Pumpkin Head to give out: see the Wheel tab.')} color={coral} fontSize={11 * s} textAlign="top-left" textWrap="wrap"
+        {gw.held && <Label value={t('An Antler Crown to give out: see the Wheel tab.')} color={coral} fontSize={11 * s} textAlign="top-left" textWrap="wrap"
           uiTransform={{ width: '100%', height: 30 * s, margin: { top: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />}
       </UiEntity>
     </UiEntity>
@@ -661,10 +876,10 @@ function BoardTab({ scale: s, inner }: { scale: number; inner: number }) {
  */
 function landingLine(said: string, paid: number, passed: boolean): string {
   let line: string
-  if (/^\d+ embers$/.test(said) || said === 'Start') line = `+${paid} ${t('embers')}`
-  else if (/^\d+ coins$/.test(said)) line = `+${said.replace('coins', t('coins'))}${paid > 0 ? ` · +${paid} ${t('embers')}` : ''}`
-  else if (said.startsWith('Chest')) line = `${t('Chest')}: +${paid} ${t('embers')}`
-  else line = paid > 0 ? `${t(said)} · +${paid} ${t('embers')}` : t(said)
+  if (/^\d+ embers$/.test(said) || said === 'Start') line = `+${paid} ${t('snowflakes')}`
+  else if (/^\d+ coins$/.test(said)) line = `+${said.replace('coins', t('coins'))}${paid > 0 ? ` · +${paid} ${t('snowflakes')}` : ''}`
+  else if (said.startsWith('Chest')) line = `${t('Chest')}: +${paid} ${t('snowflakes')}`
+  else line = paid > 0 ? `${t(said)} · +${paid} ${t('snowflakes')}` : t(said)
   return passed ? `${line} · ${t('passed Start')}` : line
 }
 
@@ -715,36 +930,38 @@ function SeasonBar({ scale: s, inner }: { scale: number; inner: number }) {
 
 /** The rules of the open tab, in plain words, over its content. */
 const RULES: Record<GwTab, { title: string; lines: () => string[] }> = {
-  rounds: { title: 'How the Run works', lines: () => [
-    t('Press "Run" and your hero sets off down the haunted road on their own. Press A or D to change lane.'),
-    t('Your stamina drains as you run. Stones and ghouls knock a chunk off it and slow you; embers on the road refill it. A lantern makes you fast for a moment; a ward smashes anything you hit.'),
-    t('The run ends when your stamina is gone. Distance pays embers at {a} m, {b} m, {c} m and {d} m, and every ember you picked up counts too.', { a: RUN_TIERS[0].m, b: RUN_TIERS[1].m, c: RUN_TIERS[2].m, d: RUN_TIERS[3].m }),
+  rounds: { title: 'How Sleigh Dash works', lines: () => [
+    t('Press "Dash" and your sleigh sets off down the snowy road on its own. Press A or D to change lane.'),
+    t('Your stamina drains as you ride. Snowmen, gift piles and nutcrackers knock a chunk off it and slow you; snowflakes on the road refill it. A lantern makes you fast for a moment; a ward smashes anything you hit.'),
+    t('The dash ends when your stamina is gone. Distance pays snowflakes at {a} m, {b} m, {c} m and {d} m, and every snowflake you picked up counts too.', { a: RUN_TIERS[0].m, b: RUN_TIERS[1].m, c: RUN_TIERS[2].m, d: RUN_TIERS[3].m }),
     t('Every {m} m run banks a mileage point. Spend them on Endurance (more stamina), Speed (faster from the start) or Luck (more and better pickups).', { m: RUN_MILE }),
-    t('Three free runs a day; more cost {n} embers each. Clearing a dungeon drops a few embers too, three times a day.', { n: RUN_EXTRA_COST })
+    t('Three free runs a day; more cost {n} snowflakes each. Clearing a dungeon drops a few snowflakes too, three times a day.', { n: RUN_EXTRA_COST })
   ] },
   wheel: { title: 'How the Wheel works', lines: () => [
-    t('One free spin a day. More spins cost {n} embers each.', { n: GW_SPIN_COST }),
-    t('The wheel gives embers, coins, a piece of gear, an hour of x1.5 embers, or a Pumpkin Head. A second x1.5 while one runs does nothing.'),
-    t('The Pumpkin Head is a grinning mask for an hour, and x1.5 embers while it is worn. Crown a party member, or wear it yourself.'),
+    t('One free spin a day. More spins cost {n} snowflakes each.', { n: GW_SPIN_COST }),
+    t('The wheel gives snowflakes, coins, a piece of gear, an hour of x1.5 snowflakes, or an Antler Crown. A second x1.5 while one runs does nothing.'),
+    t('The Antler Crown is an antlered mask for an hour, and x1.5 snowflakes while it is worn. Crown a party member, or wear it yourself.'),
+    t('One crown to a head. A crown you have no use for trades in for {n} snowflakes.', { n: GW_CROWN_TRADE }),
+    t('The jackpot wedge pays {n} snowflakes.', { n: GW_WHEEL_JACKPOT }),
     t('Every {n}th spin without gear is guaranteed to land on gear.', { n: GW_WHEEL_PITY })
   ] },
-  board: { title: 'How Gravewalk works', lines: () => [
+  board: { title: 'How Reindeer Games works', lines: () => [
     t('You get {n} free rolls a day.', { n: GW_BOARD_TOKENS }),
-    t('Roll, and your pumpkin walks that many graves.'),
-    t('Every grave you land on gives you something: embers, coins, a chest, gear or a pumpkin curse.'),
-    t('Each time you land on the same grave it earns a star. More stars, bigger prize (up to five).'),
-    t('Go all the way round and pass Start for {n} embers.', { n: GW_BOARD_PASS_EMBERS }),
+    t('Roll, and your reindeer walks that many gifts.'),
+    t('Every gift you land on gives you something: snowflakes, coins, a chest, gear or an Antler Crown.'),
+    t('Each time you land on the same gift it earns a star. More stars, bigger prize (up to five).'),
+    t('Go all the way round and pass Start for {n} snowflakes.', { n: GW_BOARD_PASS_EMBERS }),
     t('Every landing adds points. Fill the bar at the top to open the season chests.'),
-    t('Two dice costs {n} embers and moves you further.', { n: GW_BOARD_DOUBLE_COST })
+    t('Two dice costs {n} snowflakes and moves you further.', { n: GW_BOARD_DOUBLE_COST })
   ] },
   rising: { title: 'How the Rising works', lines: () => [
     t('Saturdays at 9:15 PM ET the barrow’s master climbs out. A new one each week.'),
     t('Be in the hall and press Join. Everyone fights it together in one yard.'),
     t('If you fall, an ally standing over you raises you. If everyone falls, you all walk back to the hall and can try again until 10 PM.'),
-    t('Everyone who fights gets {a} embers. If the master dies: {b} more, raid loot, and the week\'s wearable unlocks for everyone.', { a: GW_RISING_FIGHT_EMBERS, b: getGravewatch().prize })
+    t('Everyone who fights gets {a} snowflakes. If the master dies: {b} more, raid loot, and the week\'s wearable unlocks for everyone.', { a: GW_RISING_FIGHT_EMBERS, b: getGravewatch().prize })
   ] },
-  reliquary: { title: 'How the Reliquary works', lines: () => [
-    t('Embers buy the three Gravewatch wearables, minted straight to your wallet.'),
+  reliquary: { title: 'How the Shop works', lines: () => [
+    t('Snowflakes buy the three Yuletide Slayer wearables, minted straight to your wallet.'),
     t('The legendary and the mythic unlock when a Rising is won, or on their backstop dates.'),
     t('One of each per wallet. Tap Claim twice. It shows in your backpack within a minute.')
   ] }
@@ -755,7 +972,7 @@ function Rules({ scale: s, inner, tab }: { scale: number; inner: number; tab: Gw
   const rows = lines()
   const row = rows.length > 5 ? 36 : 44
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: inner * s, height: '100%', padding: { left: 20 * s, right: 20 * s, top: 14 * s, bottom: 14 * s },
-    borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.025, 0.045, 0.07, 1) }}>
+    borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.02, 0.075, 0.05, 1) }}>
     <Label value={t(title)} font="serif" color={gold} fontSize={22 * s} textAlign="middle-left" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 34 * s, margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     {rows.map((text, i) => <UiEntity key={`gw-rule-${i}`} uiTransform={{ width: '100%', height: row * s, flexDirection: 'row', alignItems: 'center', margin: { bottom: 4 * s }, flexShrink: 0, pointerFilter: 'none' }}>
@@ -779,7 +996,7 @@ function GearCard({ scale: s, prize }: { scale: number; prize: { item: string; u
   const rarity = RARITIES[item ? rarityOf(item.id, prize.up) : 'epic']
   const legendary = rarity.rank >= RARITIES.legendary.rank
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: '100%', height: '100%', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-    borderRadius: 8 * s, borderWidth: 3 * s, borderColor: rarity.color, padding: { left: 24 * s, right: 24 * s }, pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.03, 0.04, 0.06, 0.98) }}>
+    borderRadius: 8 * s, borderWidth: 3 * s, borderColor: rarity.color, padding: { left: 24 * s, right: 24 * s }, pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.02, 0.06, 0.04, 0.98) }}>
     <Label value={legendary ? t('A LEGENDARY PIECE OF GEAR') : t('A PIECE OF GEAR')} color={rarity.color} fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 22 * s, margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ width: 120 * s, height: 120 * s, borderRadius: 8 * s, borderWidth: 2 * s, borderColor: rarity.color, margin: { bottom: 12 * s }, flexShrink: 0, pointerFilter: 'none' }}
@@ -820,9 +1037,9 @@ export function EmberToasts({ right, top, scale: s }: { right: number; top: numb
     {gains.map((g, i) => {
       const alpha = Math.min(1, (GAIN_SECONDS - g.age) / 0.6)
       return <UiEntity key={`gw-gain-${i}`} uiTransform={{ height: 34 * s, padding: { left: 14 * s, right: 14 * s }, margin: { bottom: 6 * s }, borderRadius: 6 * s, borderWidth: s,
-        borderColor: Color4.create(1, 0.55, 0.2, alpha), alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}
-        uiBackground={{ color: Color4.create(0.22, 0.09, 0.03, 0.94 * alpha) }}>
-        <Label value={`+${g.amount} ${t('embers')}`} color={Color4.create(1, 0.55, 0.2, alpha)} font="serif" fontSize={18 * s} textWrap="nowrap"
+        borderColor: Color4.create(0.84, 0.95, 1, alpha), alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}
+        uiBackground={{ color: Color4.create(0.36, 0.05, 0.07, 0.94 * alpha) }}>
+        <Label value={`+${g.amount} ${t('snowflakes')}`} color={Color4.create(0.84, 0.95, 1, alpha)} font="serif" fontSize={18 * s} textWrap="nowrap"
           uiTransform={{ height: '100%', pointerFilter: 'none' }} />
       </UiEntity>
     })}
@@ -878,7 +1095,7 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
         <Label value={sub} color={gold} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: 20 * s, pointerFilter: 'none' }} />
       </UiEntity>
       <UiEntity uiTransform={{ positionType: 'absolute', position: { right: 12 * s, top: 10 * s }, height: 24 * s, padding: { left: 10 * s, right: 10 * s }, borderRadius: 12 * s, borderWidth: s,
-        borderColor: fight ? coral : goldLine, alignItems: 'center', pointerFilter: 'none' }} uiBackground={{ color: fight ? Color4.create(0.3, 0.06, 0.05, 0.9) : Color4.create(0.03, 0.04, 0.06, 0.8) }}>
+        borderColor: fight ? coral : goldLine, alignItems: 'center', pointerFilter: 'none' }} uiBackground={{ color: fight ? Color4.create(0.3, 0.06, 0.05, 0.9) : Color4.create(0.02, 0.06, 0.04, 0.8) }}>
         <Label value={fight ? t('LIVE NOW') : t('SATURDAYS · 9:15 PM ET')} color={fight ? coral : gold} fontSize={10.5 * s} textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
       </UiEntity>
     </UiEntity>
@@ -896,7 +1113,7 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
     <Gap h={10} scale={s} />
     {/* What it pays: the two ember purses and the week's wearable. */}
     <UiEntity uiTransform={{ width: '100%', height: 54 * s, flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-      <RisingChip icon={ICON.ember} big={`+${GW_RISING_FIGHT_EMBERS}`} small={t('embers for fighting')} width={chipW} color={ember} scale={s} />
+      <RisingChip icon={ICON.ember} big={`+${GW_RISING_FIGHT_EMBERS}`} small={t('snowflakes for fighting')} width={chipW} color={ember} scale={s} />
       <RisingChip icon={ICON.demon} big={`+${gw.prize}`} small={t('more if the master dies')} width={chipW} color={ember} scale={s} />
       <RisingChip picture={unlock ? GW_ITEM_INFO[unlock].picture : undefined} icon={ICON.gear} big={unlock ? GW_ITEM_INFO[unlock].name : t('Raid loot')} small={unlock ? t('unlocks for everyone on a win') : t('for everyone on a win')}
         width={chipW} color={unlock ? RARITY_COLORS[unlock] : gold} scale={s} />
@@ -911,6 +1128,77 @@ function RisingTab({ scale: s, inner }: { scale: number; inner: number }) {
           <Action id="gw-rising-join" text={devTest ? 'Waiting for launch' : awaitingHost ? t('Waiting for the host') : t('Play')} onClick={() => gravewatchRising('join')}
             width={260} height={46} scale={s} fontSize={16} primary={fight} accent="gold" disabled={!canJoin} />
         </Glow>}
+      {/* Any hour, alone: the same master, a clock, and a damage board (the card below). */}
+      {!inside && <UiEntity uiTransform={{ width: 12 * s, pointerFilter: 'none' }} />}
+      {!inside && <Action id="gw-trial-open" text={t('The Krampus Trial')} onClick={toggleTrialSheet} width={220} height={46} scale={s} fontSize={15} accent="gold" />}
+    </UiEntity>
+  </UiEntity>
+}
+
+/** The Trial's card over the Rising tab: what it is, today's tries, the week's pay, and the board of one champion at a time. */
+function TrialSheet({ scale: s, inner }: { scale: number; inner: number }) {
+  const gw = getGravewatch()
+  const sheet = trialSheet()
+  const me = localAddress()
+  const board = sheet.boards.find((b) => b.cid === sheet.cid)
+  const rows = board?.rows ?? []
+  const best = sheet.mine[(TRIAL_CLASSES as readonly string[]).indexOf(sheet.cid)] ?? 0
+  const left = Math.max(0, TRIAL_TOKENS - sheet.used)
+  const can = !gw.guest && !gw.over && !myParty() && sheet.loaded && (left > 0 || isDeveloper())
+  const className = (cid: string) => t(cid.charAt(0).toUpperCase() + cid.slice(1))
+  const colW = (inner - 40 - 16) / 2
+  const tabW = (inner - 40 - 4 * 6) / TRIAL_CLASSES.length
+  const prize = (who: string, what: string) => <UiEntity key={`gw-trial-prize-${who}`} uiTransform={{ width: '100%', height: 20 * s, flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }}>
+    <Label value={who} color={gold} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: 72 * s, height: '100%', pointerFilter: 'none' }} />
+    <Label value={what} color={white} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: (colW - 72) * s, height: '100%', pointerFilter: 'none' }} />
+  </UiEntity>
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width: inner * s, height: '100%', padding: { left: 20 * s, right: 20 * s, top: 14 * s, bottom: 14 * s },
+    borderRadius: 6 * s, borderWidth: s, borderColor: goldLine, flexDirection: 'column', pointerFilter: 'block' }} uiBackground={{ color: Color4.create(0.02, 0.075, 0.05, 1) }}>
+    <UiEntity uiTransform={{ width: '100%', height: 34 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }}>
+      <Label value={t('The Krampus Trial')} font="serif" color={gold} fontSize={22 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
+      <Action id="gw-trial-close" text={t('Close')} onClick={toggleTrialSheet} width={80} height={32} scale={s} fontSize={13} accent="gold" />
+    </UiEntity>
+    <UiEntity uiTransform={{ width: '100%', height: 28 * s, flexDirection: 'row', justifyContent: 'space-between', margin: { bottom: 10 * s }, flexShrink: 0, pointerFilter: 'none' }}>
+      {TRIAL_CLASSES.map((cid) => <Action key={`gw-trial-class-${cid}`} id={`gw-trial-class-${cid}`} text={className(cid)} onClick={() => pickTrialClass(cid)}
+        width={tabW} height={28} scale={s} fontSize={11.5} accent="gold" active={sheet.cid === cid} />)}
+    </UiEntity>
+    <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', flexGrow: 1, pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ width: colW * s, flexDirection: 'column', pointerFilter: 'none' }}>
+        <Label value={t('Alone against Krampus for {n} seconds. He cannot be killed: every point of damage is your score.', { n: TRIAL_SECONDS })}
+          color={white} fontSize={12.5 * s} textAlign="top-left" textWrap="wrap" uiTransform={{ width: '100%', height: 54 * s, flexShrink: 0, pointerFilter: 'none' }} />
+        <Label value={t('The clock starts when you step into the barrow. Fall, and the run ends with what you dealt.')}
+          color={muted} fontSize={11.5 * s} textAlign="top-left" textWrap="wrap" uiTransform={{ width: '100%', height: 36 * s, margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+        <Label value={t('WEEKLY PRIZES · EACH CLASS BOARD')} color={gold} fontSize={11 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 20 * s, flexShrink: 0, pointerFilter: 'none' }} />
+        {prize(t('1st'), `${TRIAL_PRIZES.first} ${t('snowflakes')} + ${t('Mythic Tome')}`)}
+        {prize(t('Top ten'), `${TRIAL_PRIZES.top} ${t('snowflakes')}`)}
+        {prize(t('Any score'), `${TRIAL_PRIZES.posted} ${t('snowflakes')}`)}
+        <Label value={t('Paid when the week ends (Sunday midnight ET). Your best run of the week counts.')}
+          color={muted} fontSize={10.5 * s} textAlign="top-left" textWrap="wrap" uiTransform={{ width: '100%', height: 30 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+        <UiEntity uiTransform={{ flexGrow: 1, pointerFilter: 'none' }} />
+        <Label value={sheet.loaded ? tn(left, '{n} scored try left today', '{n} scored tries left today') : t('Asking the host...')} color={left > 0 || !sheet.loaded ? ember : coral} fontSize={12.5 * s} textAlign="middle-center" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+        <Glow on={can} scale={s}>
+          <Action id="gw-trial-start" text={left > 0 || !sheet.loaded ? t('Start the Trial') : isDeveloper() ? 'Start (unscored)' : t('Come back tomorrow')} onClick={gravewatchTrial}
+            width={colW} height={42} scale={s} fontSize={15} primary accent="gold" disabled={!can} />
+        </Glow>
+      </UiEntity>
+      <UiEntity uiTransform={{ width: colW * s, flexDirection: 'column', pointerFilter: 'none' }}>
+        <Label value={`${t('THIS WEEK')}  ·  ${className(sheet.cid).toUpperCase()}`} color={gold} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: '100%', height: 24 * s, margin: { bottom: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+        {!sheet.loaded && <Line text={t('Asking the host...')} scale={s} size={13} />}
+        {sheet.loaded && rows.length === 0 && <Line text={t('No scores yet. Be the first.')} scale={s} size={13} />}
+        {rows.map((row, i) => {
+          const mine = row.id === me
+          return <UiEntity key={`gw-trial-row-${row.id}`} uiTransform={{ width: '100%', height: 22 * s, flexDirection: 'row', alignItems: 'center', flexShrink: 0, pointerFilter: 'none' }}
+            uiBackground={{ color: mine ? emberDark : Color4.create(0, 0, 0, 0) }}>
+            <Label value={`${i + 1}.`} color={i === 0 ? gold : muted} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: 28 * s, height: '100%', pointerFilter: 'none' }} />
+            <Label value={row.name || heroLabel(row.id)} color={mine ? ember : white} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ width: (colW - 28 - 90) * s, height: '100%', pointerFilter: 'none' }} />
+            <Label value={row.m.toLocaleString('en-US')} color={mine ? ember : white} fontSize={13 * s} textAlign="middle-right" textWrap="nowrap" uiTransform={{ width: 90 * s, height: '100%', pointerFilter: 'none' }} />
+          </UiEntity>
+        })}
+        <UiEntity uiTransform={{ flexGrow: 1, pointerFilter: 'none' }} />
+        {best > 0 && <Label value={t('Your best this week: {n}', { n: best.toLocaleString('en-US') })} color={ember} fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 20 * s, flexShrink: 0, pointerFilter: 'none' }} />}
+      </UiEntity>
     </UiEntity>
   </UiEntity>
 }
@@ -936,14 +1224,57 @@ function ReliquaryTab({ scale: s, inner }: { scale: number; inner: number }) {
   const gw = getGravewatch()
   const now = serverNow()
   const cardWidth = (inner - 2 * 12) / 3
+  const items = reliquaryPage === 'items'
   return <UiEntity uiTransform={{ width: '100%', flexDirection: 'column', pointerFilter: 'none' }}>
-    <Strip src={RELIQUARY_STRIP} title={t('Reliquary').toUpperCase()} sub={t('EMBERS BUY THE SEASON\'S WEARABLES')} height={60} scale={s} />
-    <Gap h={8} scale={s} />
+    <Strip src={RELIQUARY_STRIP} title={t('Shop').toUpperCase()} sub={items ? t('SNOWFLAKES BUY TOMES AND GEAR') : t('SNOWFLAKES BUY THE SEASON\'S WEARABLES')} height={60} scale={s} />
+    <Gap h={6} scale={s} />
     <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
-      {GW_ITEMS.map((item) => <Relic key={`gw-relic-${item}`} item={item} scale={s} width={cardWidth} now={now} />)}
+      <Action id="gw-reliquary-wearables" text={t('Wearables')} onClick={() => { reliquaryPage = 'wearables' }} width={(inner - 6) / 2} height={30} scale={s} fontSize={13} accent="gold" active={!items} />
+      <Action id="gw-reliquary-items" text={t('Items')} onClick={() => { reliquaryPage = 'items' }} width={(inner - 6) / 2} height={30} scale={s} fontSize={13} accent="gold" active={items} />
     </UiEntity>
+    <Gap h={8} scale={s} />
+    {items
+      ? <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+        {GW_GOODS.map((good, i) => <Good key={`gw-good-${good}`} good={good} scale={s} width={cardWidth} left={i > 0 ? 12 : 0} />)}
+      </UiEntity>
+      : <UiEntity uiTransform={{ width: '100%', flexDirection: 'row', justifyContent: 'space-between', flexShrink: 0, pointerFilter: 'none' }}>
+        {GW_ITEMS.map((item) => <Relic key={`gw-relic-${item}`} item={item} scale={s} width={cardWidth} now={now} />)}
+      </UiEntity>}
     <Gap h={10} scale={s} />
-    <Line text={t('One of each per wallet, minted to it. A minute to show in your backpack.')} scale={s} size={13} />
+    <Line text={items ? t('Buy as many as you like. They go straight to your hero.') : t('One of each per wallet, minted to it. A minute to show in your backpack.')} scale={s} size={13} />
+  </UiEntity>
+}
+
+/** One thing on the Items page: bought any number of times, two taps each. */
+function Good({ good, scale: s, width, left }: { key?: string; good: GwGood; scale: number; width: number; left: number }) {
+  const gw = getGravewatch()
+  const info = GOOD_INFO[good]
+  const price = GW_GOOD_PRICES[good]
+  const confirm = gravewatchConfirm() === good
+  const short = gw.guest || gw.over ? 0 : price - gw.embers
+  const can = !gw.guest && !gw.over && short <= 0 && gravewatchBusy() !== 'redeem'
+  const about = good === GW_GEAR_PACK
+    ? t('{n} random armor pieces, Epic or Legendary', { n: GW_GEAR_PACK_PIECES })
+    : good === TOME_ITEM
+      ? t('Tomes earn stars on Legendary gear. You hold {have}.', { have: tomeCounts().plain })
+      : t('{n} make a 5-star item Mythic. You hold {have}.', { n: MYTHIC_TOME_COST, have: tomeCounts().mythic })
+  const hover = hovered === `gw-good-${good}`
+  return <UiEntity uiTransform={{ width: width * s, margin: { left: left * s }, flexDirection: 'column', alignItems: 'center', padding: 10 * s, borderRadius: 6 * s, borderWidth: hover ? 2 * s : s,
+    borderColor: hover ? white : info.tint, flexShrink: 0, pointerFilter: 'block' }} uiBackground={{ color: card }}
+    onMouseEnter={() => { hovered = `gw-good-${good}` }} onMouseLeave={() => { if (hovered === `gw-good-${good}`) hovered = '' }}>
+    <UiEntity uiTransform={{ width: (width - 40) * s, height: (width - 40) * s, borderRadius: 4 * s, borderWidth: s, borderColor: info.tint, flexShrink: 0, pointerFilter: 'none' }}
+      uiBackground={{ textureMode: 'stretch', texture: { src: info.picture }, color: Color4.White() }} />
+    <Label value={t(info.name)} font="serif" color={white} fontSize={14 * s} textAlign="middle-center" textWrap="wrap"
+      uiTransform={{ width: '100%', height: 36 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ height: 20 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
+      <GwIcon tile={ICON.ember} height={18} scale={s} right={4} />
+      <Label value={`${price} ${t('snowflakes')}`} color={ember} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
+    </UiEntity>
+    <Gap h={6} scale={s} />
+    <Action id={`gw-buy-${good}`} text={short > 0 ? t('{n} more snowflakes', { n: short }) : confirm ? t('Tap again to buy') : t('Buy')} onClick={() => gravewatchRedeem(good)}
+      width={width - 20} height={38} scale={s} fontSize={13} primary={can} accent="gold" disabled={!can} />
+    <Label value={about} color={muted} fontSize={11.5 * s} textAlign="middle-center" textWrap="wrap"
+      uiTransform={{ width: '100%', height: 30 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
   </UiEntity>
 }
 
@@ -982,7 +1313,7 @@ function Relic({ item, scale: s, width }: { key?: string; item: GwItem; scale: n
   else {
     text = confirm ? t('Tap again to claim') : t('Claim')
     can = gw.embers >= price && !busy
-    if (gw.embers < price) why = t('{n} more embers', { n: price - gw.embers })
+    if (gw.embers < price) why = t('{n} more snowflakes', { n: price - gw.embers })
   }
   const hover = hovered === `gw-relic-${item}`
   const tint = RARITY_COLORS[item]
@@ -994,7 +1325,7 @@ function Relic({ item, scale: s, width }: { key?: string; item: GwItem; scale: n
     <UiEntity uiTransform={{ width: (width - 40) * s, height: (width - 40) * s, borderRadius: 4 * s, borderWidth: s, borderColor: live ? dim : line, flexShrink: 0, pointerFilter: 'none', opacity: live ? 1 : 0.45 }}
       uiBackground={{ textureMode: 'stretch', texture: { src: info.picture }, color: Color4.White() }}>
       <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 4 * s, top: 4 * s }, height: 16 * s, padding: { left: 6 * s, right: 6 * s }, borderRadius: 8 * s, alignItems: 'center', pointerFilter: 'none' }}
-        uiBackground={{ color: Color4.create(0.03, 0.04, 0.06, 0.85) }}>
+        uiBackground={{ color: Color4.create(0.02, 0.06, 0.04, 0.85) }}>
         <Label value={t(info.rarity).toUpperCase()} color={tint} fontSize={8.5 * s} textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
       </UiEntity>
     </UiEntity>
@@ -1002,7 +1333,7 @@ function Relic({ item, scale: s, width }: { key?: string; item: GwItem; scale: n
       uiTransform={{ width: '100%', height: 36 * s, margin: { top: 4 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <UiEntity uiTransform={{ height: 20 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <GwIcon tile={ICON.ember} height={18} scale={s} right={4} />
-      <Label value={`${price} ${t('embers')}`} color={ember} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
+      <Label value={`${price} ${t('snowflakes')}`} color={ember} fontSize={13 * s} textAlign="middle-left" textWrap="nowrap" uiTransform={{ height: '100%', pointerFilter: 'none' }} />
     </UiEntity>
     <Gap h={6} scale={s} />
     <Action id={`gw-claim-${item}`} text={text} onClick={() => gravewatchRedeem(item)} width={width - 20} height={38} scale={s} fontSize={13}
@@ -1032,26 +1363,26 @@ export function GravewatchButton({ scale: s, disabled }: { scale: number; disabl
       borderColor: Color4.create(1, fight ? 0.34 : 0.63, 0.12, 0.35 + pulse * 0.5), pointerFilter: 'none' }} />}
     {/* Offset slab gives the card the chunky, toy-like depth of a Roblox game tile. */}
     <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 4 * s, top: 6 * s }, width: 186 * s, height: 78 * s,
-      borderRadius: 10 * s, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0.10, 0.025, 0.17, 0.96) }} />
+      borderRadius: 10 * s, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(0.34, 0.04, 0.06, 0.96) }} />
     <UiEntity uiTransform={{ width: 190 * s, height: 80 * s, borderRadius: 10 * s,
       borderWidth: 2 * s, borderColor: edge, opacity: disabled ? 0.4 : 1, pointerFilter: 'block' }}
-      uiBackground={{ color: Color4.create(0.08, 0.025, 0.12, 1) }}
+      uiBackground={{ color: Color4.create(0.02, 0.09, 0.05, 1) }}
       onMouseEnter={() => { gravewatchHovered = true }}
       onMouseLeave={() => { gravewatchHovered = false }}
       onMouseDown={disabled ? undefined : () => { gravewatchHovered = false; openGravewatch() }}>
       <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 4 * s, top: 4 * s },
         width: 182 * s, height: 72 * s, borderRadius: 7 * s, pointerFilter: 'none' }}
-        uiBackground={{ textureMode: 'stretch', texture: { src: 'images/gravewatch/event-card.png' } }} />
+        uiBackground={{ textureMode: 'stretch', texture: { src: 'images/frostwatch/event-card.jpg' } }} />
       {gravewatchHovered && !disabled && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 },
         width: '100%', height: '100%', borderRadius: 8 * s, pointerFilter: 'none' }}
-        uiBackground={{ color: Color4.create(0.36, 0.12, 0.54, 0.16) }} />}
+        uiBackground={{ color: Color4.create(0.9, 0.96, 1, 0.12) }} />}
       <Label value="LIMITED EVENT" color={edge} font="sans-serif" fontSize={8.5 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { left: 10 * s, top: 7 * s },
           width: 105 * s, height: 12 * s, pointerFilter: 'none' }} />
-      <Label value={t('Gravewatch')} color={white} font="serif" fontSize={20 * s} textAlign="middle-left" textWrap="nowrap"
+      <Label value={t('Yuletide Slayer')} color={white} font="serif" fontSize={15 * s} textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { left: 10 * s, bottom: 18 * s },
-          width: 150 * s, height: 25 * s, pointerFilter: 'none' }} />
-      <Label value={gravewatchButtonLine()} color={Color4.create(1, 0.77, 0.48, 1)} font="sans-serif" fontSize={9 * s}
+          width: 168 * s, height: 22 * s, pointerFilter: 'none' }} />
+      <Label value={gravewatchButtonLine()} color={Color4.create(0.84, 0.95, 1, 1)} font="sans-serif" fontSize={9 * s}
         textAlign="middle-left" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { left: 10 * s, bottom: 5 * s },
           width: 150 * s, height: 14 * s, pointerFilter: 'none' }} />
@@ -1059,7 +1390,7 @@ export function GravewatchButton({ scale: s, disabled }: { scale: number; disabl
     <UiEntity uiTransform={{ positionType: 'absolute', position: { right: -6 * s, top: -8 * s }, width: 43 * s, height: 20 * s,
       borderRadius: 10 * s, borderWidth: s, borderColor: Color4.create(0.12, 0.04, 0.02, 0.8),
       alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }} uiBackground={{ color: edge }}>
-      <Label value={badge} color={Color4.create(0.12, 0.04, 0.02, 1)} font="sans-serif" fontSize={9 * s} textWrap="nowrap"
+      <Label value={badge} color={Color4.create(0.03, 0.17, 0.09, 1)} font="sans-serif" fontSize={9 * s} textWrap="nowrap"
         uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
     </UiEntity>
   </UiEntity>
@@ -1073,8 +1404,8 @@ export function GravewatchNotice({ width, top, scale: s }: { width: number; top:
   const noticeWidth = Math.min(720 * s, width * 0.8)
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - noticeWidth) / 2, top },
     width: noticeWidth, height: 44 * s, borderRadius: 8 * s, alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}
-    uiBackground={{ color: Color4.create(0.025, 0.045, 0.07, 0.9 * alpha) }}>
-    <Label value={text} font="serif" color={Color4.create(1, 0.55, 0.2, alpha)} fontSize={22 * s} textAlign="middle-center" textWrap="nowrap"
+    uiBackground={{ color: Color4.create(0.02, 0.075, 0.05, 0.9 * alpha) }}>
+    <Label value={text} font="serif" color={Color4.create(0.84, 0.95, 1, alpha)} fontSize={22 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: '100%', pointerFilter: 'none' }} />
   </UiEntity>
 }

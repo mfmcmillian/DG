@@ -24,6 +24,9 @@ import { initializeDungeonEnemies } from './dungeonEnemies'
 import { initializeTrainingDummies } from './trainingDummies'
 import { initializeHallFolk } from './hallFolk'
 import { initializeHallTalk } from './hallTalk'
+import { initializeLongNight } from './longNight'
+import { initializeQuestTrail } from './questTrail'
+import { initializeFrostTraps } from './frostTraps'
 import { initializeHallGuide } from './hallGuide'
 import { initializeHallPrompt } from './hallPrompt'
 import { initializeTouchControls } from './touchControls'
@@ -38,6 +41,7 @@ import { initializeUpgradePicker } from './upgradeUi'
 import { initializeHints } from './hints'
 import { initializeColossusClient } from './raid/colossusClient'
 import { initializeGravewatch } from './gravewatch'
+import { initializeFrostBoard } from './frostBoard'
 import { initializeRisingFx } from './risingFx'
 import { initializeWearableLanguage } from './wearableLanguage'
 import { initializeCombatFx } from './combatFx'
@@ -123,6 +127,9 @@ function initClient() {
   initializeTrainingDummies()
   initializeHallFolk()
   initializeHallTalk()
+  initializeLongNight()
+  initializeQuestTrail()
+  initializeFrostTraps()
   initializeHallPrompt()
   initializeGiftDrop()
   initializeTouchControls()
@@ -138,6 +145,7 @@ function initClient() {
   initializeHints()
   initializeColossusClient()
   initializeGravewatch()
+  initializeFrostBoard()
   initializeRisingFx()
   initializeWearableLanguage()
   // Lobby mirror and saved hero ride on the room; a client that goes solo also

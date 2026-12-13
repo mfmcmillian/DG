@@ -1,12 +1,14 @@
-import { berserkerSupport, berserkerTier, berserkerCleave, berserkerSlam, berserkerWeapon, berserkerBuff, clearBerserkerFx } from './berserkerFx'
+import { berserkerTier, berserkerCleave, berserkerWeapon, berserkerBuff, clearBerserkerFx } from './berserkerFx'
 import { frozenGround, sanctuary, stormRush, cataclysmStorm, cataclysmPulse } from './strikerCoreFx'
 import { thunderArc, auroraHeal, emberRushAura, winterVolley, winterImpact, chainLightning, healingPlus, mendPulse, renewalAura, spellweaveAura, meteorFall, meteorExplosion, surgeDome, fireRing, clearStrikerCoreFx } from './strikerCoreFx'
 import { showStrikerBuffSymbol, tickStrikerBuffSymbols, clearStrikerBuffSymbols } from './strikerBuffSymbols'
-import { strikerFx, clearStrikerFx } from './strikerFx'
+import { strikerFx } from './strikerFx'
+import { classBanner, classEruption, classPalette, classPillar, classRock, classShields, classShock, classSigil, classWolf, CRIMSON, FIRE, FROST, GOLD, GREEN, HEAL, isFxClass, VIOLET, WIND } from './classFx'
+import { clearGraveFx, graveCage, graveChain, graveOrbit, gravePillar, graveRequiem, graveRequiemPulse, graveShock, graveShroud, graveSigil, graveSlash, graveSouls, graveSoulStream, graveSpikes, graveTombFall, graveTombImpact, GRAVE_TEAL } from './graveFx'
 import { hunterBird, hunterDive, clearHunterBirds } from './hunterBird'
 import { HUNTER_MARK } from './shared/skills'
 import { scoutFx, clearScoutFx } from './scoutFx'
-import { vanguardFx, clearVanguardFx } from './vanguardFx'
+import { vanguardFx } from './vanguardFx'
 import { heavenbreakerLightning,clearHeavenbreakerLightning } from './heavenbreakerLightning'
 import { groundFracture,clearGroundFractures } from './groundFractureFx'
 import { targeting, confirmGroundTarget, consumeGroundTarget, cancelGroundTarget } from './skillTargeting'
@@ -49,9 +51,12 @@ import { SkillDef, skillById } from './shared/skills'
 import { clearProjectiles, launchShot, ProjectileTarget, setProjectileTargets, SHOT_HEIGHT } from './projectiles'
 import { BOG_GONG } from './dungeon/bogmaw'
 import { CRYPT_CIRCLE, LICH_NAME } from './dungeon/crypt'
-import { risingStages, YARD_CIRCLE } from './dungeon/barrowYard'
+import { risingStages, streamerRaidStages, trialStages, YARD_CIRCLE } from './dungeon/barrowYard'
+import { STREAMER_RAID_CHAPTER, STREAMER_RAID_DAMAGE, streamerRaidBossHealth } from './shared/streamerRaid'
 import { risingCryptStages } from './dungeon/risingCrypt'
-import { risingAddsPerRaise, risingAt, risingChapter } from './shared/gravewatch'
+import { risingAddsPerRaise, risingAt, risingChapter, TRIAL_BOSS_HEALTH } from './shared/gravewatch'
+import { FROST_TRAP, presentFrostAmbush, presentFrostTrap } from './frostTraps'
+import { QUEST_AMBUSH, QUEST_CHAPTERS, questCamps } from './shared/longNight'
 import { BogTrapHost, buildBogTraps, clearBogTraps, createBogTrapHost, presentBogTrapFx, tickBogTraps, tickBogTrapsHost } from './bogTraps'
 import { buildCoastTraps, clearCoastTraps, CoastTrapHost, createCoastTrapHost, presentCoastTrapFx, tickCoastTraps, tickCoastTrapsHost } from './coastTraps'
 import { buildBogFx, clearBogFx, syncTotemAura, tickBogFx } from './bogFx'
@@ -78,15 +83,16 @@ import { DungeonState, getDungeonState, onDungeonLoaded } from './dungeon'
 import { cellCenter, DungeonStyle, gridOrigin, StyleId, STYLES, styleGeneratorOptions } from './dungeon/config'
 import { chestTag, DOOR_OPENINGS, KIT, openedChestId } from './dungeon/kit'
 import { edgeMidpoint, sideInward, sideYaw } from './dungeon/layout'
-import { Archetype, RISING_BOSSES, risingRoster, Roster, rosterFor } from './dungeon/rosters'
+import { Archetype, QUEST_KRAMPUS, RISING_BOSSES, risingRoster, Roster, rosterFor } from './dungeon/rosters'
 import { Dungeon, generateDungeon, RoomKind, Side } from './dungeon/generator'
 import { authoredLayout, isCryptKit, stagesFor } from './dungeon/layouts'
 import { Stage, stageAtCell, StageGun, WAVE_GAP_SECONDS, wavePlaces, WaveUnit } from './dungeon/stages'
 import {
-  ARMOR_DROP_REALMS, DifficultyDefinition, difficultyById, HUB_LEVEL, LevelDefinition, levelById, partyScaling, RAID_PARTY, RISING_PARTY
+  ARMOR_DROP_REALMS, DifficultyDefinition, difficultyById, HUB_LEVEL, LevelDefinition, levelById, partyScaling, RAID_PARTY, RISING_PARTY, runSeed, TRIAL_LEVEL
 } from './shared/levels'
 import { HUB, partyOf } from './partyLookup'
-import { armorBonuses } from './armor'
+import { armorBonuses, armorSpecialPieces } from './armor'
+import { BLOODTHIRST, ECHO, EXECUTIONER, GIANTSLAYER, MYTHIC_STEP, SPECIAL_STEPS, specialStep, WRATH_RADIUS } from './shared/specials'
 import { heroBonusesFor, heroLevel } from './heroXp'
 import {
   createDecal, Decal, destroyDecal, fxDeathPuff, fxExplosion, fxGlitter, fxImpact, fxMagicBurst, fxNumber, fxSlam, fxSlash, fxSound, FxSound, fxWoodHit, updateDecal
@@ -98,9 +104,9 @@ import { SEA_BELOW } from './sea'
 import { presentDeckTentacle } from './coastSet'
 import { COAST_UNGATED_FOR_TESTING } from './dungeon/coast'
 import { hudConsumedWorldPointer, tapCombatAction } from './combatControls'
-import { clearLoot, grantLootDirect, lootKindOf, spawnLoot } from './loot'
-import { rollArmorDrop, rollArmorRank, rollWeaponLoot, weaponStats } from './weapons'
-import { newGearUid } from './shared/gearBag'
+import { clearLoot, grantLootDirect, grantTomes, lootKindOf, spawnLoot } from './loot'
+import { rollArmorDrop, rollArmorRank, rollTomes, rollWeaponLoot, weaponStats } from './weapons'
+import { MYTHIC_TOME_ITEM, newGearUid, TOME_ITEM } from './shared/gearBag'
 import { AttackContext, maxHealth } from './roamingCombat'
 import { tapWorldControlsEnabled } from './settings'
 import { noteAllyHealth } from './allyVitals'
@@ -170,6 +176,8 @@ type Enemy = CombatPose & {
   path?: EnemyPath
   /** Gauntlet: not arrived yet. Unseen, untargetable, and takes no part until its wave is called. */
   asleep: boolean
+  /** The Long Night: which captive's camp this raider lies in wait at (asleep until that captive is freed); -1 for everyone else. */
+  ambush: number
   /** Gauntlet: which stage and wave the enemy belongs to (-1 elsewhere). */
   stage: number
   wave: number
@@ -342,8 +350,12 @@ type Sim = {
   /** Verdict: the Warlord fell, or every hero was down at once. */
   won: boolean
   lost: boolean
+  /** Host: every point of damage the heroes have put on a boss (the Trial's score, src/gravewatchServer.ts). */
+  dealt: number
   /** Host-owned floor traps (forge). Visuals come from the layout. */
-  traps: Array<{ x: number; z: number; radius: number; damage: number; cool: number }>
+  traps: Array<{ x: number; z: number; radius: number; damage: number; cool: number; snare?: boolean }>
+  /** Enemies finished by the Long Night's rune traps (`snare` above), for that chapter's bonus. */
+  trapKills: number
   /** Host-owned Bogmaw traps (src/bogTraps.ts); the clients draw them from its messages. */
   bogTraps?: BogTrapHost
   /** Host-owned Coast obstacles (src/coastTraps.ts): the breakers, the lamp, the kegs, the Hoard's roof, the bow chaser. */
@@ -556,7 +568,7 @@ export function createRunSim(party: string, levelId: number, diffId: number, cro
   destroyRunSim(party)
   const level = levelById(levelId)
   const style = STYLES[level.style]
-  const dungeon = authoredLayout(style) ?? generateDungeon(level.seed, styleGeneratorOptions(style))
+  const dungeon = authoredLayout(style) ?? generateDungeon(runSeed(level, chapter), styleGeneratorOptions(style))
   const s = createSim(party, level, difficultyById(diffId), dungeon, style, true, crowd, chapter)
   sims.set(party, s)
   console.log(`[Server] run ${party}: level ${level.id + 1} "${level.name}" (${s.diff.name}), ${s.enemies.length} enemies`)
@@ -593,6 +605,11 @@ export function tuneRunBoss(party: string, maxHealth: number, damageMul: number)
 export function holdRun(party: string, seconds: number) {
   const s = simFor(party)
   if (s?.gauntlet) s.gauntlet.hold = Math.max(0, seconds)
+}
+
+/** Host: the damage the run's heroes have put on its boss so far. */
+export function runDealt(party: string): number {
+  return Math.round(simFor(party)?.dealt ?? 0)
 }
 
 /** Host: the run's boss, for the raid HUD and the logs. */
@@ -688,6 +705,7 @@ function createSim(
 ): Sim {
   // A ladder run's `crowd` is the party that walked in; the Rising's is the server's crowd, sized its own way below.
   const rising = party === RISING_PARTY
+  const streamerRaid = rising && chapter === STREAMER_RAID_CHAPTER
   const band = rising || party === RAID_PARTY ? { extra: 0, health: 1, damage: 1 } : partyScaling(crowd)
   // The first Easy dungeon is an onboarding run, including its Warden and Warlord.
   // Apply on both host and client; never change global Easy or event balance.
@@ -699,8 +717,8 @@ function createSim(
     party, level, diff, dungeon, style, enemies: [],
     blockedEdges: new Set(), doorEdges: new Set(),
     graceSeconds: 1.2, paused: true, bossDropGiven: false, snapshotAge: 0, fullSnapshotAge: 3, lastSnapshots: new Map(),
-    damageScale: level.damage * diff.damage * band.damage * beginnerDamage, coinScale: level.coins * diff.coins,
-    slain: 0, won: false, lost: false, traps: [], zones: [], summons: [], shells: [], bursts: [], chests: []
+    damageScale: level.damage * diff.damage * band.damage * beginnerDamage * (streamerRaid ? STREAMER_RAID_DAMAGE : 1), coinScale: level.coins * diff.coins,
+    slain: 0, won: false, lost: false, dealt: 0, traps: [], trapKills: 0, zones: [], summons: [], shells: [], bursts: [], chests: []
   }
   indexEdges(s)
   if (!withEnemies) return s
@@ -714,12 +732,22 @@ function createSim(
   if (style.id === 'coast') s.coastTraps = createCoastTrapHost()
   const previous = sim
   sim = s
-  const healthScale = level.health * diff.health * band.health * beginnerHealth
+  const healthScale = level.health * diff.health * band.health * beginnerHealth * (streamerRaid ? 0.55 : 1)
   // Chapter IV reuses the Crypt map with event-only waves; earlier chapters retain the yard.
-  const roster = rising ? risingRoster(chapter) : rosterFor(style.id)
-  const stages = rising ? (chapter >= 4 ? risingCryptStages(crowd) : risingStages(risingAddsPerRaise(crowd))) : sizedStages(stagesFor(style.id), crowd)
+  // The Trial is the yard with the first chapter's master alone in it (src/shared/levels.ts TRIAL_LEVEL).
+  const trial = !rising && level.id === TRIAL_LEVEL.id
+  // The Long Night's chapter, when this is one of its maps; in its last, Krampus himself holds the gorge.
+  const quest = !rising && style.floorTraps ? QUEST_CHAPTERS[chapter - 1] : undefined
+  const roster = rising ? risingRoster(chapter) : trial ? risingRoster(1) : quest?.finale ? { ...rosterFor(style.id), boss: QUEST_KRAMPUS } : rosterFor(style.id)
+  const stages = streamerRaid ? streamerRaidStages(crowd) : rising ? (chapter >= 4 ? risingCryptStages(crowd) : risingStages(risingAddsPerRaise(crowd))) : trial ? trialStages() : sizedStages(stagesFor(style.id), crowd)
   if (stages) {
     spawnGauntlet(s, stages, roster, healthScale, diff.extra + band.extra)
+    if (streamerRaid) for (const enemy of s.enemies) {
+      if (enemy.boss) enemy.health = enemy.maxHealth = streamerRaidBossHealth(crowd)
+    }
+    if (trial) for (const enemy of s.enemies) {
+      if (enemy.boss) enemy.health = enemy.maxHealth = TRIAL_BOSS_HEALTH
+    }
     sim = previous ?? s
     return s
   }
@@ -751,7 +779,31 @@ function createSim(
         const c = cellCenter(style, tx, ty)
         s.traps.push({ x: c.x, z: c.z, radius: 1.15, damage: Math.round(18 * s.damageScale), cool: 0 })
       }
+    } else if (style.floorTraps) {
+      // The Long Night's rune traps, in the order the clients build them (src/frostTraps.ts).
+      for (const [tx, ty] of room.traps) {
+        const c = cellCenter(style, tx, ty)
+        s.traps.push({ x: c.x, z: c.z, radius: FROST_TRAP.radius, damage: Math.round(FROST_TRAP.damage * s.damageScale), cool: 0, snare: true })
+      }
     }
+  }
+  // The Long Night: raiders lying in wait at each captive's camp, asleep and unseen until that captive is freed
+  // (questAmbush). Last in the list, so everyone else keeps their index.
+  if (quest) {
+    questCamps(dungeon.rooms.filter((r) => r.kind === 'combat'), quest.captives.length).forEach((room, captive) => {
+      const c = cellCenter(style, room.x + (room.w - 1) / 2, room.y + (room.h - 1) / 2)
+      ;[roster.striker, roster.scout, roster.guard].slice(0, QUEST_AMBUSH).forEach((archetype, j) => {
+        const x = c.x + (j % 2 === 0 ? -2.4 : 2.4)
+        const z = c.z + 2.6
+        const on = simFloor(x, z)
+        const e = spawnEnemy({ position: Vector3.create(on ? x : c.x, simFloorY(), on ? z : c.z), facing: Math.PI }, archetype, false)
+        e.maxHealth = Math.round(archetype.health * healthScale)
+        e.health = e.maxHealth
+        e.asleep = true
+        e.ambush = captive
+        s.enemies.push(e)
+      })
+    })
   }
   sim = previous ?? s
   return s
@@ -1211,6 +1263,11 @@ function wake(e: Enemy) {
   if (!e.asleep) return
   e.asleep = false
   if (isHeadless()) return
+  if (e.ambush >= 0) {
+    // Out of the drifts where they lay.
+    fxMagicBurst(Vector3.create(e.position.x, e.position.y + 0.8, e.position.z), Color4.create(0.85, 0.93, 1, 1), 1.2)
+    fxSound('snow_thud', 0.6)
+  }
   if (e.loading === 'ready') {
     show(e, true)
     playMotion(e, e.boss || e.archetype.kind === 'tentacle' ? 'menace_enter' : 'combat_idle', true)
@@ -1374,7 +1431,7 @@ function spawnEnemy(home: CombatPose, archetype: Archetype, boss: boolean, defer
     ring: createDecal('ring'), ritual: boss ? createDecal('ritual') : undefined, hostile: createDecal('ring'),
     hitStop: 0, announced: false, stillSeconds: 0,
     bossBrain: boss ? createBossBrain() : undefined, hyperArmor: false, interruptReady: 0, rollSeconds: 0, rollDir: 1,
-    provoked: 0, strayed: false, asleep: false, stage: -1, wave: -1,
+    provoked: 0, strayed: false, asleep: false, ambush: -1, stage: -1, wave: -1,
     shots: [], castTimer: 0, fuse: -1, exploded: false, hellfireIn: HELLFIRE_EVERY * 0.6,
     gun: -1, lives: 1, holdsPost: false, warden: false, avengeAt: 0, cheerUntil: 0, cheerNext: 0, tentUp: 0, tentTarget: 0, tentClipUntil: 0
   }
@@ -1567,9 +1624,25 @@ function stepSim(dt: number, fighters: NetFighter[], local: ReturnType<typeof ge
   }
 
   if (isHost() && sim.traps.length && sim.graceSeconds === 0) {
-    for (const trap of sim.traps) {
+    for (const [index, trap] of sim.traps.entries()) {
       trap.cool = Math.max(0, trap.cool - dt)
       if (trap.cool > 0) continue
+      if (trap.snare) {
+        // A rune trap: an enemy stepping onto it springs it, and it takes whoever stands in its reach, heroes included.
+        const within = (p: Vector3, reach: number) => (p.x - trap.x) ** 2 + (p.z - trap.z) ** 2 <= reach * reach
+        if (!enemies.some((e) => !e.dead && !e.asleep && within(e.position, FROST_TRAP.trigger))) continue
+        trap.cool = FROST_TRAP.cool
+        for (const e of [...enemies]) {
+          if (e.dead || e.asleep || !within(e.position, trap.radius)) continue
+          hurtEnemy(e, Math.max(1, Math.round(e.maxHealth * (e.boss ? FROST_TRAP.bossShare : FROST_TRAP.share))))
+          if (e.dead) sim.trapKills++
+        }
+        for (const fighter of fighters) {
+          if (fighter.health > 0 && within(fighter.position, trap.radius)) strikeFighter(fighter, trap.damage, 0.35, fighter.facing)
+        }
+        emitEnemyFx({ kind: 'snare', i: -1, j: index, x: trap.x, y: simFloorY(), z: trap.z, tx: 0, ty: 0, tz: 0, r: sim.trapKills })
+        continue
+      }
       for (const fighter of fighters) {
         if (fighter.health <= 0) continue
         const dx = fighter.position.x - trap.x
@@ -2435,6 +2508,24 @@ function presentEnemyFx(fx: EnemyFxNet) {
       }
       return
     }
+    // What a forged copy's stars unlock (src/shared/specials.ts): Echo's second number (and what
+    // Wrath took from each body it reached), Wrath's blast, and the moment Undying kept a hero up.
+    case 'echo':
+      fxNumber(at, `${fx.j}`, 'heavy')
+      if (fx.r > 0) fxSound('hit_heavy', 0.6)
+      return
+    case 'wrath': {
+      const floor = Vector3.create(fx.x, simFloorY(), fx.z)
+      fxSlam(floor, fx.r)
+      fxMagicBurst(Vector3.create(fx.x, fx.y + 1, fx.z), Color4.create(1, 0.27, 0.3, 1), 1.6)
+      fxSound('explosion', 0.6)
+      return
+    }
+    case 'undying':
+      fxMagicBurst(at, Color4.create(1, 0.85, 0.3, 1), 1.6)
+      fxNumber(Vector3.create(at.x, at.y + 0.9, at.z), 'Undying', 'note')
+      fxSound('reveal', 0.9)
+      return
     case 'fuse':
       fxMagicBurst(at, Color4.create(1, 0.6, 0.2, 1), 0.35)
       fxSound('fire_flare', 0.45)
@@ -2523,6 +2614,13 @@ function presentEnemyFx(fx: EnemyFxNet) {
     }
     case 'chest':
       presentChestOpen(fx.i, at)
+      return
+    case 'ambush':
+      presentFrostAmbush()
+      return
+    case 'snare':
+      // One of the Long Night's rune traps sprang (src/frostTraps.ts); `r` is the run's tally of what they have finished.
+      presentFrostTrap(fx.j, fx.r)
       return
     case 'avenge': {
       // The boss over one of his own: a roar, an ember burst, and the word (with the guns, on the Coast).
@@ -3267,6 +3365,55 @@ function hostMight(id: string, cid: string | undefined): number {
     armorBonuses(heroLoadout(id), heroArmorRankOf(id), heroArmorLevelOf(id), heroArmorAffixOf(id)).might
 }
 
+// --- what a forged copy's stars unlock (src/shared/specials.ts) --------------------------
+
+/** How far the hero's weapon has climbed, as their synced body declares it. */
+function weaponStep(id: string): number {
+  return specialStep(heroWeaponRank(id), heroWeaponLevel(id))
+}
+
+/** What the weapon's specials add to a blow on this body: Executioner on the nearly dead, Giantslayer on elites and bosses. A training target earns neither. */
+function specialMight(step: number, target: StrikeTarget): number {
+  const e = target as Partial<Enemy>
+  if (e.health === undefined || e.maxHealth === undefined) return 1
+  let might = 1
+  if (step >= SPECIAL_STEPS[0] && e.health < e.maxHealth * EXECUTIONER.below) might *= EXECUTIONER.might
+  if (step >= SPECIAL_STEPS[1] && (e.boss || e.archetype?.role === 'elite')) might *= GIANTSLAYER
+  return might
+}
+
+const echoCount = new Map<string, number>()
+
+/** Echo: whether this is the hero's fifth blow since the last that struck twice. */
+function echoLands(id: string): boolean {
+  const n = (echoCount.get(id) ?? 0) + 1
+  echoCount.set(id, n % ECHO.every)
+  return n >= ECHO.every
+}
+
+/**
+ * A hero's blow of `damage` killed this body. Their armor's Bloodthirst heals
+ * them, and a Mythic weapon's Wrath carries the blow to everything near (those
+ * it kills pay their loot, but set off no further blast).
+ */
+function slay(e: Enemy, owner: string, step: number, damage: number) {
+  kill(e)
+  // A boss with falls left in him rallied instead.
+  if (!e.dead || !isHost() || !sim) return
+  const thirst = armorSpecialPieces(heroLoadout(owner), heroArmorRankOf(owner), heroArmorLevelOf(owner)).bloodthirst
+  if (thirst > 0) healHero(owner, heroMaxHealth(owner) * BLOODTHIRST * thirst)
+  if (step < MYTHIC_STEP) return
+  emitEnemyFx({ kind: 'wrath', i: enemyIndex(e), j: -1, x: e.position.x, y: e.position.y, z: e.position.z, tx: 0, ty: 0, tz: 0, r: WRATH_RADIUS })
+  for (const other of sim.enemies) {
+    if (other === e || other.dead || other.asleep || other.loading !== 'ready' || other.returningHome) continue
+    if (combatDistance(e, other) > WRATH_RADIUS || Math.abs(other.position.y - e.position.y) > COMBAT_RULES.maximumVerticalReach) continue
+    other.engaged = true
+    other.health = Math.max(0, other.health - risingDamage(other, damage))
+    emitEnemyFx({ kind: 'echo', i: enemyIndex(other), j: damage, x: other.position.x, y: other.position.y + 2.1 * other.archetype.scale, z: other.position.z, tx: 0, ty: 0, tz: 0, r: 0 })
+    if (other.health === 0) kill(other)
+  }
+}
+
 /** The local hero's weapon, for the numbers it shows and the hits it hosts. */
 function localWeapon(): WeaponModifiers {
   return weaponStats(getPlayerWeapon())
@@ -3326,15 +3473,20 @@ function applyPlayerHit(
   const guarded = e.blocking && facesCombatant(e, attacker, 0.1)
   const hit = resolveCombatHit(motion, guarded, context.finisher, context.weapon)
   const armored = e.hyperArmor && !context.finisher && !heavy
-  const dealt = withMight(hit.damage, context.might)
+  const owner = context.owner ?? localAddress()
+  const step = weaponStep(owner)
+  const dealt = withMight(hit.damage, context.might * specialMight(step, e))
   const warded = e.archetype.kind !== 'totem' && nearestTotem(e) !== undefined
   const damage = armored ? Math.max(1, Math.round(dealt * 0.55)) : warded ? Math.max(1, Math.round(dealt * TOTEM_WARD)) : dealt
-  const birdDamage=motion==='bow_shoot'||motion==='bow_volley'?consumeHunterMark(context.owner??localAddress(),e,context.weapon,context.might):0
-  e.health = Math.max(0, e.health - risingDamage(e, damage + birdDamage))
+  const birdDamage=motion==='bow_shoot'||motion==='bow_volley'?consumeHunterMark(owner,e,context.weapon,context.might):0
+  // Echo: every fifth blow that lands strikes again for a share of itself.
+  const echo = step >= SPECIAL_STEPS[2] && damage > 0 && echoLands(owner) ? Math.max(1, Math.round(damage * ECHO.share)) : 0
+  e.health = Math.max(0, e.health - risingDamage(e, damage + birdDamage + echo))
+  if (echo) emitEnemyFx({ kind: 'echo', i: enemyIndex(e), j: echo, x: e.position.x, y: e.position.y + 2.1 * e.archetype.scale, z: e.position.z, tx: 0, ty: 0, tz: 0, r: 1 })
   // The clash carries: anyone idle within earshot turns toward it (the heavy blows further).
   hearNoise(attacker, heavy || context.finisher ? HEAR_RANGE * 1.3 : HEAR_RANGE, e)
   if (e.health === 0) {
-    kill(e)
+    slay(e, owner, step, damage)
     return
   }
   if (!e.archetype.raidBoss) {
@@ -3382,7 +3534,7 @@ function presentPlayerStrike(
   const guarded = e.blocking && facesCombatant(e, attacker, 0.1)
   const hit = context.skill ? skillHit(context.skill, guarded, localWeapon()) : resolveCombatHit(motion, guarded, context.finisher, localWeapon())
   // A cleave's second body takes its share of the blow (combatActions MELEE).
-  hit.damage = withMight(hit.damage, localMight() * (context.share ?? 1))
+  hit.damage = withMight(hit.damage, localMight() * (context.share ?? 1) * specialMight(weaponStep(localAddress()), e))
   // A sword meets the body between the two; a projectile where it landed.
   const contact = at ? Vector3.clone(at) : Vector3.create(
     (attacker.position.x + e.position.x) / 2, e.position.y + 1.15 * e.archetype.scale, (attacker.position.z + e.position.z) / 2)
@@ -3492,7 +3644,7 @@ function castSkill(def: SkillDef, attacker: CombatPose) {
     case 'drain': {
       const at = zoneAim(attacker, e.aimRange, def.id)
       publishSkillCast(def.id, at.x, at.z, attacker.facing)
-      presentDrain(def, at, true)
+      presentDrain(def, at, true, localAddress())
       break
     }
     case 'summon':
@@ -3580,14 +3732,15 @@ function shootWithSkill(def: SkillDef, e: Extract<SkillDef['effect'], { kind: 's
   const chained = new Set<number>()
   const fanHits = new Set<number>()
   launchShot({
-    origin, yaw, pitch, profile, skillId: (def.cls==='bow'||def.cls==='magic')?def.id:undefined, motion: def.motion as HeroAttackMotion, finisher: false,
+    origin, yaw, pitch, profile, skillId: (def.cls==='bow'||def.cls==='magic'||def.cls==='grave')?def.id:undefined, motion: def.motion as HeroAttackMotion, finisher: false,
     onHit: (t, at) => {
       if (simAtLaunch !== clientSim || !clientSim || clientSim.paused || defeated) return
       sim = clientSim
       if(def.id==='scatterburst'){if(fanHits.has(t.index))return;fanHits.add(t.index)}
       landSkillShot(def, t, at, attacker)
       if (e.variant === 'chain' && !chained.size) {
-        def.id==='thunder_chain'?thunderArc(origin,at):chainLightning(origin,at)
+        // The Wailing Host's skull flew here itself; the others draw the bolt that carried them.
+        if(def.cls!=='grave'){def.id==='thunder_chain'?thunderArc(origin,at):chainLightning(origin,at);fxSound('lightning_zap',.45)}
         chained.add(t.index)
         chainFrom(def, e, t, at, attacker, chained)
       }
@@ -3600,6 +3753,7 @@ function shootWithSkill(def: SkillDef, e: Extract<SkillDef['effect'], { kind: 's
 function landSkillShot(def: SkillDef, t: ProjectileTarget, at: Vector3, attacker: CombatPose) {
   if (!sim) return
   if(def.cls==='magic')strikerFx(def.id,at,def.effect.kind==='shot'?(def.effect.radius??.6):.6,.5)
+  if(def.cls==='grave')graveSouls(Vector3.create(at.x,at.y-1,at.z),.9,3,'burst',.6,.36)
   const shooter = getPlayerCombatPose() ?? attacker
   if (t.index < 0) {
     const dummy = trainingTargets()[trainingIndex(t.index)]
@@ -3637,7 +3791,8 @@ function chainFrom(
     if (!best) break
     hit.add(best.index)
     const to = Vector3.create(best.position.x, best.position.y + Math.min(1.2, best.height * 0.6), best.position.z)
-    def.id==='thunder_chain'?thunderArc(lastAt,to,(n+1)*.07):fxChainArc(lastAt,to)
+    if(def.cls==='grave'){graveChain(lastAt,to,n*.09);if(n%2===0)fxSound('ghost_wail',.3)}
+    else{def.id==='thunder_chain'?thunderArc(lastAt,to,(n+1)*.07):fxChainArc(lastAt,to);if(n%2===1)fxSound('lightning_zap',.3)}
     landSkillShot(def, best, to, attacker)
     last = best
     lastAt = to
@@ -3682,10 +3837,12 @@ function applySkillHit(attacker: CombatPose, e: Enemy, def: SkillDef, context: {
   // Skills carry a heavy's weight: hyper armour does not blunt them.
   const owner=context.owner??localAddress()
   const birdDamage=def.cls==='bow'&&def.effect.kind==='shot'&&def.id!=='deadeye'?consumeHunterMark(owner,e,context.weapon,context.might):0
-  e.health = Math.max(0, e.health - risingDamage(e, withMight(hit.damage, context.might) + birdDamage))
+  const step = weaponStep(owner)
+  const dealt = withMight(hit.damage, context.might * specialMight(step, e))
+  e.health = Math.max(0, e.health - risingDamage(e, dealt + birdDamage))
   if(def.id==='deadeye'&&e.health>0)setHunterMark(owner,e)
   if (e.health === 0) {
-    kill(e)
+    slay(e, owner, step, dealt)
     return
   }
   const committed = e.swing?.motion === 'leap' || e.rollSeconds > 0
@@ -3957,13 +4114,13 @@ type ZoneFx = {
   ticked: number
   /** Ours: the blows on training targets (the yard's dummies, the Colossus) are delivered here. */
   mine: boolean
+  /** A drain's caster: the souls it takes are flown to them. */
+  owner?: string
 }
 const zoneFx: ZoneFx[] = []
 
 function clearZoneFx() {
-  clearVanguardFx()
   clearScoutFx()
-  clearStrikerFx()
   clearHunterBirds()
   clearGroundFractures()
   clearHeavenbreakerLightning()
@@ -3972,7 +4129,7 @@ function clearZoneFx() {
   for (const aura of buffAuras) destroyDecal(aura.decal)
   buffAuras.length = 0
   clearStrikerBuffSymbols()
-  clearStrikerCoreFx(); clearBerserkerFx()
+  clearStrikerCoreFx(); clearBerserkerFx(); clearGraveFx()
   lineFx.length = 0
   for(const blade of vanguardBladeFx)engine.removeEntity(blade.entity)
   vanguardBladeFx.length=0
@@ -3986,7 +4143,7 @@ function presentSkillCast(id: string, def: SkillDef, at: Vector3, yaw: number) {
   presentVanguardStrike(def,heroPosition(id)??at,yaw)
   if (def.effect.kind === 'zone') presentZone(def, at, false)
   else if (def.effect.kind === 'aura') presentAura(def, heroPosition(id) ?? at,id)
-  else if (def.effect.kind === 'drain') presentDrain(def, at, false)
+  else if (def.effect.kind === 'drain') presentDrain(def, at, false, id)
   else if (def.effect.kind === 'line') {
     const from = heroPosition(id) ?? at
     presentLine(def, from, yaw)
@@ -3999,6 +4156,12 @@ function presentVanguardStrike(def:SkillDef,at:Vector3,yaw:number){
  if(def.id==='lunge')vanguardFx('thrust',at,3,yaw,.3)
  if(def.id==='whirlwind')vanguardFx('sweep',at,2.7,yaw,.5)
  if(def.id==='crushing_blow')vanguardFx('impact',Vector3.create(at.x+Math.sin(yaw)*1.8,at.y,at.z+Math.cos(yaw)*1.8),1.2,yaw,.4)
+ if(def.cls==='blade'&&def.effect.kind==='shot')fxSound('blade_ring',.5)
+ if(def.id==='reaping_arc'&&def.effect.kind==='strike'){graveSlash(at,yaw,def.effect.range,def.effect.arc);fxSound('scythe_sweep',.65)}
+ // The class's own sigil flares under whoever cast: wider and longer for a cry or a ward.
+ if(isFxClass(def.cls))classSigil(def.cls,at,def.effect.kind==='aura'?1.7:1.25,def.effect.kind==='aura'?1.6:.7,def.effect.kind==='aura'?60:140)
+ if(def.cls==='heavy'&&def.effect.kind==='strike')fxSound('axe_cleave',.55)
+ if(def.id==='crushing_blow'){classEruption(Vector3.create(at.x+Math.sin(yaw)*1.8,at.y,at.z+Math.cos(yaw)*1.8),.8,4,1,GOLD,1);fxSound('earth_shatter',.6)}
 }
 
 function skillColor(def: SkillDef): Color4 {
@@ -4008,15 +4171,20 @@ function skillColor(def: SkillDef): Color4 {
 function presentZone(def: SkillDef, at: Vector3, mine: boolean) {
   if (def.effect.kind !== 'zone') return
   if(def.id==='meteor_strike')meteorFall(at,ZONE_TELEGRAPH)
+  if(def.id==='tombfall')graveTombFall(at,ZONE_TELEGRAPH)
+  if(def.id==='bone_prison')graveSigil(at,def.effect.radius,ZONE_TELEGRAPH+def.effect.seconds+.5,-30)
+  if(def.cls==='bow'||def.cls==='magic')classSigil(def.cls,at,def.effect.radius,ZONE_TELEGRAPH+def.effect.seconds+.5,def.cls==='bow'?18:-28,undefined,def.id==='meteor_strike'||def.id==='fire_circle'?FIRE:def.id==='frost_nova'?FROST:undefined)
+  if(def.cls==='bow')fxSound('arrow_volley',.55)
   const decal = createDecal(def.id === 'fire_circle' ? 'crack' : def.effect.at === 'self' ? 'disc' : 'ring')
   zoneFx.push({ def, at: Vector3.clone(at), decal, age: 0, ticked: 0, mine })
   if(def.id==='heavenbreaker')spawnVanguardBlade(at,Math.PI/4,2.25,true,def.effect.seconds+0.6)
   if (def.effect.at === 'self') fxSound('slam', 0.8)
 }
 
-function presentDrain(def: SkillDef, at: Vector3, mine: boolean) {
+function presentDrain(def: SkillDef, at: Vector3, mine: boolean, owner: string) {
   if (def.effect.kind !== 'drain') return
-  zoneFx.push({ def, at: Vector3.clone(at), decal: createDecal('ring'), age: 0, ticked: 0, mine })
+  zoneFx.push({ def, at: Vector3.clone(at), decal: createDecal('ring'), age: 0, ticked: 0, mine, owner })
+  graveSigil(at, def.effect.radius, ZONE_TELEGRAPH + def.effect.seconds + 0.6, -36)
 }
 
 const vanguardBladeFx: Array<{entity:Entity;at:Vector3;age:number;yaw:number;scale:number;fall:boolean;hold:number}>=[]
@@ -4059,9 +4227,21 @@ function tickLineFx(dt: number) {
     while (line.next < count && line.age >= (line.next / Math.max(1, count - 1)) * e.seconds) {
       const distance = e.spacing * (line.next + 1)
       const at = Vector3.create(line.at.x + Math.sin(line.yaw) * distance, line.at.y, line.at.z + Math.cos(line.yaw) * distance)
-      if(line.def.id==='earthsplitter')vanguardFx('chevron',at,e.radius,line.yaw,.5)
-      else fxSlam(at, e.radius * 0.75)
-      fxMagicBurst(Vector3.add(at, Vector3.create(0, 0.35, 0)), skillColor(line.def), e.radius * 0.6)
+      if(line.def.id==='earthsplitter'){classRock(at,e.radius*.85,line.yaw,GOLD);if(line.next%2===0)fxSound('earth_shatter',.45)}
+      else if (line.def.cls === 'grave') {
+        // Bone through the floor, each cluster leaning the way the row runs.
+        const tall = line.def.id === 'ossuary_path'
+        graveSpikes(at, e.radius * 1.8, line.yaw, tall ? 1.35 : 1.05, 14)
+        fxMagicBurst(Vector3.add(at, Vector3.create(0, 0.3, 0)), GRAVE_TEAL, e.radius * 0.7)
+        if (line.next % 2 === 0) {
+          fxSound('bone_erupt', tall ? 0.5 : 0.4)
+          if (tall) graveSouls(at, e.radius * 0.6, 2, 'rise', 0.9, 0.42)
+        }
+      } else {
+        fxSlam(at, e.radius * 0.75)
+        if (isFxClass(line.def.cls)) classRock(at, e.radius * 0.85, line.yaw, classPalette(line.def.cls))
+      }
+      if (line.def.cls !== 'grave') fxMagicBurst(Vector3.add(at, Vector3.create(0, 0.35, 0)), skillColor(line.def), e.radius * 0.6)
       line.next++
     }
     if (line.age >= e.seconds + 0.4) lineFx.splice(i, 1)
@@ -4074,6 +4254,8 @@ type SummonFx = {
   left: number
   age: number
   slot: number
+  /** How many rose with it: where it stands in the ring round its owner. */
+  count: number
   attackIn: number
   motion: EquipmentMotion
 }
@@ -4096,10 +4278,15 @@ function presentSummons(def: SkillDef, owner: string) {
     })
     setEquipmentAvatar(entity, 'dk-skeleton', { ...DEFAULT_LOADOUTS.vanguard, weapon: 'dk-sword-03' }, false)
     setEquipmentMotion(entity, 'idle')
-    summonFx.push({ owner, entity, left: def.effect.seconds, age: 0, slot, attackIn: 0.5 + slot * 0.2, motion: 'idle' })
-    fxMagicBurst(Vector3.create(at.x + Math.sin(angle) * 1.2, simFloorY() + 0.2, at.z + Math.cos(angle) * 1.2), skillColor(def), 0.7)
+    summonFx.push({ owner, entity, left: def.effect.seconds, age: 0, slot, count: def.effect.count, attackIn: 0.5 + slot * 0.2, motion: 'idle' })
+    // Each grave opens: the circle, the light out of it, and bone thrown up as the warrior climbs.
+    const grave = Vector3.create(at.x + Math.sin(angle) * 1.2, simFloorY(), at.z + Math.cos(angle) * 1.2)
+    graveSigil(grave, 0.95, 1.5, 70)
+    gravePillar(grave, 0.5, 2.6, 0.85)
+    graveSpikes(grave, 0.75, angle, 0.8)
+    fxMagicBurst(Vector3.create(grave.x, grave.y + 0.2, grave.z), skillColor(def), 0.7)
   }
-  fxSound('roar', 0.45)
+  fxSound('raise_dead', 0.7)
 }
 
 function destroySummonFx(index: number) {
@@ -4145,7 +4332,7 @@ function tickSummonFx(dt: number) {
         target = enemy
       }
     }
-    const angle = (summon.slot / 3) * Math.PI * 2
+    const angle = (summon.slot / summon.count) * Math.PI * 2
     const goal = target?.position ?? Vector3.create(owner.x + Math.sin(angle) * 1.4, simFloorY(), owner.z + Math.cos(angle) * 1.4)
     const dx = goal.x - transform.position.x
     const dz = goal.z - transform.position.z
@@ -4168,8 +4355,15 @@ function presentTransformation(def: SkillDef, id: string, at: Vector3) {
   const e = def.effect
   const seconds = pvpActive() ? Math.min(12, e.seconds) : e.seconds
   fxMagicBurst(Vector3.create(at.x, at.y + 1, at.z), skillColor(def), 1.8)
-  fxSlam(Vector3.create(at.x, simFloorY(), at.z), 2.2)
+  const floor = Vector3.create(at.x, simFloorY(), at.z)
+  fxSlam(floor, 2.2)
+  // The pact paid: every soul nearby is pulled in, and the Demon stands up out of the light.
+  graveSigil(floor, 3, 1.9, 80)
+  graveSouls(floor, 3.2, 10, 'inward', 1, 0.55)
+  gravePillar(floor, 1.5, 5.5, 1.2)
+  graveShock(floor, 4.5, 0.65)
   fxSound('roar', 0.9)
+  fxSound('dark_chant', 0.7)
   if (id === localAddress()) beginPlayerDemonForm(seconds, e.scale)
   else presentRemoteDemonForm(id, seconds, e.scale)
 }
@@ -4212,18 +4406,44 @@ function zoneTickFx(z: ZoneFx) {
   if (e.kind !== 'zone' && e.kind !== 'drain') return
   const c = skillColor(z.def)
   if (e.kind === 'drain') {
-    for (let n = 0; n < 7; n++) {
-      const a = Math.random() * Math.PI * 2
-      const r = Math.random() * e.radius
-      fxMagicBurst(Vector3.create(z.at.x + Math.sin(a) * r, z.at.y + 0.25, z.at.z + Math.cos(a) * r), c, 0.45)
-    }
-    fxSound('heal', 0.35)
+    // Every pulse drags the circle's souls into its middle; what it took from the living flies to the caster.
+    const wide = z.def.id === 'soul_harvest'
+    graveSouls(z.at, e.radius, wide ? 9 : 6, 'inward', 1, wide ? 0.55 : 0.46)
+    graveShock(z.at, e.radius, 0.4)
+    fxMagicBurst(Vector3.add(z.at, Vector3.create(0, 0.9, 0)), c, e.radius * 0.3)
+    const owner = z.owner
+    const fed = !!clientSim && clientSim.enemies.some((enemy) => enemy.loading === 'ready' && !enemy.dead && !enemy.asleep &&
+      Math.hypot(enemy.position.x - z.at.x, enemy.position.z - z.at.z) <= e.radius + 0.45 * enemy.archetype.scale)
+    if (owner && fed) graveSoulStream(z.at, () => owner === localAddress() ? getPlayerCombatPose()?.position : heroPosition(owner), wide ? 5 : 3)
+    fxSound('soul_drain', z.ticked === 0 ? 0.6 : 0.32)
   } else switch (z.def.id) {
+    case 'bone_prison':
+      if (z.ticked === 0) graveCage(z.at, e.radius, e.seconds + 0.7)
+      graveShock(z.at, e.radius, 0.4)
+      graveSpikes(z.at, e.radius * 0.6, undefined, 0.7)
+      fxSound('bone_erupt', z.ticked === 0 ? 0.7 : 0.45)
+      break
+    case 'tombfall':
+      graveTombImpact(z.at, e.radius)
+      fxSound('tomb_slam', 0.95)
+      break
+    case 'requiem':
+      if (z.ticked === 0) {
+        graveRequiem(z.at, e.radius, e.seconds + 0.5)
+        fxSound('tomb_slam', 1)
+        fxSound('bell', 0.5)
+      } else {
+        fxSound('bone_erupt', 0.4)
+        if (z.ticked % 3 === 0) fxSound('ghost_wail', 0.3)
+      }
+      graveRequiemPulse(z.at, e.radius, z.ticked === 0)
+      break
     case 'steel_tempest':
       vanguardFx('sweep',z.at,e.radius,0,.7,true)
       for(let n=0;n<3;n++)spawnVanguardBlade(z.at,n*Math.PI*2/3,1.5)
       fxMagicBurst(Vector3.add(z.at,Vector3.create(0,1,0)),c,e.radius*.4)
-      fxSound('swing_heavy',.5)
+      classShock(z.at,e.radius,GOLD,.4)
+      fxSound('blade_ring',.5)
       break
     case 'heavenbreaker':
       if(z.ticked>0&&clientSim){
@@ -4239,6 +4459,9 @@ function zoneTickFx(z: ZoneFx) {
       if(z.ticked===0){
         groundFracture(z.at,e.radius*.25,e.seconds+.6)
         fxMagicBurst(Vector3.add(z.at,Vector3.create(0,.7,0)),c,2.8)
+        classShock(z.at,e.radius,GOLD,.7)
+        classEruption(z.at,e.radius*.4,7,1.8,GOLD,1.6)
+        fxSound('earth_shatter',.8)
         fxSound('slam',1)
       }else{
         fxMagicBurst(Vector3.add(z.at,Vector3.create(0,.3,0)),c,.9)
@@ -4249,6 +4472,9 @@ function zoneTickFx(z: ZoneFx) {
       vanguardFx('ring',z.at,e.radius,0,.55)
       vanguardFx('impact',z.at,1.4,0,.35)
       fxMagicBurst(Vector3.add(z.at,Vector3.create(0,.4,0)),c,1.2)
+      classEruption(z.at,e.radius*.6,6,1.3,GOLD)
+      fxSound('earth_shatter',.7)
+      fxSound('lightning_zap',.45)
       fxSound('slam',.75)
       break
     case 'ground_slam':
@@ -4256,7 +4482,9 @@ function zoneTickFx(z: ZoneFx) {
     case 'seismic_crash':
     case 'worldbreaker':
       berserkerWeapon(z.at,berserkerTier(z.def.level),.7)
-      berserkerSlam(z.at,e.radius,berserkerTier(z.def.level))
+      classShock(z.at,e.radius,CRIMSON)
+      classEruption(z.at,e.radius*.6,5+berserkerTier(z.def.level),1.1+berserkerTier(z.def.level)*.25,CRIMSON)
+      fxSound('earth_shatter',.75)
       fxSound('slam',.75)
       break
     case 'pinning_volley':
@@ -4265,26 +4493,33 @@ function zoneTickFx(z: ZoneFx) {
     case 'arrow_rain': {
       scoutFx(z.def.id,z.at,e.radius,z.def.id==='pinning_volley'?1.1:.75,z.ticked)
       if(z.def.id==='skybreaker'&&z.ticked===0)scoutFx('skybow',z.at,1,e.seconds+.1)
+      if(z.ticked===0||z.def.id==='skybreaker')classShock(z.at,e.radius,GREEN,.45)
       fxSound(z.def.id==='skybreaker'&&z.ticked===0?'slam':'bow',z.def.id==='skybreaker'?.65:.3)
       break
     }
     case 'meteor_strike':
       meteorExplosion(z.at,e.radius)
-      fxSound('slam',.9)
+      classShock(z.at,e.radius,FIRE,.55)
+      classEruption(z.at,e.radius*.55,6,1.4,FIRE)
+      fxSound('earth_shatter',.6)
+      fxSound('explosion',.9)
       break
     case 'frost_nova':
       if(z.ticked===0)frozenGround(z.at,e.radius,e.seconds)
       winterImpact(z.at,e.radius)
-      fxSound('swing_heavy',.45)
+      classShock(z.at,e.radius,FROST,.45)
+      fxSound('ice_shatter',.5)
       break
     case 'winterfall':
     case 'cataclysm':
       if(z.ticked===0)cataclysmStorm(z.at,e.radius,e.seconds)
       cataclysmPulse(z.at,e.radius,z.ticked===0)
-      fxSound('slam',.6)
+      classShock(z.at,e.radius,VIOLET,z.ticked===0?.7:.45)
+      if(z.ticked===0)classEruption(z.at,e.radius*.5,6,1.7,VIOLET,1.8,true)
+      fxSound(z.ticked===0?'explosion':'slam',z.ticked===0?.85:.6)
       break
     case 'fire_circle':
-      if(z.ticked===0)fireRing(z.at,e.radius,e.seconds)
+      if(z.ticked===0){fireRing(z.at,e.radius,e.seconds);classShock(z.at,e.radius,FIRE)}
       for (let n = 0; n < 6; n++) {
         const a = Math.random() * Math.PI * 2
         const r = Math.random() * e.radius
@@ -4313,45 +4548,75 @@ function zoneTickFx(z: ZoneFx) {
 function presentAura(def: SkillDef, at: Vector3,owner=localAddress()) {
   if (def.effect.kind !== 'aura') return
   const c = skillColor(def)
+  const floor=Vector3.create(at.x,simFloorY(),at.z)
   if(def.cls==='heavy'){
     if(def.effect.target==='party'){
-      berserkerSupport(at,berserkerTier(def.level))
+      classBanner(floor,CRIMSON)
+      classShock(floor,def.effect.radius,CRIMSON,.7)
       for(const id of partyNear(owner,def.effect.radius)){
         const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id)
         const pos=follow();if(pos&&def.effect.heal>0)healingPlus(pos,follow)
       }
     }
-    fxSound(def.effect.heal>0?'heal':'roar',.6)
+    if(def.effect.target!=='party')classPillar(floor,CRIMSON)
+    fxSound(def.effect.heal>0?'heal':'rage_roar',.65)
     return
   }
   if(def.cls==='blade'){
+    const ward=def.id==='iron_ward'||def.id==='stand_together'
     const targets=def.effect.target==='party'?partyNear(owner,def.effect.radius):[owner]
     for(const id of targets){const pos=heroPosition(id)??(id===owner?at:undefined);if(!pos)continue
       if(def.id==='rallying_cry')vanguardFx('heal',pos,1,0,1.5)
-      else if(def.id==='iron_ward'||def.id==='stand_together')vanguardFx('shield',pos,2,0,1.5)
-      else vanguardFx('sword',pos,.85,0,1.2)
+      else if(ward){const follow=()=>heroHealth(id)<=0?undefined:id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);classShields(pos,Math.max(1.6,def.effect.seconds),follow)}
+      else classPillar(pos,GOLD)
     }
-    if(def.id==='champions_rally')vanguardFx('lion',at,1.7,0,1.5)
-    if(def.id==='war_cry'||def.id==='rally'||def.id==='champions_rally')vanguardFx('ring',at,2.5,0,.6)
-    fxSound(def.effect.heal>0?'heal':'roar',.65)
+    if(!ward)classBanner(floor,GOLD,def.id==='champions_rally'?4.2:3.4)
+    if(def.effect.target==='party')classShock(floor,def.effect.radius,GOLD,.7)
+    if(def.effect.target!=='party'&&!ward)classShock(floor,2.5,GOLD,.6)
+    fxSound(def.effect.heal>0?'heal':ward?'shield_raise':'war_horn',.65)
     return
   }
   if(def.cls==='bow'){
+    const pack=def.id==='pack_rally',wind=def.id==='sheltering_wind'
     const targets=def.effect.target==='party'?partyNear(owner,def.effect.radius):[owner]
     for(const id of targets){const pos=heroPosition(id)??(id===owner?at:undefined);if(!pos)continue
-      scoutFx(def.id,pos,1,def.id==='sheltering_wind'?2:1.4,0,()=>heroPosition(id))
+      if(pack){const follow=()=>heroHealth(id)<=0?undefined:id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);classWolf(pos,follow)}
+      else classPillar(pos,def.effect.heal>0?HEAL:wind?WIND:GREEN,wind?1.1:.6,2.8,wind?1.4:.8)
     }
-    fxSound(def.effect.heal>0?'heal':'roar',.5)
+    if(def.effect.target==='party')classShock(floor,def.effect.radius,GREEN,.7)
+    fxSound(def.effect.heal>0?'heal':pack?'wolf_howl':wind?'wind_gust':def.effect.target==='party'||def.id==='hunters_call'?'war_horn':'roar',pack?.65:.5)
+    return
+  }
+  if(def.cls==='grave'){
+    // A pact on the caster, or the dead sent to stand with everyone in reach.
+    const targets=def.effect.target==='party'?partyNear(owner,def.effect.radius):[owner]
+    const seconds=Math.max(1.6,def.effect.seconds)
+    for(const id of targets){
+      const follow=()=>heroHealth(id)<=0?undefined:id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id)
+      const pos=follow()??(id===owner?at:undefined);if(!pos)continue
+      if(def.id==='grave_shroud')graveShroud(pos,seconds,follow)
+      else graveOrbit(pos,seconds,follow,def.id==='dark_communion'?2:3)
+      gravePillar(pos,.6,2.8,.75)
+    }
+    const floor=Vector3.create(at.x,simFloorY(),at.z)
+    graveSigil(floor,def.effect.target==='party'?def.effect.radius*.45:1.7,1.7,def.id==='grave_shroud'?-40:50)
+    if(def.effect.target==='party')graveShock(floor,def.effect.radius,.7)
+    fxSound('dark_chant',.7)
     return
   }
   if(def.cls==='magic'){
     if(def.id==='mend'){mendPulse(at);fxSound('heal',.6);return}
     if(def.id==='renewal'){renewalAura(at,def.effect.radius);fxSound('heal',.65);return}
     if(def.id==='aurora'){for(const id of partyNear(owner,def.effect.radius)){const follow=()=>id===localAddress()?getPlayerCombatPose()?.position:heroPosition(id);const pos=follow();if(pos)auroraHeal(pos,follow)}fxSound('heal',.7);return}
-    if(def.id==='arcane_shield'||def.id==='spellweave'||def.id==='cinder_orb'||def.id==='winterfall'||def.id==='crystal_ward')return
+    if(def.id==='arcane_shield'||def.id==='spellweave'||def.id==='cinder_orb'||def.id==='winterfall'||def.id==='crystal_ward'){
+      if(def.id==='crystal_ward')classEruption(floor,1.5,6,1.2,VIOLET,2.6,true)
+      else classPillar(floor,def.id==='winterfall'?FROST:def.id==='cinder_orb'?FIRE:VIOLET)
+      fxSound(def.effect.heal>0?'heal':'arcane_cast',.55);return
+    }
     const targets=def.effect.target==='party'?(def.effect.wholeParty?[owner,...allFighters().filter(f=>f.address!==owner&&!!partyOf(owner)&&partyOf(f.address)===partyOf(owner)).map(f=>f.address)]:partyNear(owner,def.effect.radius)):[owner]
     for(const id of targets){const pos=heroPosition(id)??(id===owner?at:undefined);if(pos)strikerFx(def.id,pos,1,Math.max(1.6,def.effect.seconds),()=>heroPosition(id))}
-    fxSound(def.effect.heal>0?'heal':'roar',.6);return
+    if(def.effect.target==='party'&&def.effect.radius>0)classShock(floor,def.effect.radius,VIOLET,.7)
+    fxSound(def.effect.heal>0?'heal':'arcane_cast',.6);return
   }
   const chest = Vector3.create(at.x, at.y + 1.2, at.z)
   fxGlitter(chest, c)
@@ -4499,6 +4764,12 @@ function kill(e: Enemy) {
       // How rare the piece is follows the difficulty it fell on, not the map.
       if (armor) publishLoot(party, e.position.x + 0.4, e.position.z - 0.4, 0, 0, armor, e.boss, rollArmorRank(source, sim.diff.id), member.id, newGearUid())
     }
+    // Tomes, on Nightmare and Impossible: each hero's own, counted in `up`.
+    if (e.boss) {
+      const tomes = rollTomes(sim.diff.id)
+      if (tomes.tomes) publishLoot(party, e.position.x, e.position.z, 0, 0, TOME_ITEM, true, tomes.tomes, member.id)
+      if (tomes.mythic) publishLoot(party, e.position.x, e.position.z, 0, 0, MYTHIC_TOME_ITEM, true, tomes.mythic, member.id)
+    }
   }
   if (e.boss) sim.bossDropGiven = true
 }
@@ -4507,6 +4778,10 @@ function grantLoot(party: string, x: number, z: number, coin: number, heart: num
   if (!clientSim || party !== clientSim.party) return
   const origin = Vector3.create(x, simFloorY(), z)
   if (heart > 0) spawnLoot(origin, 'heart', heart)
+  if (item === TOME_ITEM || item === MYTHIC_TOME_ITEM) {
+    grantTomes(up, item === MYTHIC_TOME_ITEM)
+    return
+  }
   const gear = item ? getEquipmentItemOrNull(item) : undefined
   if (boss) {
     // The boss's reward is the run's prize: it goes straight to the hero where they stand.
@@ -4584,7 +4859,7 @@ function advanceSwing(e: Enemy, dt: number, target: NetFighter, fighters: NetFig
       return
     }
     const damage = Math.round(hit.damage * e.archetype.damageScale * (sim?.damageScale ?? 1))
-    strikeFighter(target, damage, hit.stagger, e.facing)
+    strikeFighter(target, damage, hit.stagger, e.facing, e)
   })
   if (e.swing === swing && finished) {
     e.swing = undefined
@@ -4601,6 +4876,7 @@ function slamRadiusOf(e: Enemy): number {
 
 /** Event-only shields cannot be bypassed by a large burst; anchors spawn once. */
 function risingDamage(e: Enemy, amount: number): number {
+  if (sim && e.boss && !e.asleep) sim.dealt += Math.min(amount, e.health)
   const stage = sim?.gauntlet?.stages[e.stage]
   if (!sim || sim.party !== RISING_PARTY || sim.style.id !== 'crypt' || !e.boss || (stage?.risingChapter ?? 0) < 3) return amount
   const anchors = sim.enemies.filter((other) => other.stage === e.stage && other.archetype.kind === 'totem')
@@ -4686,7 +4962,7 @@ function tickHellfire(e: Enemy, dt: number, fighters: NetFighter[]) {
       const dx = fighter.position.x - at.x
       const dz = fighter.position.z - at.z
       if (Math.sqrt(dx * dx + dz * dz) > HELLFIRE_RADIUS || Math.abs(fighter.position.y - at.y) > COMBAT_RULES.maximumVerticalReach) continue
-      strikeFighter(fighter, damage, 0.9, Math.atan2(dx, dz))
+      strikeFighter(fighter, damage, 0.9, Math.atan2(dx, dz), e)
     }
     e.hellfire = undefined
     e.hellfireIn = HELLFIRE_EVERY
@@ -5356,7 +5632,7 @@ function slam(e: Enemy, fighters: NetFighter[]) {
     const d = combatDistance(e, fighter)
     if (d > radius || Math.abs(fighter.position.y - e.position.y) > COMBAT_RULES.maximumVerticalReach) continue
     const towards = Math.atan2(fighter.position.x - e.position.x, fighter.position.z - e.position.z)
-    strikeFighter(fighter, damage, 0.9, towards)
+    strikeFighter(fighter, damage, 0.9, towards, e)
   }
 }
 
@@ -5365,11 +5641,12 @@ function slam(e: Enemy, fighters: NetFighter[]) {
  * hero's roll (`invulnerable`) is read from their last pose; the host decides
  * the dodge so every screen agrees, and broadcasts the outcome as `hitPlayer`.
  */
-function strikeFighter(target: NetFighter, damage: number, stagger: number, yaw: number) {
+function strikeFighter(target: NetFighter, damage: number, stagger: number, yaw: number, from?: Enemy) {
   if (!isHost()) return
   // Committed to a swing of a hand weapon: the blow lands softer (combatActions MELEE).
   const dealt = target.swinging ? Math.round(damage * MELEE.commitGuard) : damage
-  strikeHero(target.address, dealt, stagger, yaw, { dodged: target.invulnerable })
+  // Whose blow it was matters to the armor's Warden (src/shared/specials.ts).
+  strikeHero(target.address, dealt, stagger, yaw, { dodged: target.invulnerable, elite: !!from && (from.boss || from.archetype.role === 'elite') })
 }
 
 /** The enemy's blow was turned by a vanguard's guard: its swing is gone and it reels for a moment. */
@@ -5656,6 +5933,27 @@ function findRoute(from: { cx: number; cy: number }, to: { cx: number; cy: numbe
   const cells: Array<{ cx: number; cy: number }> = []
   for (let cur = goal; cur !== -1; cur = prev.get(cur) ?? -1) cells.push({ cx: cur % n, cy: Math.floor(cur / n) })
   return cells.reverse()
+}
+
+/** Client: how many enemies whose post is inside this patch of floor (world metres) are still alive. A captive of the Long Night is freed once their camp's guards are down (src/longNight.ts). */
+export function livingEnemiesIn(x0: number, z0: number, x1: number, z1: number): number {
+  if (!clientSim) return 0
+  return clientSim.enemies.filter((e) => !e.dead && e.ambush < 0 && e.home.position.x >= x0 && e.home.position.x <= x1 && e.home.position.z >= z0 && e.home.position.z <= z1).length
+}
+
+/** Host: a captive of the Long Night was freed (src/gravewatchServer.ts): the raiders lying in wait at that camp come out. Once for each captive in a run. */
+export function questAmbush(id: string, captive: number) {
+  if (!isHeadless()) return
+  const s = simFor(partyOf(id))
+  if (!s) return
+  const waiting = s.enemies.filter((e) => e.ambush === captive && e.asleep && !e.dead)
+  if (!waiting.length) return
+  const previous = sim
+  sim = s
+  for (const e of waiting) wake(e)
+  emitEnemyFx({ kind: 'ambush', i: -1, j: captive, x: waiting[0].position.x, y: simFloorY(), z: waiting[0].position.z, tx: 0, ty: 0, tz: 0, r: waiting.length })
+  sim = previous
+  console.log(`[Server] run ${s.party}: ambush at camp ${captive + 1}, ${waiting.length} raider(s)`)
 }
 
 function moveToward(e: Enemy, target: CombatPose, amount: number, stop: number) {

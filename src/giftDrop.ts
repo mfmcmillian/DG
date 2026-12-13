@@ -12,7 +12,6 @@ import { myPhase } from './party'
 import { askAfterChest } from './playtestFeedback'
 import { HUB } from './partyLookup'
 
-const CHEST_COUNT = 5
 const CLAIM_REACH = 2.6
 const HIDDEN = Vector3.create(0, -50, 0)
 const PROMPT_AT = Vector3.create(0, 1.55, 0)
@@ -62,7 +61,7 @@ function makeView(): ChestView {
 }
 
 function updateViews() {
-  while (views.length < CHEST_COUNT) views.push(makeView())
+  while (views.length < state.chests.length) views.push(makeView())
   const active = state.ends > Date.now()
   for (let i = 0; i < views.length; i++) {
     const chest = active ? state.chests[i] : undefined
@@ -140,6 +139,10 @@ export function initializeGiftDrop() {
       Transform.getMutable(views[i].glow).scale = Vector3.create(1.25 * scale, 0.04, 0.8 * scale)
     }
   })
+}
+
+export function startStreamerRaid() {
+  sendNet('giftDropAct', { action: 'startRaid', drop: 0, chest: -1 })
 }
 
 export function startGiftDrop() {

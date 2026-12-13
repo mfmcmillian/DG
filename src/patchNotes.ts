@@ -6,6 +6,14 @@
 export type PatchNote = { version: string; notes: string[] }
 
 export const PATCH_NOTES: PatchNote[] = [
+  { version: '2.11.69', notes: [
+    'The Krampus Trial, any hour: alone against Krampus for 90 seconds, and your damage is your score. Three scored tries a day, a weekly leaderboard for every class, and snowflakes for everyone who posts a score; first place also takes a Mythic Tome. Open Yuletide Slayer, the Rising tab.'
+  ] },
+  { version: '2.11.67', notes: [
+    'Sixteen advanced achievements, with six new profile frames and eight new titles: 250 and 500 clears, Impossible in every realm, Impossible alone, speed clears, and the masters of the Rising. Open your profile and look under Badges.',
+    'The Rising is dressed for Yuletide: snow, pines and Christmas trees in the Barrow Yard, and Krampus as its first master. Saturdays at 9:15 PM ET.',
+    'Vanguard, Berserker, Scout and Striker have new skill effects and sounds to match the Gravecaller.'
+  ] },
   { version: '2.11.2', notes: [
     'The Rising\'s Demon fights like a raid boss now: he holds his circle, his slam reaches as far as his arm, hellfire burns under anyone who stands off, and he raises the dead on a clock as well as when he is hurt.'
   ] },

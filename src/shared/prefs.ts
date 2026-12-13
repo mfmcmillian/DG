@@ -4,12 +4,18 @@
 
 export type Prefs = {
   camera?: unknown; camV?: unknown; dev?: unknown; nat?: unknown; open?: unknown; lang?: unknown; hints?: unknown; fresh?: unknown; lv?: unknown; gwIntro?: unknown; gcReveal?: unknown; mobileTap?: unknown
+  /** Camera shake on impacts: absent or 1 is on, 0 is the player's choice to go without. */
+  shake?: unknown
   /** Saved since the Blade class started on a plain sword (2.8.15); absent, the hero began with the Prism Saber and owns it. */
   ps?: unknown
   /** Saved since gear became copies in a bag (2.8.35); absent, `unlocks` and `ups` are converted into one. */
   bg?: unknown
   /** Bag expansions bought from the Quartermaster: [weapon, armor]. */
   bagx?: unknown
+  /** Tomes the hero holds: [tomes, Mythic Tomes] (gearBag.ts). */
+  tomes?: unknown
+  /** The hall's one-time card about stars and Mythic gear has been dismissed. */
+  starsIntro?: unknown
 }
 
 export function parsePrefs(json: string | undefined): Prefs {

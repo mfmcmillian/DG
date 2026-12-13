@@ -282,11 +282,23 @@ const YARD: Roster = {
  * the waves he raises. His health and damage are retuned to the crowd when the
  * fight is made (src/shared/gravewatch.ts risingBossHp); these are the floor.
  */
+// Yuletide Slayer: the same horned body under his Christmas name.
 export const RISING_DEMON: Archetype = {
-  name: 'The Demon', characterId: 'dk-demon', weapon: 'dk-halberd-01', health: 4200, scale: 3.0, damageScale: 2.4,
+  name: 'Krampus', characterId: 'dk-demon', weapon: 'dk-halberd-01', health: 4200, scale: 3.0, damageScale: 2.4,
   aggro: 20, leash: 45, speed: 0.85,
   profile: { blockChance: 0.05, pace: 0.75, pattern: ['slam', 'attack_heavy', 'slam', 'attack_light', 'slam'], slamRange: 6 },
   role: 'boss', raidBoss: true
+}
+/**
+ * The Long Night's last chapter (src/shared/longNight.ts): Krampus as a
+ * dungeon's own boss, at a party's scale rather than a raid's. The same body
+ * on the ordinary boss brain: none of the raid's hellfire or risen dead.
+ */
+export const QUEST_KRAMPUS: Archetype = {
+  name: 'Krampus', characterId: 'dk-demon', weapon: 'dk-halberd-01', health: 1150, scale: 2.2, damageScale: 2.05,
+  aggro: 14, leash: 24, speed: 0.95,
+  profile: { blockChance: 0.08, pace: 0.8, pattern: ['slam', 'attack_heavy', 'attack_light', 'slam', 'attack_heavy'], slamRange: 4.6 },
+  role: 'boss'
 }
 /**
  * Chapter II (Oct 17): the Chapel's Gargoyle, the stone warden of the sealed
@@ -382,6 +394,7 @@ const BY_STYLE: Partial<Record<StyleId, Roster>> = {
   castle: CASTLE,
   forge: FORGE,
   pass: PASS,
+  frost: PASS,
   bog: BOG,
   crypt: CRYPT,
   yard: YARD,

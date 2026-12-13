@@ -41,7 +41,7 @@ export function pvpGuide(input: GuideInput): GuideCue {
   const danger = objects.find(o => o.id === dangerId && o.hp > 0 && o.team === team)
   if (danger && clock < dangerUntil) return { title: 'DEFEND YOUR TARGET', detail: 'It is taking damage. Stop the enemy push.', target: danger, kind: 'defend' }
   const chest = nearest(objects.filter(o => o.kind === 'chest' && o.hp > 0))
-  if (chest && distance(chest) <= 4) {
+  if (chest && distance(chest) <= 4 && !player?.boost && input.left > 60) {
     const camp = chest.id.split(':').slice(1).join(':')
     const guard = nearest(objects.filter(o => o.hp > 0 && o.id.startsWith(`monster:${camp}:`)))
     return guard ? { title: 'CLEAR THIS CAMP', detail: 'Defeat its guardians to open the boost chest.', target: guard, kind: 'farm' }

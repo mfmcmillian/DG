@@ -42,6 +42,8 @@ const state: SaveState = { loaded: false, tutorial: 0, found: false, cid: '', wa
 const COIN_SAVE_SECONDS = 10
 const SAVE_SECONDS = 1
 
+let loadError = ''
+export function heroLoadProblem() { return loadError }
 let requested = false
 let loadRetryAge = 0
 /** The set each class started in before 2.8.0, by character id. */
@@ -55,8 +57,10 @@ let initialized = false
 export function initializeHeroSave() {
   if (initialized) return
   initialized = true
+  onNet('heroLoadError', msg => { if (!state.loaded) loadError = msg.message })
   onNet('savedHero', (msg) => {
     if (msg.id.toLowerCase() !== localAddress() || state.loaded) return
+    loadError = ''
     state.tutorial = Math.max(0, Math.floor(msg.tutorial))
     setYardCoveredByTutorial(state.tutorial >= TUTORIAL_VERSION)
     state.found = msg.found && CHARACTERS.some((c) => c.id === msg.cid)

@@ -731,6 +731,7 @@ export function backdropAssets(style: string): string[] {
     case 'hall': layout = HALL_LAYOUT; texture = SNOW_TEXTURE; break
     case 'gauntlet': layout = FORTRESS_BORDER; texture = FLOOR_TEXTURE; break
     case 'pass': layout = [...PASS_LAYOUT, ...PASS_BORDER]; texture = SNOW_TEXTURE; break
+    case 'frost': layout = PASS_BORDER; texture = SNOW_TEXTURE; break
     case 'bog': layout = [...BOG_LAYOUT, ...BOG_BORDER]; pieces = KIT; texture = BOG_TEXTURES.grass; break
     case 'crypt': layout = [...CRYPT_LAYOUT, ...CRYPT_BORDER]; pieces = KIT; texture = CRYPT_TEXTURES.dirt; break
     case 'yard': layout = [...CRYPT_LAYOUT.filter((p) => !insideYard(p.x, p.z)), ...RISING_BORDER]; pieces = KIT; texture = CRYPT_TEXTURES.dirt; break
@@ -800,6 +801,8 @@ export function initializeBackdrop() {
     }
     else if (state.style.id === 'gauntlet') build(FORTRESS_BORDER, 'fortress', alpine.pieces, FLOOR_TEXTURE, 5)
     else if (state.style.id === 'pass') build([...PASS_LAYOUT, ...PASS_BORDER], 'pass')
+    // A generated gorge could run anywhere inside the plot: only the rim of trees and cliffs, and snow underfoot.
+    else if (state.style.id === 'frost') build(PASS_BORDER, 'frost')
     else if (state.style.id === 'bog') build([...BOG_LAYOUT, ...BOG_BORDER], 'bog', KIT, BOG_TEXTURES.grass, MARSH_METRES_PER_TILE)
     else if (state.style.id === 'crypt') build([...CRYPT_LAYOUT, ...CRYPT_BORDER], 'crypt', KIT, CRYPT_TEXTURES.dirt, GRAVE_METRES_PER_TILE)
     // The Rising has its own taller scenery box; keep the Crypt scatter out of its authored rooms.

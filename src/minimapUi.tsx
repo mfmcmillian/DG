@@ -7,6 +7,7 @@ import { gridOrigin } from './dungeon/config'
 import { minimapEnemies } from './dungeonEnemies'
 import { heroPosition, localAddress } from './multiplayer'
 import { myParty } from './party'
+import { QUEST_MARK, questMarkAt } from './questTrail'
 import { uiViewport } from './uiScale'
 
 const MAP_DESKTOP = 178
@@ -82,6 +83,9 @@ export function DungeonMinimap({ right, top, scale: s }: { right: number; top: n
     .map((id) => ({ id, position: heroPosition(id) }))
     .filter((row): row is { id: string; position: NonNullable<typeof row.position> } => !!row.position)
   const enemies = minimapEnemies()
+  // Where the quest asks to go next, as a gold mark that breathes a little.
+  const quest = questMarkAt()
+  const questSize = (16 + 2 * Math.sin(Date.now() / 300)) * s
 
   return (
     <UiEntity
@@ -152,6 +156,21 @@ export function DungeonMinimap({ right, top, scale: s }: { right: number; top: n
       {allies.map((ally) => (
         <MapDot key={`ally-${ally.id}`} point={ally.position} origin={origin} span={span} inner={inner} colour={ALLY} size={7 * s} />
       ))}
+      {quest && quest.x >= origin.x && quest.x <= origin.x + span && quest.z >= origin.z && quest.z <= origin.z + span && (
+        <UiEntity
+          uiTransform={{
+            positionType: 'absolute',
+            position: {
+              left: pad + (1 - (quest.x - origin.x) / span) * inner - questSize / 2,
+              top: header + pad + ((quest.z - origin.z) / span) * inner - questSize / 2
+            },
+            width: questSize,
+            height: questSize,
+            pointerFilter: 'none'
+          }}
+          uiBackground={{ textureMode: 'stretch', texture: { src: QUEST_MARK } }}
+        />
+      )}
       {player && <MapDot point={player} origin={origin} span={span} inner={inner} colour={PLAYER} size={9 * s} />}
     </UiEntity>
   )

@@ -1,4 +1,6 @@
-// Gravewatch: the Halloween event (2.10.0). Pure data shared by the headless
+// Frostwatch: the winter event, Dec 5 2026 to Jan 2 2027. It is Gravewatch (the
+// Halloween event, 2.10.0) run again on a new clock and a fresh ledger, so the
+// code keeps Gravewatch's names (GW_, gw…). Pure data shared by the headless
 // server (src/gravewatchServer.ts, src/raid/risingServer.ts), which is the
 // only clock and the only ledger, and the clients (src/gravewatch.ts,
 // src/gravewatchUi.tsx), which draw countdowns from the server's `now`.
@@ -8,12 +10,26 @@
 // against the Demon unlock the week's wearable for the whole server; the
 // Reliquary turns embers into the three wearables through the Rewards API.
 
+import { MYTHIC_TOME_ITEM, TOME_ITEM } from './gearBag'
+
 /** The three wearables, in the order the Reliquary shows them. */
 export type GwItem = 'w1' | 'w2' | 'w3'
 export const GW_ITEMS: readonly GwItem[] = ['w1', 'w2', 'w3']
 
 /** Ember prices: epic, legendary, mythic. Each tier is sold only to a hero who holds the one before it. */
 export const GW_PRICES: Record<GwItem, number> = { w1: 300, w2: 3000, w3: 10000 }
+
+/**
+ * The Reliquary's Items page: goods bought for snowflakes any number of
+ * times, by the id `gwRedeem` carries. Nothing is minted: the host tells the
+ * hero's client as loot. A Mythic Tome (src/shared/gearBag.ts), and a pack of
+ * GW_GEAR_PACK_PIECES armor pieces rolled as the wheel's gear prize is.
+ */
+export const GW_GEAR_PACK = 'gear-pack'
+export type GwGood = typeof TOME_ITEM | typeof MYTHIC_TOME_ITEM | typeof GW_GEAR_PACK
+export const GW_GOODS: readonly GwGood[] = [TOME_ITEM, MYTHIC_TOME_ITEM, GW_GEAR_PACK]
+export const GW_GOOD_PRICES: Record<GwGood, number> = { [TOME_ITEM]: 1500, [MYTHIC_TOME_ITEM]: 10000, [GW_GEAR_PACK]: 500 }
+export const GW_GEAR_PACK_PIECES = 3
 
 /** The tier a hero must already hold before buying `item`; none for the first. */
 export function previousItem(item: GwItem): GwItem | undefined {
@@ -22,14 +38,16 @@ export function previousItem(item: GwItem): GwItem | undefined {
 }
 
 /**
- * What the cards say about each item: the "DoA Halloween 2026" collection
- * (0x36a8a03f5c048953b0ceda9e05755df3f1004ae8), the abducted-by-an-alien
- * costume in three colours: blue (item 1), green (item 2), red (item 0).
+ * What the cards say about each item. PLACEHOLDERS: the Frostwatch collection
+ * does not exist yet, so each card has a stand-in name and the "?" picture.
+ * Put the real names and pictures here, and set the campaign keys
+ * (REWARDS_KEY_FW1..3, src/gravewatchServer.ts) for the cards to sell.
  */
+const GW_ITEM_PLACEHOLDER = 'images/frostwatch/wearable-placeholder.png'
 export const GW_ITEM_INFO: Record<GwItem, { name: string; rarity: string; picture: string }> = {
-  w1: { name: 'I waved at the weird lights.', rarity: 'Epic', picture: 'images/gravewatch/w1.png' },
-  w2: { name: 'Apparently, that means yes.', rarity: 'Legendary', picture: 'images/gravewatch/w2.png' },
-  w3: { name: 'Now I\'m Earth\'s ambassador.', rarity: 'Mythic', picture: 'images/gravewatch/w3.png' }
+  w1: { name: 'Epic wearable', rarity: 'Epic', picture: GW_ITEM_PLACEHOLDER },
+  w2: { name: 'Legendary wearable', rarity: 'Legendary', picture: GW_ITEM_PLACEHOLDER },
+  w3: { name: 'Mythic wearable', rarity: 'Mythic', picture: GW_ITEM_PLACEHOLDER }
 }
 
 // --- embers: sources and caps, all per ET day -----------------------------------------
@@ -61,25 +79,25 @@ export type GwTileKind = 'start' | 'embers' | 'coins' | 'chest' | 'gear' | 'curs
 export type GwTile = { kind: GwTileKind; amount: number; label: string }
 export const GW_BOARD: readonly GwTile[] = [
   { kind: 'start', amount: GW_BOARD_PASS_EMBERS, label: 'Start' },
-  { kind: 'embers', amount: 3, label: '3 embers' },
+  { kind: 'embers', amount: 3, label: '3 snowflakes' },
   { kind: 'coins', amount: 100, label: '100 coins' },
-  { kind: 'embers', amount: 5, label: '5 embers' },
+  { kind: 'embers', amount: 5, label: '5 snowflakes' },
   { kind: 'chest', amount: 15, label: 'Chest' },
-  { kind: 'embers', amount: 3, label: '3 embers' },
-  { kind: 'curse', amount: 1, label: 'Pumpkin' },
-  { kind: 'embers', amount: 8, label: '8 embers' },
+  { kind: 'embers', amount: 3, label: '3 snowflakes' },
+  { kind: 'curse', amount: 1, label: 'Antlers' },
+  { kind: 'embers', amount: 8, label: '8 snowflakes' },
   { kind: 'coins', amount: 150, label: '150 coins' },
-  { kind: 'embers', amount: 3, label: '3 embers' },
+  { kind: 'embers', amount: 3, label: '3 snowflakes' },
   { kind: 'gear', amount: 1, label: 'Gear' },
-  { kind: 'embers', amount: 5, label: '5 embers' },
+  { kind: 'embers', amount: 5, label: '5 snowflakes' },
   { kind: 'chest', amount: 15, label: 'Chest' },
-  { kind: 'embers', amount: 3, label: '3 embers' },
+  { kind: 'embers', amount: 3, label: '3 snowflakes' },
   { kind: 'coins', amount: 100, label: '100 coins' },
-  { kind: 'embers', amount: 10, label: '10 embers' },
+  { kind: 'embers', amount: 10, label: '10 snowflakes' },
   { kind: 'mystery', amount: 1, label: '?' },
-  { kind: 'embers', amount: 3, label: '3 embers' },
+  { kind: 'embers', amount: 3, label: '3 snowflakes' },
   { kind: 'coins', amount: 150, label: '150 coins' },
-  { kind: 'embers', amount: 5, label: '5 embers' }
+  { kind: 'embers', amount: 5, label: '5 snowflakes' }
 ]
 
 /** A tile's pay at a level: a quarter more per level, so level 5 pays double. */
@@ -89,12 +107,14 @@ export function tilePay(base: number, level: number): number {
 
 /** Season milestones on board points, paid once each as they are crossed. */
 export type GwMilestone = { points: number; kind: 'embers' | 'gear'; amount: number; label: string }
+// Ten rolls a day at five or ten points each is about 57 points a day, some 1,650 over the event's 29 days:
+// the last chest is set for a hero who rolls on most of them.
 export const GW_BOARD_MILESTONES: readonly GwMilestone[] = [
-  { points: 250, kind: 'embers', amount: 50, label: '50 embers' },
-  { points: 600, kind: 'embers', amount: 100, label: '100 embers' },
-  { points: 1200, kind: 'gear', amount: 1, label: 'A piece of gear' },
-  { points: 2500, kind: 'embers', amount: 250, label: '250 embers' },
-  { points: 5000, kind: 'embers', amount: 500, label: '500 embers' }
+  { points: 100, kind: 'embers', amount: 50, label: '50 snowflakes' },
+  { points: 300, kind: 'embers', amount: 100, label: '100 snowflakes' },
+  { points: 600, kind: 'gear', amount: 1, label: 'A piece of gear' },
+  { points: 1000, kind: 'embers', amount: 250, label: '250 snowflakes' },
+  { points: 1400, kind: 'embers', amount: 500, label: '500 snowflakes' }
 ]
 /** The daily meter: rolls made today, paid once each day as they are reached. */
 export const GW_HAT_STEPS: readonly { rolls: number; embers: number }[] = [
@@ -107,28 +127,36 @@ export const GW_MULT = 1.5
 export const GW_MULT_MS = 3600 * 1000
 /** The Pumpkin Head: how long the wearer has it on, earning x1.5 embers the while. */
 export const GW_CURSE_MS = 3600 * 1000
+/** A crown its holder has no use for goes back for this many snowflakes. */
+export const GW_CROWN_TRADE = 25
 /** The Wheel's pity: this many spins without gear and the next one lands on it. */
 export const GW_WHEEL_PITY = 10
 /** Gravewatch's gear prizes (the wheel, the Gear grave, the season chest) fall epic, legendary this often. */
 export const GW_GEAR_LEGENDARY = 0.25
 
+/** The wheel's last wedge: this many snowflakes, one spin in two hundred. */
+export const GW_WHEEL_JACKPOT = 1000
 /**
- * The Wheel of Bones, in segment order. The server picks by weight and tells
+ * The Yule Wheel, in segment order. The server picks by weight and tells
  * the client the index; the client spins to it. No wearables on the wheel.
+ * A spin averages about 28 snowflakes (about 42 under the x1.5), which has
+ * to stay under GW_SPIN_COST or paid spins print snowflakes; the rest of a
+ * spin's worth is coins, gear, the x1.5 and the crown. The art has the
+ * labels baked in: run scripts/build-frostwatch-wheel.py after a change.
  */
 export type GwWheelKind = 'embers' | 'coins' | 'gear' | 'mult' | 'curse'
 export type GwSegment = { kind: GwWheelKind; amount: number; weight: number; label: string }
 export const GW_WHEEL: readonly GwSegment[] = [
-  { kind: 'embers', amount: 10, weight: 24, label: '10 embers' },
-  { kind: 'coins', amount: 150, weight: 12, label: '150 coins' },
-  { kind: 'embers', amount: 25, weight: 18, label: '25 embers' },
-  { kind: 'curse', amount: 1, weight: 8, label: 'Pumpkin Head' },
-  { kind: 'embers', amount: 50, weight: 10, label: '50 embers' },
-  { kind: 'gear', amount: 1, weight: 9, label: 'A piece of gear' },
-  { kind: 'embers', amount: 100, weight: 4, label: '100 embers' },
-  { kind: 'mult', amount: 1, weight: 7, label: 'Embers x1.5 for an hour' },
-  { kind: 'coins', amount: 400, weight: 6, label: '400 coins' },
-  { kind: 'embers', amount: 10, weight: 2, label: '10 embers' }
+  { kind: 'embers', amount: 20, weight: 52, label: '20 snowflakes' },
+  { kind: 'coins', amount: 300, weight: 24, label: '300 coins' },
+  { kind: 'embers', amount: 30, weight: 36, label: '30 snowflakes' },
+  { kind: 'curse', amount: 1, weight: 12, label: 'Antler Crown' },
+  { kind: 'embers', amount: 60, weight: 20, label: '60 snowflakes' },
+  { kind: 'gear', amount: 1, weight: 20, label: 'A piece of gear' },
+  { kind: 'embers', amount: 150, weight: 8, label: '150 snowflakes' },
+  { kind: 'mult', amount: 1, weight: 12, label: 'Snowflakes x1.5 for an hour' },
+  { kind: 'coins', amount: 1000, weight: 14, label: '1000 coins' },
+  { kind: 'embers', amount: GW_WHEEL_JACKPOT, weight: 1, label: 'Jackpot: 1000 snowflakes' }
 ]
 
 // --- the clock --------------------------------------------------------------------------
@@ -148,29 +176,29 @@ export function etDayKey(now: number): string {
 }
 
 /**
- * The Risings: Saturdays 9:15 PM ET, which is 01:15 UTC Sunday (Oct 31 is
- * still daylight time at 9:15 PM). Oct 10 only matters if the event is live.
+ * The Risings: Saturdays 9:15 PM ET, Dec 5, 12, 19 and 26. All four are in
+ * standard time (UTC-5), so each is 02:15 UTC on the Sunday.
  */
 export const GW_RISINGS: readonly number[] = [
-  Date.UTC(2026, 9, 11, 1, 15),
-  Date.UTC(2026, 9, 18, 1, 15),
-  Date.UTC(2026, 9, 25, 1, 15),
-  Date.UTC(2026, 10, 1, 1, 15)
+  Date.UTC(2026, 11, 6, 2, 15),
+  Date.UTC(2026, 11, 13, 2, 15),
+  Date.UTC(2026, 11, 20, 2, 15),
+  Date.UTC(2026, 11, 27, 2, 15)
 ]
 /** Sign-ups open this long before a Rising; the tab becomes the lobby this long before; the fight closes this long after the start (10 PM ET). */
 export const GW_SIGNUP_MS = 24 * HOUR
 export const GW_LOBBY_MS = 15 * 60 * 1000
 export const GW_RISING_OPEN_MS = 45 * 60 * 1000
 
-/** Which Rising unlocks which wearable when won: the Oct 17 fight the legendary, the Oct 31 fight the mythic. */
+/** Which Rising unlocks which wearable when won: the Dec 12 fight the legendary, the Dec 26 fight the mythic. */
 export const GW_RISING_UNLOCKS: Record<number, GwItem> = {
-  [Date.UTC(2026, 9, 18, 1, 15)]: 'w2',
-  [Date.UTC(2026, 10, 1, 1, 15)]: 'w3'
+  [GW_RISINGS[1]]: 'w2',
+  [GW_RISINGS[3]]: 'w3'
 }
-/** Backstops, in case nobody wins: W2 Tue Oct 20 9 PM ET, W3 Tue Nov 3 9 PM ET (each after its Rising). */
-export const GW_BACKSTOPS: Record<GwItem, number> = { w1: 0, w2: 1792544400000, w3: 1793757600000 }
-/** Earning and redeeming both stop here: Nov 7, 9 PM EST. */
-export const GW_EVENT_END = 1794103200000
+/** Backstops, in case nobody wins: W2 Tue Dec 15 9 PM ET, W3 Tue Dec 29 9 PM ET (each the Tuesday after its Rising). */
+export const GW_BACKSTOPS: Record<GwItem, number> = { w1: 0, w2: Date.UTC(2026, 11, 16, 2), w3: Date.UTC(2026, 11, 30, 2) }
+/** Earning and redeeming both stop here: Sat Jan 2 2027, 9 PM EST. */
+export const GW_EVENT_END = Date.UTC(2027, 0, 3, 2)
 
 export type GwRisingPhase = 'idle' | 'signup' | 'lobby' | 'fight' | 'closed'
 
@@ -235,3 +263,16 @@ export function risingAddsPerRaise(n: number): number {
 }
 /** The Rising phase draws this many other heroes in full; the rest are name tags. */
 export const GW_REMOTE_BODY_CAP = 12
+
+// --- the Trial (src/shared/levels.ts TRIAL_LEVEL) ---------------------------------------------
+/** The fight's length, counted from the hero's first step into the barrow; and how long they have to take that step. */
+export const TRIAL_SECONDS = 90
+export const TRIAL_IDLE_SECONDS = 120
+/** Scored tries a day; the best of the week stands on the board. */
+export const TRIAL_TOKENS = 3
+/** More health than the clock can take off, so every run is the same length. */
+export const TRIAL_BOSS_HEALTH = 1000000000
+/** A board per champion, so no class is measured against another's numbers. */
+export const TRIAL_CLASSES = ['vanguard', 'brute', 'scout', 'striker', 'gravecaller'] as const
+/** The week's pay in snowflakes, per board: first place (who also takes a Mythic Tome), the rest of the top ten, anyone who posted a score. */
+export const TRIAL_PRIZES = { first: 1000, top: 300, posted: 100 }

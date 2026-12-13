@@ -22,13 +22,15 @@ import {
 } from './party'
 import { ColossusBar, RaidPrompt } from './raid/raidHudUi'
 import { HUB } from './partyLookup'
-import { openSettings } from './settings'
+import { getSettings, openSettings, setStarsIntroSeen } from './settings'
+import { flushHeroSave } from './heroSave'
 import { devToolsOn, isPreview } from './devAccess'
 import { ambientProbe } from './ambience'
 import { playerDisplayName } from './heroNameTag'
 import { presence } from './presence'
 import { trainingActive, trainingTally } from './trainingDummies'
 import { closeTalk, getTalkState, nextLine, TalkOpen } from './hallTalk'
+import { questGoal, questObjectives, questBanner, questSummary } from './longNight'
 import { getHint, HintChip, newGearWaiting } from './hints'
 import { newGearCount } from './newGear'
 import { localXp, dismissLevelUp } from './heroXp'
@@ -38,17 +40,17 @@ import { heroClassOf } from './heroClasses'
 import { skillsUnlockedBetween } from './shared/skills'
 import { SkillBar, SKILL_BAR_HEIGHT } from './skillBarUi'
 import { formatTime, heroLabel, partyTitle, RankBadge, rankColor } from './lobbyUi'
-import { DIFFICULTIES, levelById, LEVELS, MAX_PARTY, RISING_PARTY } from './shared/levels'
+import { DIFFICULTIES, levelById, LEVELS, MAX_PARTY, RISING_PARTY, TRIAL_LEVEL } from './shared/levels'
 import { rankName } from './shared/ranks'
 import { fxSound } from './combatFx'
 import { t, tn } from './i18n'
 import { InviteToast } from './inviteUi'
 import { FeedbackNotice } from './feedbackNoticeUi'
 import { pitCinematicPlaying } from './pitCinematic'
-import { cinematicPlaying, cinematicSkippable } from './cinematics'
+import { cinematicCard, cinematicLetterbox, cinematicPlaying, cinematicSkippable, cinematicLine } from './cinematics'
 import { partyVitals } from './allyVitals'
 import { emberPayout, EmberToasts, GravewatchButton, GravewatchNotice } from './gravewatchUi'
-import { available as gravewatchAvailable } from './gravewatch'
+import { available as gravewatchAvailable, trialLeft, trialRun } from './gravewatch'
 import { clearTutorialPlayNudge, tutorialPlayNudge } from './tutorial'
 import { MobileCombatUi } from './mobileCombatUi'
 import { dungeonMinimapHeight, DungeonMinimap } from './minimapUi'
@@ -79,6 +81,8 @@ const stamina = Color4.create(0.35, 0.72, 0.95, 1)
 const staminaLow = Color4.create(0.95, 0.62, 0.2, 1)
 const gold = Color4.create(1, 0.84, 0.32, 1)
 const bossRed = Color4.create(0.75, 0.12, 0.2, 1)
+/** What a blow just took off a bar, before it drains away (ghostRatio). */
+const ghostWhite = Color4.create(1, 0.9, 0.82, 0.9)
 /** The hall's bottom-right stack: Settings, Inventory and Play. */
 const STACK_WIDTH = 190
 const STACK_HEIGHT = 50 + 10 + 50 + 10 + 66
@@ -202,6 +206,63 @@ function PartyVitals({ inner, scale: s }: { inner: number; scale: number }) {
   </UiEntity>
 }
 
+/**
+ * A bar's ghost: where the bar stood before the last loss. It holds a moment,
+ * then drains to the truth, so the eye sees how much a blow took. Returns the
+ * share to draw behind the bar (never less than the bar itself). The UI is
+ * redrawn every frame, so the clock is the wall's.
+ */
+const ghosts = new Map<string, { shown: number; last: number; hold: number; at: number }>()
+const GHOST_HOLD = 0.35
+const GHOST_DRAIN = 0.55
+function ghostRatio(key: string, ratio: number): number {
+  const now = Date.now()
+  const g = ghosts.get(key)
+  if (!g) {
+    ghosts.set(key, { shown: ratio, last: ratio, hold: 0, at: now })
+    return ratio
+  }
+  const dt = Math.min(0.1, Math.max(0, (now - g.at) / 1000))
+  g.at = now
+  if (ratio < g.last) g.hold = GHOST_HOLD
+  g.last = ratio
+  if (ratio >= g.shown) g.shown = ratio
+  else if (g.hold > 0) g.hold -= dt
+  else g.shown = Math.max(ratio, g.shown - GHOST_DRAIN * dt)
+  return g.shown
+}
+
+/** 1 at the moment `value` last grew, easing to 0 over a fifth of a second: for numbers that swell when they change. */
+const punches = new Map<string, { value: number; at: number }>()
+function punch(key: string, value: number): number {
+  const now = Date.now()
+  const p = punches.get(key)
+  if (!p) {
+    punches.set(key, { value, at: 0 })
+    return 0
+  }
+  if (value > p.value) p.at = now
+  p.value = value
+  const k = 1 - Math.min(1, (now - p.at) / 220)
+  return k * k
+}
+
+/** A figure that climbs to its value instead of jumping there (the Trial's damage, which the host states twice a second). */
+const counts = new Map<string, { shown: number; at: number }>()
+function countUp(key: string, value: number, rate = 9): number {
+  const now = Date.now()
+  const c = counts.get(key)
+  if (!c || value < c.shown) {
+    counts.set(key, { shown: c ? value : 0, at: now })
+    return c ? value : 0
+  }
+  const dt = Math.min(0.1, Math.max(0, (now - c.at) / 1000))
+  c.at = now
+  c.shown += (value - c.shown) * Math.min(1, rate * dt)
+  if (value - c.shown < 1) c.shown = value
+  return Math.round(c.shown)
+}
+
 /** The card folded down to its header (and the health bar in a run); the chevron on the header toggles it. */
 /** The card starts folded to its name line; unfolded, in the hall, it has the right edge to itself. */
 let vitalsCollapsed = true
@@ -245,7 +306,7 @@ function PlayerVitals({ right, top, scale: s }: { right: number; top: number; sc
       <UiEntity uiTransform={{ width: 70 * s, height: 22 * s, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 0, pointerFilter: 'none' }}>
         <UiEntity uiTransform={{ width: 14 * s, height: 14 * s, margin: { right: 4 * s }, flexShrink: 0, pointerFilter: 'none' }}
           uiBackground={{ textureMode: 'stretch', texture: { src: 'images/hud/coin.png' } }} />
-        <Label value={state.party > 1 && !hall ? `${coins}  ·  ${state.party}` : `${coins}`} color={gold} font="sans-serif" fontSize={13 * s}
+        <Label value={state.party > 1 && !hall ? `${coins}  ·  ${state.party}` : `${coins}`} color={gold} font="sans-serif" fontSize={13 * s * (1 + 0.3 * punch('coins', coins))}
           textAlign="middle-left" textWrap="nowrap"
           uiTransform={{ height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
       </UiEntity>
@@ -277,7 +338,8 @@ function PlayerVitals({ right, top, scale: s }: { right: number; top: number; sc
       <UiEntity uiTransform={{ width: 17 * s, height: 17 * s, margin: { right: 9 * s }, flexShrink: 0, pointerFilter: 'none' }}
         uiBackground={{ textureMode: 'stretch', texture: { src: 'images/hud/heart.png' } }} />
       <UiEntity uiTransform={{ width: inner - 26 * s - 66 * s, height: 9 * s, padding: s, borderRadius: 3 * s, flexShrink: 0, flexDirection: 'row', pointerFilter: 'none' }} uiBackground={{ color: track }}>
-        <UiEntity uiTransform={{ width: `${health / maximum * 100}%`, height: '100%', borderRadius: 2 * s, pointerFilter: 'none' }} uiBackground={{ color: red }} />
+        <UiEntity uiTransform={{ width: `${health / maximum * 100}%`, height: '100%', borderRadius: 2 * s, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: red }} />
+        <UiEntity uiTransform={{ width: `${Math.max(0, ghostRatio('hero', health / maximum) - health / maximum) * 100}%`, height: '100%', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: ghostWhite }} />
       </UiEntity>
       <Label value={`${Math.ceil(health)} / ${maximum}`} color={white} font="sans-serif" fontSize={11 * s}
         textAlign="middle-right" textWrap="nowrap"
@@ -297,6 +359,8 @@ function PlayerVitals({ right, top, scale: s }: { right: number; top: number; sc
 
 /** Boss bar across the top while the run's boss is engaged. */
 function BossBar({ width, scale: s }: { width: number; scale: number }) {
+  const party = myParty()
+  if (party?.level === TRIAL_LEVEL.id) return party.state === 'running' ? <TrialTally width={width} scale={s} /> : null
   const state = getWorldRivalState()
   if (!state.visible || state.phase !== 'fighting' || !state.bossAlive || !state.name) return null
   const barWidth = Math.min(420 * s, width * 0.5)
@@ -307,9 +371,60 @@ function BossBar({ width, scale: s }: { width: number; scale: number }) {
     width: barWidth, height: 44 * s, flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
     <Label value={state.bossLabel ? `${t(state.name)}  ·  ${t(state.bossLabel)}` : t(state.name)} color={white} font="sans-serif" fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
       uiTransform={{ width: '100%', height: 22 * s, flexShrink: 0, pointerFilter: 'none' }} />
-    <UiEntity uiTransform={{ width: '100%', height: 10 * s, padding: s, borderRadius: 3 * s, borderWidth: s, borderColor: line, flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: track }}>
-      <UiEntity uiTransform={{ width: `${ratio * 100}%`, height: '100%', pointerFilter: 'none' }} uiBackground={{ color: bossRed }} />
+    <UiEntity uiTransform={{ width: '100%', height: 10 * s, padding: s, borderRadius: 3 * s, borderWidth: s, borderColor: line, flexDirection: 'row', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: track }}>
+      <UiEntity uiTransform={{ width: `${ratio * 100}%`, height: '100%', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: bossRed }} />
+      <UiEntity uiTransform={{ width: `${Math.max(0, ghostRatio(`boss:${state.name}`, ratio) - ratio) * 100}%`, height: '100%', flexShrink: 0, pointerFilter: 'none' }} uiBackground={{ color: ghostWhite }} />
     </UiEntity>
+  </UiEntity>
+}
+
+/** The Trial has no bar to empty: under the clock, the damage dealt so far, or the way in before the first step. */
+function TrialTally({ width, scale: s }: { width: number; scale: number }) {
+  const run = trialRun()
+  const boxWidth = Math.min(420 * s, width * 0.6)
+  const dealt = run?.begun ? countUp('trial', run.dealt) : 0
+  const swell = run?.begun ? punch('trial', run.dealt) : 0
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - boxWidth) / 2, top: 58 * s },
+    width: boxWidth, flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
+    {run?.begun
+      ? <Label value={`${dealt.toLocaleString('en-US')}`} color={swell > 0.05 ? white : gold} font="serif" fontSize={34 * s * (1 + 0.18 * swell)} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 40 * s, flexShrink: 0, pointerFilter: 'none' }} />
+      : <Label value={t('Step into the barrow to begin')} color={gold} font="serif" fontSize={20 * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 40 * s, flexShrink: 0, pointerFilter: 'none' }} />}
+    <Label value={run?.begun ? (run.scored ? t('DAMAGE') : t('DAMAGE · UNSCORED')) : t('THE KRAMPUS TRIAL')} color={muted} font="sans-serif" fontSize={11 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 16 * s, flexShrink: 0, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+/** The Trial's verdict: the damage, where it stands on the champion's board this week, and the hero's best. */
+function TrialResult({ width, height, scale: s }: { width: number; height: number; scale: number }) {
+  const run = trialRun()
+  const wait = resultsWait()
+  const cardWidth = Math.min(620 * s, width * 0.9)
+  const total = run?.over ? run.dealt : 0
+  const dealt = countUp('trial-result', total, 4)
+  const standing = !run?.over ? t('Counting...')
+    : !run.scored ? t('Unscored run')
+      : run.place > 0 ? t('#{n} on your class board this week', { n: run.place }) : t('Not in the top ten this week')
+  const best = run?.over && run.scored ? (run.best <= total ? t('Your best this week') : t('Your best this week: {n}', { n: run.best.toLocaleString('en-US') })) : ''
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - cardWidth) / 2, top: height * 0.1 },
+    width: cardWidth, padding: { top: 22 * s, bottom: 20 * s, left: 24 * s, right: 24 * s }, borderRadius: 12 * s, borderWidth: 1.5 * s, borderColor: gold,
+    flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }} uiBackground={{ color: panel }}>
+    <Label value={t('TRIAL OVER')} font="serif" color={gold} fontSize={36 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 46 * s, flexShrink: 0, pointerFilter: 'none' }} />
+    <Label value={dealt.toLocaleString('en-US')} font="serif" color={white} fontSize={56 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 70 * s, margin: { top: 6 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <Label value={t('DAMAGE')} color={muted} font="sans-serif" fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 18 * s, flexShrink: 0, pointerFilter: 'none' }} />
+    <Label value={standing} color={run?.over && run.place > 0 ? gold : white} font="sans-serif" fontSize={16 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 26 * s, margin: { top: 12 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <Label value={best} color={muted} font="sans-serif" fontSize={13 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 20 * s, flexShrink: 0, pointerFilter: 'none' }} />
+    <Label value={t('Returning to the Hall in {time}.', { time: formatTime(wait) })}
+      color={muted} font="sans-serif" fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 24 * s, margin: { top: 14 * s }, flexShrink: 0, pointerFilter: 'none' }} />
+    <MenuAction id="results-leave" text={t('Leave now')} onClick={leaveParty}
+      width={150} height={38} scale={s} fontSize={14} />
   </UiEntity>
 }
 
@@ -497,9 +612,11 @@ function RunClock({ width, scale: s }: { width: number; scale: number }) {
   if (!party || party.state !== 'running' || inRaid() || party.id === RISING_PARTY) return null
   const level = levelById(party.level)
   const elapsed = party.time + getLobbyState().silence
-  const limit = level?.seconds ?? 0
-  const left = limit > 0 ? Math.max(0, limit - elapsed) : 0
-  const urgent = limit > 0 && left < 60
+  // The Trial's clock is its own: it starts on the first step into the barrow (src/gravewatch.ts trialLeft).
+  const trial = party.level === TRIAL_LEVEL.id
+  const limit = trial ? 1 : level?.seconds ?? 0
+  const left = trial ? trialLeft() : limit > 0 ? Math.max(0, limit - elapsed) : 0
+  const urgent = limit > 0 && left < (trial ? 30 : 60) && (!trial || !!trialRun()?.begun)
   const clockWidth = 132 * s
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - clockWidth) / 2, top: 12 * s },
     width: clockWidth, height: 38 * s, borderRadius: 8 * s, justifyContent: 'center', alignItems: 'center', pointerFilter: 'none' }}
@@ -552,12 +669,13 @@ function ResultsOverlay({ width, height, scale: s }: { width: number; height: nu
   const party = myParty()
   const result = getLobbyState().result
   if (myPhase() === HUB || !party || party.state !== 'done' || !result) return null
+  if (result.level === TRIAL_LEVEL.id) return <TrialResult width={width} height={height} scale={s} />
   const level = levelById(result.level)
   const diff = DIFFICULTIES[result.diff]
   const wait = resultsWait()
   const cardWidth = Math.min(860 * s, width * 0.9)
   const outOfTime = !result.won && (level?.seconds ?? 0) > 0 && result.time >= (level?.seconds ?? 0)
-  const title = result.won ? t('DUNGEON CLEARED') : outOfTime ? t('OUT OF TIME') : t('THE PARTY HAS FALLEN')
+  const title = result.won ? (questSummary() ? t('CHAPTER COMPLETE') : t('DUNGEON CLEARED')) : outOfTime ? t('OUT OF TIME') : t('THE PARTY HAS FALLEN')
   const resultKey = `${party.id}:${party.run}:${result.won ? 'w' : 'l'}:${result.time.toFixed(0)}`
   return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - cardWidth) / 2, top: height * 0.06 },
     width: cardWidth, padding: { top: 22 * s, bottom: 20 * s, left: 24 * s, right: 24 * s }, borderRadius: 12 * s, borderWidth: 1.5 * s, borderColor: result.won ? gold : line,
@@ -569,12 +687,13 @@ function ResultsOverlay({ width, height, scale: s }: { width: number; height: nu
       uiTransform={{ width: '100%', height: 22 * s, margin: { top: 2 * s }, flexShrink: 0, pointerFilter: 'none' }} />
     <RankLine result={result} scale={s} />
     <ResultProfiles members={party.members} scale={s}/>
+    {result.won && <QuestResult scale={s} />}
     {result.won && LEVELS.some(l => l.id === result.level && !l.hidden) && <ClearResultPlacement level={result.level} diff={result.diff} run={party.id + ':' + party.run} scale={s} />}
     <LootCards found={result.found} salvaged={result.salvaged} width={cardWidth - 48 * s} scale={s} resultKey={resultKey} />
     <UiEntity uiTransform={{ width: '100%', margin: { top: 16 * s }, flexDirection: 'row', justifyContent: 'center', flexShrink: 0, pointerFilter: 'none' }}>
       <Payout value={`+${Math.max(0, result.coins)}`} label={t('coins')} color={gold} scale={s} />
       <Payout value={`+${localXp().runGain}`} label={t('experience')} color={cyanBright} scale={s} />
-      {emberPayout() > 0 && <Payout value={`+${emberPayout()}`} label={t('embers')} color={Color4.create(1, 0.55, 0.2, 1)} scale={s} />}
+      {emberPayout() > 0 && <Payout value={`+${emberPayout()}`} label={t('snowflakes')} color={Color4.create(0.82, 0.94, 1, 1)} scale={s} />}
     </UiEntity>
     <Label value={t('Returning to the Hall in {time}.', { time: formatTime(wait) })}
       color={muted} font="sans-serif" fontSize={14 * s} textAlign="middle-center" textWrap="nowrap"
@@ -637,6 +756,97 @@ function TalkPanel({ width, bottom, scale: s, open }: { width: number; bottom: n
         <TextAction id="talk-leave" text={t('Enough')} onClick={closeTalk} scale={s} width={100} />
       </UiEntity>}
     </UiEntity>
+  </UiEntity>
+}
+
+/** Someone in a chapter of the Long Night is being heard out as a scene: who is speaking and their line, over the lower bar. */
+function SceneSubtitle({ width, bottom, scale: s, open }: { width: number; bottom: number; scale: number; open: TalkOpen }) {
+  const boxWidth = Math.min(860 * s, width * 0.84)
+  const last = open.index + 1 >= open.lines.length
+  const turn = last && open.action ? open.action.label : `${t('Go on')}  (${open.index + 1}/${open.lines.length})`
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - boxWidth) / 2, bottom }, width: boxWidth,
+    flexDirection: 'column', alignItems: 'center', padding: { top: 8 * s, bottom: 8 * s, left: 18 * s, right: 18 * s }, borderRadius: 8 * s, pointerFilter: 'none' }}
+    uiBackground={{ color: Color4.create(0, 0, 0, 0.55) }}>
+    <Label value={t(open.title)} color={gold} font="serif" fontSize={17 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 24 * s, pointerFilter: 'none' }} />
+    <Label value={open.lines[open.index] ?? ''} color={white} font="sans-serif" fontSize={16 * s} textAlign="middle-center" textWrap="wrap"
+      uiTransform={{ width: '100%', height: 70 * s, margin: { top: 2 * s }, pointerFilter: 'none' }} />
+    <Label value={`${t('E, click or tap')}:  ${turn}`} color={muted} font="sans-serif" fontSize={11 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 18 * s, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+/** The Long Night in a chapter's dungeon: what the chapter asks, ticked off as it is done; the one off the trail is a bonus. */
+function QuestObjectives({ top, scale: s }: { top: number; scale: number }) {
+  const rival = getWorldRivalState()
+  const quest = questObjectives(rival.total > 0 && !rival.bossAlive)
+  if (!quest) return null
+  const done = Color4.create(0.45, 0.9, 0.55, 1)
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 14 * s, top }, width: 280 * s, flexDirection: 'column',
+    padding: { top: 6 * s, bottom: 8 * s, left: 10 * s, right: 10 * s }, borderRadius: 8 * s, borderWidth: s, borderColor: line, pointerFilter: 'none' }}
+    uiBackground={{ color: panel }}>
+    <Label value={t('THE LONG NIGHT')} color={gold} font="serif" fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 18 * s, pointerFilter: 'none' }} />
+    <Label value={quest.title} color={white} font="serif" fontSize={13 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 20 * s, margin: { bottom: 4 * s }, pointerFilter: 'none' }} />
+    {quest.items.map((item, i) => <UiEntity key={`quest-objective-${i}`} uiTransform={{ width: '100%', height: 34 * s, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ width: 11 * s, height: 11 * s, flexShrink: 0, margin: { right: 8 * s }, borderRadius: 2 * s, borderWidth: s, borderColor: item.done ? done : item.bonus ? gold : muted, pointerFilter: 'none' }}
+        uiBackground={{ color: item.done ? done : Color4.create(0, 0, 0, 0) }} />
+      <Label value={item.bonus ? `${t('Bonus')}: ${item.text}` : item.text} color={item.done ? done : item.bonus ? gold : white} font="sans-serif" fontSize={12 * s} textAlign="middle-left" textWrap="wrap"
+        uiTransform={{ width: 240 * s, height: 32 * s, pointerFilter: 'none' }} />
+    </UiEntity>)}
+    <Label value={quest.reward} color={muted} font="sans-serif" fontSize={11 * s} textAlign="middle-left" textWrap="wrap"
+      uiTransform={{ width: '100%', height: 30 * s, margin: { top: 4 * s }, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+/** The Long Night: a deed done, a new objective or an ambush, called out across the top of the screen for a few seconds (src/longNight.ts). */
+function QuestBanner({ width, top, scale: s }: { width: number; top: number; scale: number }) {
+  const banner = questBanner()
+  if (!banner || banner.alpha <= 0) return null
+  const boxWidth = Math.min(620 * s, width * 0.8)
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: (width - boxWidth) / 2, top }, width: boxWidth, flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
+    <Label value={banner.kicker} color={Color4.create(gold.r, gold.g, gold.b, banner.alpha)} font="serif" fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 22 * s, pointerFilter: 'none' }} />
+    <UiEntity uiTransform={{ width: 220 * s, height: Math.max(1, 1.5 * s), margin: { top: 2 * s, bottom: 2 * s }, pointerFilter: 'none' }} uiBackground={{ color: Color4.create(gold.r, gold.g, gold.b, 0.6 * banner.alpha) }} />
+    <Label value={banner.text} color={Color4.create(white.r, white.g, white.b, banner.alpha)} font="serif" fontSize={26 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 36 * s, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+/** On the results screen after a chapter of the Long Night is won: what was asked and what was done, and what it paid. */
+function QuestResult({ scale: s }: { scale: number }) {
+  const quest = questSummary()
+  if (!quest) return null
+  const done = Color4.create(0.45, 0.9, 0.55, 1)
+  return <UiEntity uiTransform={{ width: 440 * s, margin: { top: 10 * s }, padding: { top: 8 * s, bottom: 8 * s, left: 14 * s, right: 14 * s }, flexDirection: 'column', flexShrink: 0,
+    borderRadius: 8 * s, borderWidth: s, borderColor: line, pointerFilter: 'none' }}>
+    <Label value={quest.title} color={gold} font="serif" fontSize={16 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 24 * s, margin: { bottom: 4 * s }, pointerFilter: 'none' }} />
+    {quest.items.map((item, i) => <UiEntity key={`quest-result-${i}`} uiTransform={{ width: '100%', height: 22 * s, flexDirection: 'row', alignItems: 'center', pointerFilter: 'none' }}>
+      <UiEntity uiTransform={{ width: 11 * s, height: 11 * s, flexShrink: 0, margin: { right: 8 * s }, borderRadius: 2 * s, borderWidth: s, borderColor: item.done ? done : muted, pointerFilter: 'none' }}
+        uiBackground={{ color: item.done ? done : Color4.create(0, 0, 0, 0) }} />
+      <Label value={item.bonus ? `${t('Bonus')}: ${item.text}` : item.text} color={item.done ? done : muted} font="sans-serif" fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+        uiTransform={{ width: 390 * s, height: '100%', pointerFilter: 'none' }} />
+    </UiEntity>)}
+    <Label value={quest.own ? quest.reward : t('Not your chapter: no chapter reward this time')} color={quest.own ? gold : muted} font="sans-serif" fontSize={12 * s} textAlign="middle-center" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 22 * s, margin: { top: 4 * s }, pointerFilter: 'none' }} />
+  </UiEntity>
+}
+
+/** The Long Night in the hall: its name, and what the hero is to do next (src/longNight.ts). */
+function QuestTracker({ top, scale: s }: { top: number; scale: number }) {
+  if (myPhase() !== HUB) return <QuestObjectives top={top} scale={s} />
+  if (getLobbyState().open) return null
+  const goal = questGoal()
+  if (!goal) return null
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 14 * s, top }, width: 270 * s, flexDirection: 'column',
+    padding: { top: 6 * s, bottom: 8 * s, left: 10 * s, right: 10 * s }, borderRadius: 8 * s, borderWidth: s, borderColor: line, pointerFilter: 'none' }}
+    uiBackground={{ color: panel }}>
+    <Label value={t('THE LONG NIGHT')} color={gold} font="serif" fontSize={12 * s} textAlign="middle-left" textWrap="nowrap"
+      uiTransform={{ width: '100%', height: 18 * s, pointerFilter: 'none' }} />
+    <Label value={goal} color={white} font="sans-serif" fontSize={12 * s} textAlign="top-left" textWrap="wrap"
+      uiTransform={{ width: '100%', height: 36 * s, pointerFilter: 'none' }} />
   </UiEntity>
 }
 
@@ -746,6 +956,46 @@ function GravecallerReveal({ width, height, scale: s }: { width: number; height:
   </UiEntity>
 }
 
+/** Heroes below this level are not shown the stars card: the pit's coin levels come first. */
+const STARS_INTRO_LEVEL = 10
+const STARS_INTRO_STEPS = [
+  'Forge a Legendary weapon or armor piece to level 10 at the Upgrade pit.',
+  'Win Tomes from the bosses of Nightmare and Impossible dungeons, or buy them with snowflakes in Yuletide Slayer.',
+  'Offer the piece to the pit again: Tomes earn up to 5 stars, each with bigger stats and new specials. 10 Mythic Tomes then make it Mythic.'
+]
+
+/** Once per hero, in the hall: what stars and Mythic gear are and how to get them (the pit, src/upgrades.ts). */
+function StarsIntro({ width, height, scale: s }: { width: number; height: number; scale: number }) {
+  if (getSettings().starsIntroSeen || localXp().level < STARS_INTRO_LEVEL) return null
+  const tome = (src: string) => <UiEntity uiTransform={{ width: 76 * s, height: 76 * s, margin: { left: 6 * s, right: 6 * s }, borderRadius: 6 * s, borderWidth: s, borderColor: gold, flexShrink: 0, pointerFilter: 'none' }}
+    uiBackground={{ textureMode: 'stretch', texture: { src }, color: Color4.White() }} />
+  return <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height,
+    justifyContent: 'center', alignItems: 'center', pointerFilter: 'block' }}
+    uiBackground={{ color: Color4.create(0.01, 0.015, 0.025, 0.86) }}>
+    <UiEntity uiTransform={{ width: Math.min(620 * s, width * 0.86), padding: { top: 30 * s, bottom: 28 * s, left: 34 * s, right: 34 * s },
+      flexDirection: 'column', alignItems: 'center', borderRadius: 10 * s, borderWidth: 2 * s, borderColor: gold, pointerFilter: 'block' }}
+      uiBackground={{ color: Color4.create(0.025, 0.035, 0.07, 0.98) }}>
+      <Label value={t('NEW')} color={gold} font="serif" fontSize={16 * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 24 * s, pointerFilter: 'none' }} />
+      <Label value={t('Stars and Mythic gear')} color={white} font="serif" fontSize={34 * s} textAlign="middle-center" textWrap="nowrap"
+        uiTransform={{ width: '100%', height: 48 * s, margin: { top: 4 * s, bottom: 12 * s }, pointerFilter: 'none' }} />
+      <UiEntity uiTransform={{ flexDirection: 'row', justifyContent: 'center', margin: { bottom: 14 * s }, flexShrink: 0, pointerFilter: 'none' }}>
+        {tome('images/frostwatch/tome.jpg')}
+        {tome('images/frostwatch/tome-mythic.jpg')}
+      </UiEntity>
+      {STARS_INTRO_STEPS.map((step, i) => <UiEntity key={'stars-step-' + i} uiTransform={{ width: '100%', flexDirection: 'row', margin: { bottom: 8 * s }, flexShrink: 0, pointerFilter: 'none' }}>
+        <Label value={`${i + 1}`} color={gold} font="serif" fontSize={22 * s} textAlign="top-center" textWrap="nowrap"
+          uiTransform={{ width: 30 * s, height: 44 * s, flexShrink: 0, pointerFilter: 'none' }} />
+        <Label value={t(step)} color={white} font="sans-serif" fontSize={14 * s} textAlign="top-left" textWrap="wrap"
+          uiTransform={{ flexGrow: 1, flexBasis: 0, height: (i === 2 ? 62 : 44) * s, pointerFilter: 'none' }} />
+      </UiEntity>)}
+      <UiEntity uiTransform={{ height: 10 * s, pointerFilter: 'none' }} />
+      <MenuAction id="stars-intro-close" text={t('Got it')} onClick={() => { setStarsIntroSeen(); flushHeroSave() }}
+        width={190} height={44} scale={s} fontSize={15} primary />
+    </UiEntity>
+  </UiEntity>
+}
+
 /** One key cap with its word: a dark rounded cap, the key in white, what it does in muted grey beside it. */
 function KeyCap({ chip, alpha, scale: s }: { key?: string; chip: HintChip; alpha: number; scale: number }) {
   const capWidth = Math.max(30, 12 + chip.key.length * 9) * s
@@ -828,7 +1078,27 @@ export function WorldHudUi() {
   }
   // A shot has the screen to itself; one that can be skipped says so in the corner.
   if (pitCinematicPlaying() || cinematicPlaying()) {
+    // A story shot plays between black bars, with its title over the lower third.
+    const card = cinematicCard()
+    const bar = height * 0.11
     return <UiEntity key={`world-hud-${myPhase()}-${myParty()?.state ?? 'hall'}`} uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height, pointerFilter: 'none' }}>
+      {cinematicLetterbox() && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, top: 0 }, width, height: bar, pointerFilter: 'none' }} uiBackground={{ color: Color4.Black() }} />}
+      {cinematicLetterbox() && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, bottom: 0 }, width, height: bar, pointerFilter: 'none' }} uiBackground={{ color: Color4.Black() }} />}
+      {cinematicLetterbox() && getTalkState().open && <SceneSubtitle width={width} bottom={bar + 10 * s} scale={s} open={getTalkState().open!} />}
+      {card && card.alpha > 0 && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: 0, bottom: bar + 36 * s }, width, height: 92 * s,
+        flexDirection: 'column', alignItems: 'center', pointerFilter: 'none' }}>
+        <Label value={card.kicker} color={Color4.create(gold.r, gold.g, gold.b, card.alpha)} font="serif" fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 24 * s, pointerFilter: 'none' }} />
+        <Label value={card.title} color={Color4.create(white.r, white.g, white.b, card.alpha)} font="serif" fontSize={44 * s} textAlign="middle-center" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 62 * s, pointerFilter: 'none' }} />
+      </UiEntity>}
+      {cinematicLine() && <UiEntity uiTransform={{ positionType: 'absolute', position: { left: width * 0.1, bottom: 0 }, width: width * 0.8, height: bar,
+        flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerFilter: 'none' }}>
+        {cinematicLine()!.who !== '' && <Label value={t(cinematicLine()!.who)} color={gold} font="serif" fontSize={15 * s} textAlign="middle-center" textWrap="nowrap"
+          uiTransform={{ width: '100%', height: 22 * s, pointerFilter: 'none' }} />}
+        <Label value={cinematicLine()!.text} color={white} font="sans-serif" fontSize={17 * s} textAlign="middle-center" textWrap="wrap"
+          uiTransform={{ width: '100%', height: 48 * s, pointerFilter: 'none' }} />
+      </UiEntity>}
       {cinematicSkippable() && <Label value={t('Press E, click or tap to skip')} color={Color4.create(0.85, 0.85, 0.9, 0.75)} font="sans-serif" fontSize={11 * s} textAlign="middle-right" textWrap="nowrap"
         uiTransform={{ positionType: 'absolute', position: { right: 18 * s, bottom: 14 * s }, width: 320 * s, height: 20 * s }} />}
     </UiEntity>
@@ -858,7 +1128,11 @@ export function WorldHudUi() {
     />}
     {ready && myPhase() !== HUB && <ResultsOverlay width={width} height={height} scale={s} />}
     {ready && <HubPrompt width={width} bottom={bottom + lift} scale={s} />}
+    {/* A chapter of the Long Night: its characters are talked to in the dungeon itself. */}
+    {ready && myPhase() !== HUB && getTalkState().open && <TalkPanel width={width} bottom={bottom + lift} scale={s} open={getTalkState().open!} />}
     {ready && <HubNotice width={width} top={vitalsTop - 60 * s} scale={s} />}
+    {ready && <QuestTracker top={height * 0.3} scale={s} />}
+    {ready && <QuestBanner width={width} top={height * 0.16} scale={s} />}
     {ready && <InviteToast width={width} top={vitalsTop} scale={s} />}
     {ready && <TrainingTally width={width} top={vitalsTop - 8 * s} scale={s} />}
     {ready && <LevelUpNotice width={width} top={vitalsTop + 60 * s} scale={s} />}
@@ -910,6 +1184,7 @@ export function WorldHudUi() {
       <TextAction id="create-character" text={t('Create character')} onClick={openPicker} scale={s} width={220} />
     </UiEntity>}
     {ready && <GravecallerReveal width={width} height={height} scale={s} />}
+    {ready && inHub && !getLobbyState().gravecallerReveal && <StarsIntro width={width} height={height} scale={s} />}
     {ready && inHub && !getLobbyState().gravecallerReveal && <FeedbackNotice width={width} height={height} scale={s} />}
   </UiEntity>
 }

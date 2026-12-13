@@ -7,11 +7,12 @@ import { skillById } from './shared/skills'
 
 import { engine } from '@dcl/sdk/ecs'
 import { MAX_COMBAT_HEALTH } from './combatActions'
-import { armorBonuses } from './armor'
+import { armorBonuses, armorSpecialPieces } from './armor'
+import { EVASION, UNDYING, WARDEN } from './shared/specials'
 import { heroBonusesFor } from './heroXp'
 import { metricsDeath } from './metrics'
 import { heroArmorAffixOf, heroArmorLevelOf, heroArmorRankOf, heroCharacters, heroLoadout, heroPosition, sendToPhase } from './multiplayer'
-import { partyOf } from './partyLookup'
+import { HUB, partyOf } from './partyLookup'
 import { onNet, sendNet } from './net'
 
 /** Seconds a downed hero lies before the host stands them back up at the entrance. */
@@ -57,6 +58,8 @@ type HeartDrop = { x: number; z: number; hearts: number; age: number; taken: Map
 
 const vitals = new Map<string, Vitals>()
 const heartDrops: HeartDrop[] = []
+/** Heroes (lower-case ids) whose Undying has saved them this run. */
+const undyingSpent = new Set<string>()
 let initialized = false
 let downListener: (id: string) => void = () => {}
 export function onHeroDown(listener: (id: string) => void) { downListener = listener }
@@ -211,19 +214,34 @@ export function dropHero(id: string) {
  * still broadcast so the hero (and everyone watching them) gets the feedback.
  */
 export function strikeHero(
-  id: string, damage: number, stagger: number, yaw: number, opts: { blocked?: boolean; dodged?: boolean; normalized?: boolean } = {}
+  id: string, damage: number, stagger: number, yaw: number, opts: { blocked?: boolean; dodged?: boolean; normalized?: boolean; elite?: boolean } = {}
 ): number {
   const v = record(id)
   if (v.health <= 0) return 0
   const blocked = !!opts.blocked
-  const dodged = !blocked && !!opts.dodged
+  // What the armor's stars have earned (src/shared/specials.ts); the arena's even fight leaves them out.
+  const pieces = blocked || opts.normalized || partyOf(id).startsWith('pvp:')
+    ? undefined
+    : armorSpecialPieces(heroLoadout(id), heroArmorRankOf(id), heroArmorLevelOf(id))
+  // Evasion: now and then a blow that would have landed is shrugged off like a roll.
+  const dodged = !blocked && (!!opts.dodged || (!!pieces && damage > 0 && Math.random() < EVASION * pieces.evasion))
   // The hero's level takes some of the sting out of the blow, more so for a vanguard; so does the armor their body wears.
   const cid = heroCharacters((owner) => owner === id)[0] ?? ''
   const toughness = opts.normalized
     ? buffToughness(id)
     : heroBonusesFor(id, cid).toughness * buffToughness(id) * armorBonuses(heroLoadout(id), heroArmorRankOf(id), heroArmorLevelOf(id), heroArmorAffixOf(id)).toughness
-  const dealt = blocked || dodged ? 0 : Math.max(0, Math.round(damage * toughness))
+  // Warden: an elite's or a boss's blow lands a little softer for each piece.
+  const warden = pieces && opts.elite ? Math.max(0, 1 - WARDEN * pieces.warden) : 1
+  const dealt = blocked || dodged ? 0 : Math.max(0, Math.round(damage * toughness * warden))
   v.health = Math.max(0, v.health - dealt)
+  // Undying: the first killing blow of a run leaves the hero standing, with more left for each Mythic piece.
+  const key = id.toLowerCase()
+  if (v.health === 0 && pieces && pieces.undying > 0 && !undyingSpent.has(key)) {
+    undyingSpent.add(key)
+    v.health = Math.max(1, Math.round(heroMaxHealth(id) * Math.min(1, UNDYING * pieces.undying)))
+    const at = heroPosition(id)
+    if (at) sendToPhase('enemyFx', { party: partyOf(id), kind: 'undying', i: -1, j: -1, x: at.x, y: at.y + 1.2, z: at.z, tx: 0, ty: 0, tz: 0, r: 0 }, partyOf(id), id)
+  }
   if (v.health === 0) {
     v.deadFor = 0
     downListener(id.toLowerCase())
@@ -293,6 +311,8 @@ function update(deltaTime: number) {
     v.deadFor += dt
     if (v.deadFor >= recoverSecondsFor(id)) reviveHero(id)
   }
+  // Back in the hub the run is over: Undying is ready for the next one.
+  for (const id of undyingSpent) if (partyOf(id) === HUB) undyingSpent.delete(id)
   for (let i = heartDrops.length - 1; i >= 0; i--) {
     heartDrops[i].age += dt
     if (heartDrops[i].age > HEART_TTL) heartDrops.splice(i, 1)

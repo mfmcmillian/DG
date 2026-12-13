@@ -1,4 +1,5 @@
-import { AssetLoad, AssetLoadLoadingState, engine, Entity, LoadingState } from '@dcl/sdk/ecs'
+import { AssetLoad, AssetLoadLoadingState, engine, Entity, LoadingState, Material, MaterialTransparencyMode, MeshRenderer, Transform } from '@dcl/sdk/ecs'
+import { Vector3 } from '@dcl/sdk/math'
 
 /**
  * Warms the renderer's asset cache in named groups, so each door waits only on
@@ -161,6 +162,26 @@ export function currentPreloadGroup(): Readonly<PreloadGroup> | undefined {
 /** Every group, in request order, for the developer readout. */
 export function allPreloadGroups(): ReadonlyArray<Readonly<PreloadGroup>> {
   return order.map((id) => groups.get(id)!)
+}
+
+const heldTextures = new Set<string>()
+
+/**
+ * Keep pictures in the renderer's memory for the whole session: each is drawn
+ * on a speck far under the floor. AssetLoad does not reliably fetch textures
+ * (and not at all from another host), and a plane whose picture is still
+ * downloading draws as a blank white square: the flash on a skill's first cast.
+ */
+export function holdTextures(paths: string[]) {
+  for (const src of paths) {
+    if (isModel(src) || heldTextures.has(src)) continue
+    heldTextures.add(src)
+    const e = engine.addEntity()
+    Transform.create(e, { position: Vector3.create(0, -40, 0), scale: Vector3.create(0.01, 0.01, 0.01) })
+    MeshRenderer.setPlane(e)
+    const map = Material.Texture.Common({ src })
+    Material.setPbrMaterial(e, { texture: map, emissiveTexture: map, transparencyMode: MaterialTransparencyMode.MTM_ALPHA_BLEND, castShadows: false })
+  }
 }
 
 function request(g: Group) {

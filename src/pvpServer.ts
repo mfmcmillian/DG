@@ -1,5 +1,5 @@
-import { pvpPathClear, pvpWalkable } from './shared/pvpMap'
-import { BATTLE, BattleObject, BattleEvent, BattleProgress, createBattlefield, freshProgress, matchLevel, matchHealth, matchMight, spawnPoint, unlockCores, canAttackObject, awardCampXp } from './shared/pvpBattle'
+import { inPvpBase, pvpAimPoint, pvpPathClear, pvpWalkable } from './shared/pvpMap'
+import { BATTLE, BattleObject, BattleEvent, BattleProgress, createBattlefield, freshProgress, matchLevel, matchHealth, matchMight, unlockCores, canAttackObject, awardCampXp } from './shared/pvpBattle'
 import { engine } from '@dcl/sdk/ecs'
 import { Vector3 } from '@dcl/sdk/math'
 import { attackCanReach, createSwing, facesCombatant, HeroAttackMotion, isHeavyMotion, isRangedAttack, resolveCombatHit, resolveSkillHit, STAMINA } from './combatActions'
@@ -7,7 +7,7 @@ import {
   applyBuff, buffMight, healHero, heroDownFor, heroHealth, heroMaxHealth, reviveHero, setDeathMetricsPolicy, setMaxHealthPolicy, strikeHero
 } from './heroVitals'
 import {
-  allFighters, heroCharacters, heroPosition
+  allFighters, heroCharacters, heroPosition, onHeroLeave
 } from './multiplayer'
 import { onNet, sendNet } from './net'
 import { leavePartyForActivity, openActivityGroup } from './partyServer'
@@ -15,13 +15,12 @@ import { HUB, partyOf, setPartyOverride } from './partyLookup'
 import { weaponStats } from './weapons'
 import { DEMON_FORM_CLASS, heroClassOf } from './heroClasses'
 import { SkillDef, skillById, skillsFor } from './shared/skills'
-import { PIT_ARENA } from './dungeon/pit'
 import { metricsPvpCombat, metricsPvpDisconnect, metricsPvpMatch, metricsPvpQueue, metricsPvpResult, metricsPvpRound } from './metrics'
 
 type Phase = 'countdown' | 'fight' | 'overtime' | 'round' | 'done'
 type Match = {
   id: string
-  mode: 4
+  mode: 2 | 4
   members: string[]
   teamA: string[]
   teamB: string[]
@@ -37,6 +36,7 @@ type Match = {
   outside: Map<string, number>
   rematch: Set<string>
   roundStarted: number
+  endReason: string
   resultRecorded: boolean
   disconnectCounted: Set<string>
   events: BattleEvent[]
@@ -75,7 +75,7 @@ const ATTACKS = new Set<HeroAttackMotion>([
   'bow_shoot', 'bow_volley', 'bow_bash', 'cast_bolt', 'cast_nova'
 ])
 
-const queues: Record<4, string[]> = { 4: [] }
+const queues: Record<2 | 4, string[]> = { 2: [], 4: [] }
 const premade = new Map<string, string>()
 const queuedAt = new Map<string, number>()
 const matches = new Map<string, Match>()
@@ -112,6 +112,7 @@ function restore(id: string) {
 
 function resetRound(match: Match) {
   for (let i = timedSkills.length - 1; i >= 0; i--) if (timedSkills[i].match === match) timedSkills.splice(i, 1)
+  match.endReason = ""
   match.events = []
   match.missing.clear()
   match.objects = createBattlefield()
@@ -119,6 +120,7 @@ function resetRound(match: Match) {
   match.contributors.clear()
   match.mobAttack.clear()
   for (const id of match.members) {
+    if (membership.get(id) !== match) continue
     restore(id)
     lastHit.delete(id)
     controlImmuneUntil.delete(id)
@@ -137,7 +139,7 @@ function resetRound(match: Match) {
   match.roundStarted = 0
 }
 
-function matchedTeams(members: string[], mode: 4): { teamA: string[]; teamB: string[] } {
+function matchedTeams(members: string[], mode: 2 | 4): { teamA: string[]; teamB: string[] } {
   const groups: string[][] = []
   for (const id of members) {
     if (groups.some(g => g.includes(id))) continue
@@ -159,7 +161,7 @@ function heroClassId(id: string): string {
   return heroClassOf(heroCharacters((owner) => owner === id)[0]).id
 }
 
-function startMatch(players: string[], mode: 4, fixedTeams?: { teamA: string[]; teamB: string[] }) {
+function startMatch(players: string[], mode: 2 | 4, fixedTeams?: { teamA: string[]; teamB: string[] }) {
   const members = fixedTeams ? [...players] : shuffled(players)
   const id = `pvp:${++counter}`
   for (const member of members) leavePartyForActivity(member)
@@ -183,6 +185,7 @@ function startMatch(players: string[], mode: 4, fixedTeams?: { teamA: string[]; 
     outside: new Map(),
     rematch: new Set(),
     roundStarted: 0,
+    endReason: "",
     resultRecorded: false,
     disconnectCounted: new Set(),
     objects: createBattlefield(), progress: new Map(), contributors: new Map(), mobAttack: new Map()
@@ -211,7 +214,7 @@ function removeQueued(id: string) {
   }
 }
 
-function takeQueuedMatch(mode: 4): string[] | undefined {
+function takeQueuedMatch(mode: 2 | 4): string[] | undefined {
   const groups: string[][] = []
   for (const id of queues[mode]) {
     if (groups.some(g => g.includes(id))) continue
@@ -235,10 +238,9 @@ function takeQueuedMatch(mode: 4): string[] | undefined {
 }
 
 function makeMatches() {
-  for (const mode of [4] as const) {
+  for (const mode of [2, 4] as const) {
     const queue = queues[mode]
-    for (let i = queue.length - 1; i >= 0; i--) {
-      const id = queue[i]
+    for (const id of [...queue]) {
       if (partyOf(id) !== HUB || !heroPosition(id)) removeQueued(id)
     }
     const size = mode * 2
@@ -259,13 +261,15 @@ function recordResult(match: Match) {
   }
 }
 
-function finishRound(match: Match, winner: number) {
+function finishRound(match: Match, winner: number, reason = "time") {
   if (match.phase === 'done') return
   match.winner = winner
+  match.endReason = reason
   match.phase = 'done'
   match.left = MATCH_END_SECONDS
   if (match.roundStarted) metricsPvpRound(elapsed - match.roundStarted)
   for (const id of match.members) {
+    if (membership.get(id) !== match) continue
     restore(id)
     applyBuff(id, '', 1, 1, 0)
   }
@@ -276,15 +280,15 @@ function finishMatch(match: Match) {
   for (let i = timedSkills.length - 1; i >= 0; i--) if (timedSkills[i].match === match) timedSkills.splice(i, 1)
   matches.delete(match.id)
   for (const id of match.members) {
+    if (membership.get(id) !== match) continue
     membership.delete(id)
     lastHit.delete(id)
     controlImmuneUntil.delete(id)
     transformedUntil.delete(id)
     skillStamina.delete(id)
     for (const key of [...skillReady.keys()]) if (key.startsWith(`${id}:`)) skillReady.delete(key)
+    restore(id)
   }
-  // PvE health sizing applies again only after phase ownership is released.
-  for (const id of match.members) restore(id)
   console.log(`[PvP] ${match.id} closed`)
 }
 
@@ -299,22 +303,36 @@ function releaseMember(match: Match, id: string) {
   restore(id)
 }
 
+function leaveScene(id: string) {
+  removeQueued(id)
+  const match = membership.get(id)
+  if (match) {
+    match.ready.delete(id)
+    match.rematch.delete(id)
+    match.outside.delete(id)
+    releaseMember(match, id)
+  }
+  publish()
+}
+
 function forfeit(match: Match, id: string) {
   if (match.phase === 'done') return
-  finishRound(match, match.teamA.includes(id) ? 2 : 1)
+  finishRound(match, match.teamA.includes(id) ? 2 : 1, 'forfeit')
 }
 
 function action(id: string, what: string) {
   const match = membership.get(id)
   if (what.startsWith('chest:') && match?.phase === 'fight') { claimChest(match, id, what.slice(6)); return }
   if (what === 'ready' && match?.phase === 'countdown') {
+    const position = heroPosition(id)
+    if (!position || !inArena(position)) return
     match.ready.add(id)
     publish()
     return
   }
   if (what === 'rematch' && match?.phase === 'done') {
     match.rematch.add(id)
-    if (match.members.every((member) => membership.get(member) === match && match.rematch.has(member))) {
+    if (match.members.every((member) => membership.get(member) === match && !!heroPosition(member) && match.rematch.has(member))) {
       match.round++
       match.scoreA = 0
       match.scoreB = 0
@@ -340,21 +358,22 @@ function action(id: string, what: string) {
   }
   if (what.startsWith('custom:')) {
     const open = openActivityGroup(id)
-    if (match || !open || open.leader !== id || open.members.length !== 8) return
+    if (match || !open || open.leader !== id || ![4, 8].includes(open.members.length)) return
     if (open.members.some((member) => membership.has(member) || partyOf(member) !== HUB || !heroPosition(member))) return
     const selected = new Set(what.slice('custom:'.length).split(',').map((member) => member.toLowerCase()).filter(Boolean))
     if (selected.size !== open.members.length / 2 || [...selected].some((member) => !open.members.includes(member))) return
     const teamA = open.members.filter((member) => selected.has(member))
     const teamB = open.members.filter((member) => !selected.has(member))
     for (const member of open.members) removeQueued(member)
-    startMatch(open.members, 4, { teamA, teamB })
+    startMatch(open.members, open.members.length === 4 ? 2 : 4, { teamA, teamB })
     publish()
     return
   }
-  const mode = what === 'queue4' ? 4 : 0
+  const mode = what === 'queue2' ? 2 : what === 'queue4' ? 4 : 0
   if (!mode || match || partyOf(id) !== HUB || !heroPosition(id)) return
+  if (Object.values(queues).some(queue => queue.includes(id))) return
   const open = openActivityGroup(id)
-  if (open && (open.members.length > 4 || open.leader !== id)) return
+  if (open && (open.members.length > mode || open.leader !== id)) return
   const entrants = open ? [...open.members] : [id]
   if (entrants.some((member) => membership.has(member) || partyOf(member) !== HUB || !heroPosition(member))) return
   for (const member of entrants) removeQueued(member)
@@ -378,7 +397,7 @@ function opposingTeam(match: Match, id: string): string[] {
 }
 
 function alliedTeam(match: Match, id: string): string[] {
-  return match.teamA.includes(id) ? match.teamA : match.teamB
+  return (match.teamA.includes(id) ? match.teamA : match.teamB).filter(member => membership.get(member) === match)
 }
 
 function pvpWeapon(id: string) {
@@ -481,8 +500,7 @@ function distance(a: Vector3, b: Vector3): number {
 }
 
 function inArena(position: Vector3): boolean {
-  return position.x >= PIT_ARENA.minX && position.x <= PIT_ARENA.maxX &&
-    position.z >= PIT_ARENA.minZ && position.z <= PIT_ARENA.maxZ
+  return pvpWalkable(position.x, position.z, 0)
 }
 
 function pointToLineDistance(point: Vector3, start: Vector3, end: Vector3): number {
@@ -529,8 +547,8 @@ function applySkill(attackerId: string, skillId: string, requestedTarget: string
   const fighters = battleFighters(match, attackerId)
   const attacker = fighters.find((fighter) => fighter.address === attackerId)
   if (!attacker || !inArena(attacker.position) || atSpawn(match, attackerId)) return
-  match.progress.get(attackerId)!.shieldUntil = 0
   if (!spendSkillStamina(attackerId, def.stamina)) return
+  match.progress.get(attackerId)!.shieldUntil = 0
   const opponents = fighters.filter((fighter) => (opposingTeam(match, attackerId).includes(fighter.address) || match.objects.some(o => o.id === fighter.address && canAttackObject(o, teamNumber(match, attackerId)))) &&
     heroDownFor(fighter.address) === undefined && inArena(fighter.position) && pvpPathClear(attacker.position, fighter.position))
   const requested = opponents.find((fighter) => fighter.address === requestedTarget)
@@ -538,9 +556,13 @@ function applySkill(attackerId: string, skillId: string, requestedTarget: string
   let visual = attacker.position
   let valid = true
 
+  const clipAim = (point: Vector3): Vector3 => {
+    const safe = pvpAimPoint(attacker.position, point)
+    return Vector3.create(safe.x, attacker.position.y, safe.z)
+  }
   const aimedCenter = (range: number): Vector3 => {
     if (requested && distance(attacker.position, requested.position) <= range + 0.8 && facesCombatant(attacker, requested, 0.05)) {
-      return requested.position
+      return clipAim(requested.position)
     }
     if (Number.isFinite(aimX) && Number.isFinite(aimZ)) {
       const dx = aimX - attacker.position.x
@@ -548,14 +570,14 @@ function applySkill(attackerId: string, skillId: string, requestedTarget: string
       const length = Math.hypot(dx, dz)
       if (length > 0.01) {
         const scale = Math.min(range, length) / length
-        return Vector3.create(attacker.position.x + dx * scale, attacker.position.y, attacker.position.z + dz * scale)
+        return clipAim(Vector3.create(attacker.position.x + dx * scale, attacker.position.y, attacker.position.z + dz * scale))
       }
     }
-    return Vector3.create(
+    return clipAim(Vector3.create(
       attacker.position.x + Math.sin(attacker.facing) * range,
       attacker.position.y,
       attacker.position.z + Math.cos(attacker.facing) * range
-    )
+    ))
   }
 
   if (effect.kind === 'strike') {
@@ -665,7 +687,7 @@ function updateTimedSkills(dt: number) {
   for (let i = timedSkills.length - 1; i >= 0; i--) {
     const active = timedSkills[i]
     const effect = active.def.effect
-    if ((active.match.phase !== 'fight' && active.match.phase !== 'overtime') ||
+    if (membership.get(active.owner) !== active.match || (active.match.phase !== 'fight' && active.match.phase !== 'overtime') ||
       heroDownFor(active.owner) !== undefined || (effect.kind !== 'zone' && effect.kind !== 'drain')) {
       timedSkills.splice(i, 1)
       continue
@@ -699,11 +721,11 @@ function updateTimedSkills(dt: number) {
 function payload(id: string) {
   const match = membership.get(id)
   const active = [...membership.entries()]
-  const queuedMode = queues[4].includes(id) ? 4 : 0
+  const queuedMode = queues[2].includes(id) ? 2 : queues[4].includes(id) ? 4 : 0
   return {
     revision: ++revision,
-    queue1: 0, queue2: 0, queue4: queues[4].length,
-    battle: match ? JSON.stringify({ ready: match.ready.size, events: match.events.filter(e => elapsed - e.at < 6), objects: match.objects, players: match.members.map(member => { const p = match.progress.get(member)!; return { id: member, connected: !!heroPosition(member), protected: protectedHero(match, member), shield: Math.max(0, p.shieldUntil - elapsed), health: heroHealth(member), max: heroMaxHealth(member), level: matchLevel(p.xp), xp: p.xp, boost: p.boostUntil > elapsed ? p.boost : '', boostLeft: Math.max(0, p.boostUntil - elapsed), respawn: heroDownFor(member) === undefined ? 0 : Math.max(0, BATTLE.respawn - heroDownFor(member)!), serial: p.respawn } }), clock: elapsed }) : '',
+    queue1: 0, queue2: queues[2].length, queue4: queues[4].length,
+    battle: match ? JSON.stringify({ endReason: match.endReason, canRematch: match.members.every(member => membership.get(member) === match && !!heroPosition(member)), ready: match.ready.size, events: match.events.filter(e => elapsed - e.at < 6), objects: match.objects, players: match.members.map(member => { const p = match.progress.get(member)!; return { id: member, ready: match.ready.has(member), connected: membership.get(member) === match && !!heroPosition(member), protected: protectedHero(match, member), shield: Math.max(0, p.shieldUntil - elapsed), health: heroHealth(member), max: heroMaxHealth(member), level: matchLevel(p.xp), xp: p.xp, boost: p.boostUntil > elapsed ? p.boost : '', boostLeft: Math.max(0, p.boostUntil - elapsed), respawn: heroDownFor(member) === undefined ? 0 : Math.max(0, BATTLE.respawn - heroDownFor(member)!), serial: p.respawn } }), clock: elapsed }) : '',
     queuedMode,
     queueWait: queuedMode ? Math.max(0, elapsed - (queuedAt.get(id) ?? elapsed)) : 0,
     mode: match?.mode ?? 0,
@@ -725,14 +747,14 @@ function payload(id: string) {
 }
 
 function publish() {
-  const recipients = new Set([...uniquePresent(), ...queues[4], ...membership.keys()])
+  const recipients = new Set([...uniquePresent(), ...queues[2], ...queues[4], ...membership.keys()])
   for (const id of recipients) sendNet('pvpState', payload(id), { to: [id] })
 }
 
 function teamNumber(match: Match, id: string) { return match.teamA.includes(id) ? 1 : 2 }
 function atSpawn(match: Match, id: string) {
   const p = heroPosition(id)
-  return !!p && Math.abs(p.z - 43) < 10 && (teamNumber(match, id) === 1 ? p.x < 26 : p.x > 70)
+  return !!p && inPvpBase(p, teamNumber(match, id))
 }
 function protectedHero(match: Match, id: string) {
   return atSpawn(match, id) || (match.progress.get(id)?.shieldUntil ?? 0) > elapsed
@@ -851,7 +873,7 @@ function updateMatch(match: Match, dt: number) {
     return
   }
   for (const id of match.members) {
-    if (heroPosition(id)) {
+    if (membership.get(id) === match && heroPosition(id)) {
       if (match.phase === 'fight' && (match.missing.get(id) ?? 0) >= 2) {
         const progress = match.progress.get(id)!
         progress.respawn++
@@ -867,7 +889,7 @@ function updateMatch(match: Match, dt: number) {
   if (match.phase === 'countdown') {
     if (match.ready.size < match.members.length) {
       match.waited += dt
-      if (match.waited >= LOAD_GRACE_SECONDS) { finishRound(match, 0); publish() }
+      if (match.waited >= LOAD_GRACE_SECONDS) { finishRound(match, 0, 'loading'); publish() }
       return
     }
     match.left = Math.max(0, match.left - dt)
@@ -877,13 +899,17 @@ function updateMatch(match: Match, dt: number) {
     }
     return
   }
-  // A single disconnect does not award an entire 4v4 match. Empty teams forfeit.
-  for (const [i, team] of [match.teamA, match.teamB].entries()) {
-    if (team.every(id => (match.missing.get(id) ?? 0) >= DISCONNECT_GRACE_SECONDS)) { finishRound(match, i === 0 ? 2 : 1); return }
+  // A single disconnect does not award an entire match. Empty teams forfeit.
+  const absent = [match.teamA, match.teamB].map(team =>
+    team.every(id => (match.missing.get(id) ?? 0) >= DISCONNECT_GRACE_SECONDS))
+  if (absent[0] || absent[1]) {
+    finishRound(match, absent[0] && absent[1] ? 0 : absent[0] ? 2 : 1, 'disconnect')
+    return
   }
   match.left = Math.max(0, match.left - dt)
   if (match.left === 0) { finishRound(match, match.scoreA === match.scoreB ? 0 : match.scoreA > match.scoreB ? 1 : 2); return }
   for (const id of match.members) {
+    if (membership.get(id) !== match) continue
     const p = match.progress.get(id)!
     const down = heroDownFor(id)
     if (down !== undefined && down >= BATTLE.respawn) {
@@ -902,10 +928,11 @@ function updateMatch(match: Match, dt: number) {
   updateBattlefield(match, Math.min(dt, 0.2))
 }
 
-/** Authoritative 4v4 objective matches and combat validation. */
+/** Authoritative 2v2 and 4v4 objective matches and combat validation. */
 export function initializePvpServer() {
   if (initialized) return
   initialized = true
+  onHeroLeave(leaveScene)
   setPartyOverride((id) => membership.get(id)?.id)
   setMaxHealthPolicy((id) => { const p = membership.get(id)?.progress.get(id); return p ? matchHealth(matchLevel(p.xp)) : undefined })
   setDeathMetricsPolicy((id) => !membership.has(id))

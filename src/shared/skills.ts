@@ -52,6 +52,7 @@ export type SkillId =
   | 'chain_bolt' | 'fire_circle' | 'mend' | 'arcane_shield'
 
   | 'gravespike' | 'raise_legion' | 'soul_siphon' | 'dread_ascension'
+  | 'reaping_arc' | 'soul_lance' | 'bone_prison' | 'death_pact' | 'ossuary_path' | 'grave_shroud' | 'wailing_host' | 'soul_harvest' | 'army_of_the_damned' | 'dark_communion' | 'tombfall' | 'requiem'
 
 
 
@@ -328,11 +329,11 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
   stand_together: {id:'stand_together',name:'Stand Together',cls:'blade',slot:0,level:30,blurb:'Nearby allies take 35% less damage for ten seconds.',cooldown:18,stamina:18,motion:'menace_enter',contact:0.7,color:[1,.72,.25],effect:{kind:'aura',target:'party',radius:8,seconds:10,might:1,toughness:.65,heal:0}},
 
-  steel_tempest: {id:'steel_tempest',name:'Steel Tempest',cls:'blade',slot:0,level:35,blurb:'Four waves of damage in a fixed circle around your cast.',cooldown:12,stamina:32,motion:'flourish_heavy',contact:0.7,color:[1,.72,.25],effect:{kind:'zone',at:'self',aimRange:0,radius:3.2,mult:.55,ticks:4,seconds:3,stagger:.3,knockback:0}},
+  steel_tempest: {id:'steel_tempest',name:'Steel Tempest',cls:'blade',slot:0,level:35,blurb:'Four waves of damage in a fixed circle around your cast.',cooldown:12,stamina:32,motion:'flourish_heavy',contact:0.7,color:[1,.72,.25],effect:{kind:'zone',at:'self',aimRange:0,radius:3.2,mult:.8,ticks:4,seconds:3,stagger:.3,knockback:0}},
 
   rallying_cry: {id:'rallying_cry',name:'Rallying Cry',cls:'blade',slot:0,level:40,blurb:'Restore 30% of each nearby ally\'s max HP, with a minimum of 30 HP.',cooldown:20,stamina:20,motion:'menace_enter',contact:0.7,color:[1,.72,.25],effect:{kind:'aura',target:'party',radius:8,seconds:0,might:1,toughness:1,heal:30,healPercent:.3}},
 
-  thunderous_strike: {id:'thunderous_strike',name:'Thunderous Strike',cls:'blade',slot:0,level:45,blurb:'A heavy slam drives surrounding enemies back.',cooldown:12,stamina:30,motion:'flourish_heavy',contact:0.7,color:[1,.72,.25],effect:{kind:'zone',at:'self',aimRange:0,radius:3.8,mult:2.4,ticks:1,seconds:0,stagger:1,knockback:1.2}},
+  thunderous_strike: {id:'thunderous_strike',name:'Thunderous Strike',cls:'blade',slot:0,level:45,blurb:'A heavy slam drives surrounding enemies back.',cooldown:12,stamina:30,motion:'flourish_heavy',contact:0.7,color:[1,.72,.25],effect:{kind:'zone',at:'self',aimRange:0,radius:3.8,mult:3.4,ticks:1,seconds:0,stagger:1,knockback:1.2}},
 
   champions_rally: {id:'champions_rally',name:"Champion's Rally",cls:'blade',slot:0,level:50,blurb:'Nearby allies gain 60% damage for ten seconds.',cooldown:20,stamina:25,motion:'menace_enter',contact:0.7,color:[1,.72,.25],effect:{kind:'aura',target:'party',radius:9,seconds:10,might:1.6,toughness:1,heal:0}},
 
@@ -445,7 +446,7 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
     cooldown: 10, stamina: 20, motion: 'bow_shoot', color: BOW,
 
-    effect: { kind: 'shot', variant: 'burst', mult: 1.1, radius: 2.2, speed: 30, range: 16 }
+    effect: { kind: 'shot', variant: 'burst', mult: 1.7, radius: 2.2, speed: 30, range: 16 }
 
   },
 
@@ -518,15 +519,28 @@ export const SKILLS: Record<SkillId, SkillDef> = {
 
     id: 'arcane_shield', name: 'Arcane Surge', cls: 'magic', slot: 2, level: 5,
 
-    blurb: 'Gain 10% damage and 15% movement speed for five seconds.',
+    blurb: 'Gain 25% damage and 15% movement speed for eight seconds.',
 
     cooldown: 18, stamina: 15, motion: 'cast_nova', color: MAGIC,
 
-    effect: { kind: 'aura', target: 'self', radius: 0, seconds: 5, might: 1.1, toughness: 1, heal: 0, movement: 1.15 }
+    effect: { kind: 'aura', target: 'self', radius: 0, seconds: 8, might: 1.25, toughness: 1, heal: 0, movement: 1.15 }
 
   },
 
 
+
+  reaping_arc: {id:'reaping_arc',name:'Reaping Arc',cls:'grave',slot:0,level:6,blurb:'Sweep the scythe in a wide spectral arc through every enemy in front of you.',cooldown:5,stamina:16,motion:'heavy_combo_a',contact:0.72,color:GRAVE,effect:{kind:'strike',arc:100,range:3.3,carry:0,mult:1.2,all:true,stagger:.7,knockback:.15}},
+  soul_lance: {id:'soul_lance',name:'Soul Lance',cls:'grave',slot:0,level:10,blurb:'Hurl a screaming skull that passes through every enemy in its path.',cooldown:6,stamina:18,motion:'cast_nova',contact:0.75,color:GRAVE,effect:{kind:'shot',variant:'pierce',mult:1.5,speed:20,range:15}},
+  bone_prison: {id:'bone_prison',name:'Bone Prison',cls:'grave',slot:0,level:16,blurb:'A cage of bone closes on the ground you aim at, staggering everything inside three times.',cooldown:10,stamina:24,motion:'cast_nova',contact:0.75,color:GRAVE,effect:{kind:'zone',at:'aim',aimRange:10,radius:3,mult:.75,ticks:3,seconds:2,stagger:1.1,knockback:0}},
+  death_pact: {id:'death_pact',name:'Death Pact',cls:'grave',slot:0,level:20,blurb:'Gain 35% damage for eight seconds.',cooldown:16,stamina:15,motion:'menace_enter',contact:0.6,color:GRAVE,effect:{kind:'aura',target:'self',radius:0,seconds:8,might:1.35,toughness:1,heal:0}},
+  ossuary_path: {id:'ossuary_path',name:'Ossuary Path',cls:'grave',slot:0,level:25,blurb:'A long row of towering bone tears forward through every enemy in its way.',cooldown:10,stamina:28,motion:'cast_nova',contact:0.75,color:GRAVE,effect:{kind:'line',range:11,spacing:1.2,radius:1.4,mult:1.9,seconds:.8,stagger:.9,knockback:.2}},
+  grave_shroud: {id:'grave_shroud',name:'Shroud of the Dead',cls:'grave',slot:0,level:30,blurb:'Nearby allies take 35% less damage for ten seconds.',cooldown:18,stamina:18,motion:'menace_enter',contact:0.6,color:GRAVE,effect:{kind:'aura',target:'party',radius:8,seconds:10,might:1,toughness:.65,heal:0}},
+  wailing_host: {id:'wailing_host',name:'Wailing Host',cls:'grave',slot:0,level:35,blurb:'A wailing skull leaps through up to six clustered enemies.',cooldown:11,stamina:26,motion:'cast_nova',contact:0.75,color:GRAVE,effect:{kind:'shot',variant:'chain',mult:2.3,chain:5,reach:5,speed:20,range:15}},
+  soul_harvest: {id:'soul_harvest',name:'Soul Harvest',cls:'grave',slot:0,level:40,blurb:'Reap a wide circle five times over four seconds, healing for a third of the damage dealt.',cooldown:16,stamina:26,motion:'cast_nova',contact:0.8,color:GRAVE,effect:{kind:'drain',aimRange:10,radius:4,mult:.75,ticks:5,seconds:4,leech:.35,healCap:90}},
+  army_of_the_damned: {id:'army_of_the_damned',name:'Army of the Damned',cls:'grave',slot:0,level:45,blurb:'Five spectral warriors rise and fight beside you for twenty-four seconds.',cooldown:30,stamina:30,motion:'menace_enter',contact:0.6,color:GRAVE,effect:{kind:'summon',count:5,seconds:24,damageShare:.2}},
+  dark_communion: {id:'dark_communion',name:'Dark Communion',cls:'grave',slot:0,level:50,blurb:'Nearby allies gain 60% damage for ten seconds.',cooldown:20,stamina:25,motion:'menace_enter',contact:0.6,color:GRAVE,effect:{kind:'aura',target:'party',radius:9,seconds:10,might:1.6,toughness:1,heal:0}},
+  tombfall: {id:'tombfall',name:'Tombfall',cls:'grave',slot:0,level:55,blurb:'Drop a colossal tombstone on your chosen area for one crushing impact.',cooldown:13,stamina:32,motion:'cast_nova',contact:0.75,color:GRAVE,effect:{kind:'zone',at:'aim',aimRange:12,radius:4,mult:4.6,ticks:1,seconds:0,stagger:1.4,knockback:.3}},
+  requiem: {id:'requiem',name:'Requiem',cls:'grave',slot:0,level:60,blurb:'Open a graveyard on your chosen area: a massive impact, then eight tolls of the dead over eight seconds.',cooldown:26,stamina:40,motion:'cast_nova',contact:0.75,color:GRAVE,effect:{kind:'zone',at:'aim',aimRange:12,radius:6.5,mult:.4,firstMult:4.2,firstStagger:1.5,ticks:9,seconds:8,stagger:.3,knockback:0}},
 
   // --- Grave: the Gravecaller ----------------------------------------------------------
 
@@ -590,6 +604,8 @@ export const NEW_SCOUT_IDS: string[] = ["quickshot", "deadeye", "scatterburst", 
 
 export const NEW_VANGUARD_IDS: string[] = ['crescent_slash','crushing_blow','blade_wave','war_cry','earthsplitter','stand_together','steel_tempest','rallying_cry','thunderous_strike','champions_rally','shattering_blade','heavenbreaker']
 
+export const NEW_GRAVECALLER_IDS: string[] = ['reaping_arc', 'soul_lance', 'bone_prison', 'death_pact', 'ossuary_path', 'grave_shroud', 'wailing_host', 'soul_harvest', 'army_of_the_damned', 'dark_communion', 'tombfall', 'requiem']
+
 export function skillLibrary(cls: HeroClass) { return Object.values(SKILLS).filter(d=>d.cls===cls).sort((a,b)=>a.level-b.level) }
 
 const BY_CLASS: Record<HeroClass, SkillDef[]> = { blade: [], heavy: [], bow: [], magic: [], grave: [] }
@@ -604,7 +620,7 @@ for (const kit of Object.values(BY_CLASS)) kit.sort((a, b) => a.slot - b.slot)
 
 export function skillsFor(cls: HeroClass): SkillDef[] {
 
-  return BY_CLASS[cls].filter(def => !NEW_BERSERKER_IDS.includes(def.id) && !NEW_VANGUARD_IDS.includes(def.id) && !NEW_SCOUT_IDS.includes(def.id) && !NEW_STRIKER_IDS.includes(def.id))
+  return BY_CLASS[cls].filter(def => !NEW_BERSERKER_IDS.includes(def.id) && !NEW_VANGUARD_IDS.includes(def.id) && !NEW_SCOUT_IDS.includes(def.id) && !NEW_STRIKER_IDS.includes(def.id) && !NEW_GRAVECALLER_IDS.includes(def.id))
 
 }
 

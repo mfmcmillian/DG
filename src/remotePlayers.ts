@@ -2,7 +2,6 @@ import { knownHeroVitals } from './allyVitals'
 import { HUB } from './partyLookup'
 import { AvatarAnchorPointType, AvatarAttach, engine, Entity, PlayerIdentityData, Transform } from '@dcl/sdk/ecs'
 import { Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
-import { rearmAvatarHiding } from './avatarHiding'
 import { crawlerTickNote } from './dungeon/crawlerCamera'
 import { isGodotClient } from './explorerAgent'
 import { HeroAttackMotion, isRangedAttack, WeaponMotion } from './combatActions'
@@ -123,8 +122,8 @@ function createReplica(id: string, hero: HeroView): Replica {
   const root = engine.addEntity()
   const pivot = attachPivotCorrection()
   Transform.create(root, { parent: anchor, position: Vector3.create(0, pivot, 0) })
-  // A hero arriving means a native avatar arrived too; make sure the hide catches it.
-  rearmAvatarHiding()
+  // The persistent hide area detects arrivals through its regular nudge.
+  // Do not unhide the whole scene whenever one replica arrives.
   return {
     id, anchor, root, attachedAs: '', look: '', motion: 'idle', netMotion: 'idle', seq: hero.seq, echoGrace: 0, retryIn: 0,
     beat: hero.beat, silence: 0, turn: 0, pivot, auraKey: '', weaponLegendary: false, nameTag: createHeroNameTag(root), demonLeft: 0
@@ -245,7 +244,7 @@ export function presentRemoteShot(p: { id: string; motion: string; x: number; y:
     const def = skillById(p.motion.slice(6))
     const profile = def ? skillShotProfile(def) : undefined
     if (!def || !profile) return
-    launchShot({ origin: Vector3.create(p.x, p.y, p.z), yaw: p.yaw, pitch: p.pitch, profile, skillId:(def.cls==='bow'||def.cls==='magic')?def.id:undefined, motion: def.motion as HeroAttackMotion, finisher: false })
+    launchShot({ origin: Vector3.create(p.x, p.y, p.z), yaw: p.yaw, pitch: p.pitch, profile, skillId:(def.cls==='bow'||def.cls==='magic'||def.cls==='grave')?def.id:undefined, motion: def.motion as HeroAttackMotion, finisher: false })
     return
   }
   const motion = p.motion as HeroAttackMotion

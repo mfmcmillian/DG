@@ -117,13 +117,14 @@ function shownMotion(motion: EquipmentMotion): EquipmentMotion {
 let activeLoop: EquipmentMotion | undefined
 
 // --- comms budget ------------------------------------------------------------
-// Every emote the avatar starts or stops is a reliable message on the Explorer's
-// comms transport (Pulse), on top of its own 10/s movement stream, and the server
-// drops a client that sends too many (INPUT_RATE_EXCEEDED; the Explorer does not
-// reconnect from that one). A rolling budget keeps a fight under it. Nothing is
-// held back until the budget runs low; then the least visible clips go first:
-// stances and hit reactions, never the swing itself unless the budget is gone.
-const COMMS = { windowMs: 4000, messages: 24 }
+// Pulse limits emote/teleport events separately from movement inputs.
+// Public server defaults are 5 discrete events/s, burst 10; deployment can override.
+// Keep this scene's animation allowance below that shared budget. This does NOT
+// control INPUT_RATE_EXCEEDED (Explorer-owned PlayerStateInput traffic).
+const COMMS = { windowMs: 4000, messages: 12 }
+let lastStartAt = -Infinity
+let stopPending = false
+let motionGeneration = 0
 /** A one-shot costs its start and the stop the renderer sends when it ends; a stance costs its start now and its stop later. */
 const ONE_SHOT_COST = 2
 /** Messages left below which a stance or a hit reaction is not worth the risk. */
@@ -145,15 +146,16 @@ function commsSpend(now: number, count: number) {
 function commsAllow(motion: EquipmentMotion, loop: boolean): boolean {
   const now = Date.now()
   const left = commsLeft(now)
-  const cost = loop ? 1 : ONE_SHOT_COST
+  const cost = ONE_SHOT_COST // reserve a stop for loops too
   let need = cost
   if (loop || motion === 'hit') need = HEADROOM
   if (motion === 'hit' && now - lastHitAt < HIT_SPACING_MS) need = Infinity
-  if (left < need) {
+  if (stopPending || now - lastStartAt < 500 || left < need) {
     nativeNote(`${motion}: held back, ${left} comms msgs left`)
     return false
   }
   if (motion === 'hit') lastHitAt = now
+  lastStartAt = now
   commsSpend(now, cost)
   return true
 }
@@ -171,11 +173,12 @@ export function mirrorLocalMotion(motion: EquipmentMotion, restart: boolean, mov
   watch()
   const def = EMOTES[motion]
   if (!def) {
+    motionGeneration++
+    pending = undefined
     // Back to locomotion: the avatar's own clips take over; end a stance we were holding.
     if (activeLoop !== undefined) {
       activeLoop = undefined
-      commsSpend(Date.now(), 1)
-      stopEmote({}).catch(() => undefined)
+      requestNativeStop()
     }
     return
   }
@@ -185,6 +188,7 @@ export function mirrorLocalMotion(motion: EquipmentMotion, restart: boolean, mov
   } else {
     activeLoop = undefined
   }
+  motionGeneration++
   pending = { motion, loop: def.loop, upper: def.upperWhenMoving && moving }
 }
 
@@ -199,19 +203,20 @@ export function flushNativeMotion(turn: ((motion: EquipmentMotion) => Promise<vo
   if (!pending) return
   const { motion, loop, upper } = pending
   pending = undefined
-  if (!commsAllow(motion, loop)) {
-    // A stance held back is not being played: let it be asked for again on the next change.
-    if (activeLoop === motion) activeLoop = undefined
-    return
-  }
   const shown = shownMotion(motion)
   const clip = upper ? EMOTES[shown]?.upperAs ?? shown : shown
+  const generation = motionGeneration
   const turning = turn?.(motion)
-  if (turning) turning.then(() => play(clip, loop, upper), () => play(clip, loop, upper))
-  else play(clip, loop, upper)
+  if (turning) turning.then(() => play(clip, loop, upper, generation), () => play(clip, loop, upper, generation))
+  else play(clip, loop, upper, generation)
 }
 
-function play(motion: EquipmentMotion, loop: boolean, upper: boolean) {
+function play(motion: EquipmentMotion, loop: boolean, upper: boolean, generation: number) {
+  if (generation !== motionGeneration || !nativeHeroOn()) return
+  if (!commsAllow(motion, loop)) {
+    activeLoop = undefined
+    return
+  }
   lastAsk = { motion, at: Date.now() }
   nativeNote(`${motion}${upper ? ' (upper body)' : ''}${loop ? ' loop' : ''}`)
   // Under the upper-body mask the renderer keeps the locomotion's pelvis, so the
@@ -232,9 +237,21 @@ function play(motion: EquipmentMotion, loop: boolean, upper: boolean) {
 
 /** The body is gone or hidden for another reason (menu, title): nothing should keep playing. */
 export function stopNativeMotion() {
+  motionGeneration++
   pending = undefined
   if (activeLoop === undefined) return
   activeLoop = undefined
+  requestNativeStop()
+}
+
+function requestNativeStop() {
+  motionGeneration++
+  stopPending = true
+  watch()
+}
+function flushNativeStop() {
+  if (!stopPending || commsLeft(Date.now()) < 1) return
+  stopPending = false
   commsSpend(Date.now(), 1)
   stopEmote({}).catch(() => undefined)
 }
@@ -366,6 +383,7 @@ function removeHeld(id: string, w: HeldWeapon) {
 function watch() {
   if (watching) return
   watching = true
+  engine.addSystem(flushNativeStop)
   AvatarEmoteCommand.onChange(engine.PlayerEntity, (cmd) => {
     if (!cmd || !devToolsOn() || !lastAsk) return
     const state = cmd.state ?? EmoteState.ES_STARTED

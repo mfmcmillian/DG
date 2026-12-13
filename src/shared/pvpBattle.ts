@@ -11,7 +11,7 @@ export type BattleProgress = { xp: number; boost: string; boostUntil: number; sh
 export function matchLevel(xp: number) { return Math.min(BATTLE.maxLevel, 1 + Math.floor(Math.max(0, xp) / BATTLE.xpPerLevel)) }
 export function matchHealth(level: number) { return 120 + (level - 1) * 2 }
 export function matchMight(level: number) { return 1 + (level - 1) * 0.015 }
-export function spawnPoint(team: number, slot: number) { return { x: team === 1 ? 23 : 73, z: 37 + slot * 4 } }
+export function spawnPoint(team: number, slot: number, teamSize = 4) { return { x: team === 1 ? 23 : 73, z: 43 + (slot - (teamSize - 1) / 2) * 4 } }
 export function freshProgress(): BattleProgress { return { xp: 0, boost: '', boostUntil: 0, shieldUntil: 0, respawn: 0 } }
 export function createBattlefield(): BattleObject[] {
   const out: BattleObject[] = []

@@ -19,7 +19,8 @@ import { publishPickup } from './multiplayer'
 import { isGodotClient } from './explorerAgent'
 import { getPlayerCombatPose, getPlayerVitals } from './playerCharacter'
 import { Rarity, RARITIES, rarityOf } from './weapons'
-import { addGear, bagFull, gearKindOf, newGearUid, ownsGear } from './shared/gearBag'
+import { addGear, addTomes, bagFull, gearKindOf, newGearUid, ownsGear } from './shared/gearBag'
+import { tn } from './i18n'
 import { rollAffix } from './shared/affixes'
 
 export type LootKind = 'coin' | 'heart' | 'weapon' | 'armor'
@@ -331,6 +332,19 @@ export function grantLootDirect(coin: number, item: string | undefined, up = 0, 
     const gear = getEquipmentItemOrNull(item)
     if (gear) spawnLoot(Vector3.create(at.x, at.y - 1.3, at.z), lootKindOf(gear), 1, item, true, up, uid)
   }
+}
+
+/** Tomes go straight to the hero where they stand, like the rest of a boss's reward: counted, with a word over their head. */
+export function grantTomes(count: number, mythic = false) {
+  const n = Math.max(0, Math.floor(count) || 0)
+  if (!n) return
+  addTomes(n, mythic)
+  const player = Transform.getOrNull(engine.PlayerEntity)
+  const at = player ? Vector3.add(player.position, Vector3.create(0, mythic ? 2.3 : 2, 0)) : Vector3.create(0, 2, 0)
+  const color = mythic ? RARITIES.mythic.color : RARITIES.legendary.color
+  fxGlitter(at, color)
+  fxSound(mythic ? 'legendary' : 'rare', 0.9)
+  fxNumber(at, mythic ? tn(n, '+1 Mythic Tome', '+{n} Mythic Tomes') : tn(n, '+1 Tome', '+{n} Tomes'), 'note')
 }
 
 /** Pick a drop up. False when it stays on the floor (the bag had no room for it). */

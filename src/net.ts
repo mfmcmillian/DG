@@ -19,6 +19,8 @@ type Handler<K extends Name> = (msg: Payload<K>, context?: Context) => void
 let solo = false
 let soloAddress = ''
 let lastSendError = -Infinity
+const pendingRecoverySends = new Set<string>()
+const recoveryMessages = new Set<string>(['connectionPing', 'loadHero', 'connectionReport'])
 const local = new Map<Name, Handler<Name>[]>()
 
 /** From now on messages loop back locally; `address` is who they are from. */
@@ -41,6 +43,9 @@ export function onNet<K extends Name>(type: K, handler: Handler<K>) {
 /** `to` (server only) narrows the recipients to those addresses; solo has only ourselves anyway. */
 export function sendNet<K extends Name>(type: K, msg: Payload<K>, options?: { to?: string[] }) {
   if (!solo) {
+    const bounded = recoveryMessages.has(type)
+    if (bounded && pendingRecoverySends.has(type)) return
+    if (bounded) pendingRecoverySends.add(type)
     countPerformance('messagesSent')
     void room.send(type, msg, options).catch(() => {
       const now = Date.now()
@@ -48,7 +53,7 @@ export function sendNet<K extends Name>(type: K, msg: Payload<K>, options?: { to
         lastSendError = now
         console.log('[DG network] send failed:', type)
       }
-    })
+    }).finally(() => { if (bounded) pendingRecoverySends.delete(type) })
     return
   }
   const handlers = local.get(type)

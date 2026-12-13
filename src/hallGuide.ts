@@ -13,6 +13,9 @@ import { PIT_GATE_TAG } from './dungeon/hub'
 import { isHeadless } from './multiplayer'
 import { getLobbyState, myPhase } from './party'
 import { HUB } from './partyLookup'
+import { pitCinematicPlaying } from './pitCinematic'
+import { PIT_FLAME_HEIGHT, pitFirePosition } from './pitFire'
+import { tomeStepWaiting } from './upgrades'
 
 export type GuideTarget = 'pit' | 'yard'
 
@@ -30,7 +33,7 @@ const GOLD = Color4.create(1, 0.82, 0.32, 1)
 const GOLD_GLOW = Color3.create(1, 0.72, 0.2)
 const HIDDEN = Vector3.create(0, -50, 0)
 
-type Chevron = { root: Entity; arms: Entity[] }
+export type Chevron = { root: Entity; arms: Entity[] }
 
 let marker: { root: Entity; chevrons: Chevron[] } | undefined
 let trail: Chevron[] = []
@@ -39,6 +42,12 @@ let target: GuideTarget | undefined
 let remaining = 0
 let clock = 0
 let systemAdded = false
+/** The arrow over the upgrade pit, how high over the fire's mouth its point hangs, and how often the bag is asked whether it is wanted. */
+let pitArrow: { root: Entity; chevrons: Chevron[]; shown: boolean } | undefined
+const PIT_ARROW_HEIGHT = PIT_FLAME_HEIGHT + 0.9
+const PIT_CHECK_SECONDS = 2
+let pitCheck = 0
+let pitWaiting = false
 
 function arm(parent: Entity, x: number, tilt: number): Entity {
   const e = engine.addEntity()
@@ -54,14 +63,14 @@ function arm(parent: Entity, x: number, tilt: number): Entity {
   return e
 }
 
-/** A "V" of two gold bars in the parent's XY plane, tip at the origin, pointing -Y. */
-function chevron(parent: Entity, position: Vector3, rotation: Quaternion): Chevron {
+/** A "V" of two gold bars in the parent's XY plane, tip at the origin, pointing -Y. Also the quest's trail in a dungeon (src/questTrail.ts). */
+export function chevron(parent: Entity, position: Vector3, rotation: Quaternion): Chevron {
   const root = engine.addEntity()
   Transform.create(root, { parent, position, rotation })
   return { root, arms: [arm(root, -0.18, -42), arm(root, 0.18, 42)] }
 }
 
-function setVisible(c: Chevron, visible: boolean) {
+export function setVisible(c: Chevron, visible: boolean) {
   for (const a of c.arms) if (VisibilityComponent.get(a).visible !== visible) VisibilityComponent.getMutable(a).visible = visible
 }
 
@@ -132,11 +141,45 @@ export function showGuide(which: GuideTarget) {
   remaining = REQUEST_SECONDS
 }
 
+/**
+ * The standing arrow over the upgrade pit: there for as long as the hero holds
+ * gear on the tome steps (src/upgrades.ts), whether or not they have the tomes
+ * yet, so the stars are not forgotten. The bag is only read every few seconds.
+ */
+function updatePitArrow(span: number, inHall: boolean) {
+  pitCheck -= span
+  if (pitCheck <= 0) {
+    pitCheck = PIT_CHECK_SECONDS
+    pitWaiting = inHall && tomeStepWaiting()
+  }
+  const fire = pitWaiting && inHall && !pitCinematicPlaying() ? pitFirePosition() : undefined
+  if (!fire) {
+    if (pitArrow?.shown) {
+      pitArrow.shown = false
+      for (const c of pitArrow.chevrons) setVisible(c, false)
+    }
+    return
+  }
+  if (!pitArrow) {
+    const root = engine.addEntity()
+    Transform.create(root, { position: Vector3.clone(HIDDEN), scale: Vector3.create(1.5, 1.5, 1.5) })
+    pitArrow = { root, chevrons: [0, 0.42, 0.84].map((y) => chevron(root, Vector3.create(0, y, 0), Quaternion.Identity())), shown: false }
+  }
+  if (!pitArrow.shown) {
+    pitArrow.shown = true
+    for (const c of pitArrow.chevrons) setVisible(c, true)
+  }
+  const t = Transform.getMutable(pitArrow.root)
+  t.position = Vector3.create(fire.x, fire.y + PIT_ARROW_HEIGHT + Math.sin(clock * 3) * 0.22, fire.z)
+  t.rotation = Quaternion.fromEulerDegrees(0, (clock * 70) % 360, 0)
+}
+
 function update(dt: number) {
   const span = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0
   clock += span
   const lobby = getLobbyState()
   const inHall = myPhase() === HUB
+  updatePitArrow(span, inHall && !lobby.open)
   if (!inHall || lobby.open) {
     if (target) hide()
     return

@@ -20,6 +20,12 @@ export let rewardNotice:{ids:string[];until:number}|undefined
 const pendingRewards:string[]=[]
 const announcedRewards=new Set<string>()
 let rewardRemaining=0
+let rewardVisible: () => boolean = () => true
+export function setRewardNoticeVisibility(check: () => boolean) { rewardVisible = check }
+export function pauseRewardNotice() {
+ if (rewardNotice) pendingRewards.unshift(...rewardNotice.ids)
+ dismissRewardNotice()
+}
 export function dismissRewardNotice(){rewardNotice=undefined;rewardRemaining=0}
 
 export function initializePlayerProfiles(){
@@ -37,8 +43,9 @@ export function initializePlayerProfiles(){
  }catch{if(old){old.error='Profile response unavailable. Retry.';old.busy=false}}
  })
  engine.addSystem((dt)=>{
+ if(rewardNotice && (!rewardVisible() || myPhase()!==HUB || !!localXp().levelUp))pauseRewardNotice()
  if(rewardNotice && Date.now()>=rewardNotice.until)dismissRewardNotice()
- if(myPhase()===HUB && !profileTarget && !localXp().levelUp && !rewardNotice && pendingRewards.length){
+ if(rewardVisible() && myPhase()===HUB && !profileTarget && !localXp().levelUp && !rewardNotice && pendingRewards.length){
    rewardNotice={ids:[pendingRewards.shift()!],until:Date.now()+7000}
  }
 

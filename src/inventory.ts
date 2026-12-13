@@ -81,7 +81,7 @@ export function initializeInventory(
   if (initialized) return
   initialized = true
   setGearProbes((id) => (getEquipmentItemOrNull(id)?.slot === 'weapon' ? 'weapon' : 'armor'), isCopyCommitted)
-  onDungeonLoaded(closeInventory)
+  onDungeonLoaded(() => closeInventory(false))
 }
 
 export function getInventoryState(): Readonly<InventoryState> {
@@ -290,16 +290,19 @@ export function openInventory(options: { onClose?: () => void } = {}): boolean {
   return true
 }
 
-export function closeInventory() {
+let resetDialogs: (() => void) | undefined
+export function onInventoryClosed(callback: () => void) { resetDialogs = callback }
+export function closeInventory(returnToPrevious = true) {
   if (!state.open) return
   state.open = false
+  resetDialogs?.()
   const after = onCloseOnce
   onCloseOnce = undefined
   const current = InputModifier.getOrNull(engine.PlayerEntity)
   if (current?.mode?.$case === 'standard' && current.mode.standard.disableAll) InputModifier.deleteFrom(engine.PlayerEntity)
-  if (gearChanged) askAfterGearChange()
+  if (gearChanged && returnToPrevious) askAfterGearChange()
   gearChanged = false
-  after?.()
+  if (returnToPrevious) after?.()
 }
 
 /** Switch class directly from the Inventory header without opening the 3D Character menu. */

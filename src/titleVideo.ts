@@ -30,13 +30,16 @@ const TITLE_VIDEO_URL = 'https://media.decentraland-dashboard.org/v/21c86d39-03c
 /**
  * The Gravewatch title, same specs: the village under the harvest moon, the mill
  * wheel turning, green fire in the windows. Its first frame is title-bg-gravewatch.jpg.
+ * Kept for a Halloween rerun; not played during Frostwatch.
  */
 const GRAVEWATCH_VIDEO_URL = 'https://media.decentraland-dashboard.org/v/21c86d39-03cc-4f5e-bb3b-60efb64c1758/fec52d0c-375e-4335-8f2c-8c90dcab206f.mp4'
+/** The running event's own title clip, if it has one. Frostwatch has only its still (EVENT_TITLE_BG in uiKit.ts), so nothing plays over it; set this when it has a clip. */
+const EVENT_VIDEO_URL: string | undefined = undefined
 const VIDEO_ASPECT = 16 / 9
 
-/** Which clip the title streams: the event's while it runs, the castle after. Decided when the screen is made, so a loop never swaps mid-play. */
-function titleVideoUrl(): string {
-  return Date.now() < GW_EVENT_END ? GRAVEWATCH_VIDEO_URL : TITLE_VIDEO_URL
+/** Which clip the title streams: the event's while it runs (none: its still stays up), the castle after. Decided when the screen is made, so a loop never swaps mid-play. */
+function titleVideoUrl(): string | undefined {
+  return Date.now() < GW_EVENT_END ? EVENT_VIDEO_URL : TITLE_VIDEO_URL
 }
 
 const TAN_HALF_FOV = Math.tan(Math.PI / 6)
@@ -66,14 +69,14 @@ export function initializeTitleVideo() {
   engine.addSystem(titleVideoSystem)
 }
 
-function ensureScreen(): Entity {
+function ensureScreen(src: string): Entity {
   if (screen) return screen
   screen = engine.addEntity()
   // Straight ahead of the camera, facing it, the same geometry as the picker's
   // backdrop seen from its rig.
   Transform.create(screen, { parent: engine.CameraEntity, position: Vector3.create(0, 0, DEPTH) })
   MeshRenderer.setPlane(screen)
-  VideoPlayer.create(screen, { src: titleVideoUrl(), playing: false, loop: true, volume: 0 })
+  VideoPlayer.create(screen, { src, playing: false, loop: true, volume: 0 })
   // Unlit: the clip carries its own light, the courtyard's must not tint it.
   Material.setBasicMaterial(screen, {
     texture: Material.Texture.Video({ videoPlayerEntity: screen }),
@@ -108,8 +111,8 @@ function cameraOnRig(): boolean {
 
 function titleVideoSystem() {
   // The LAND's moved screen keeps its still: that title has one job and no dependencies.
-  const wanted = isTitleOpen() && !hasMoved()
-  if (!wanted) {
+  const src = isTitleOpen() && !hasMoved() ? titleVideoUrl() : undefined
+  if (!src) {
     if (screen) {
       const player = VideoPlayer.getMutable(screen)
       if (player.playing) player.playing = false
@@ -118,7 +121,7 @@ function titleVideoSystem() {
     showing = false
     return
   }
-  const entity = ensureScreen()
+  const entity = ensureScreen(src)
   fitScreen(entity)
   const player = VideoPlayer.getMutable(entity)
   if (!player.playing) player.playing = true

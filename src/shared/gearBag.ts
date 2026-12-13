@@ -21,9 +21,9 @@ export type GearInstance = {
   uid: string
   /** The catalog item id. */
   item: string
-  /** Rarity steps: 0 common .. 4 legendary. */
+  /** Rarity steps: 0 common .. 4 legendary as it fell; MYTHIC_RANK once the pit has made it Mythic. */
   rank: number
-  /** The pit's level, 1 when never offered. */
+  /** The pit's level, 1 when never offered; above MAX_LEVEL only a Legendary copy, on tomes. */
   level: number
   /** The bonus the drop fell with (affixes.ts index), 0 for none. Set where it fell; never changes. */
   affix: number
@@ -73,14 +73,86 @@ export function expandBag(kind: BagKind): boolean {
   return true
 }
 
-/** The pit forges an item this far. */
+/** The pit forges an item this far for coin. */
 export const MAX_LEVEL = 10
 /** What every level adds to weapon damage and armor's percentage stats; armor health and stamina use flat gains. */
 export const LEVEL_STEP = 0.05
 /** Flat damage a weapon gains per level above the first, on top of the multiplier (rarity's flat bonus is 0..9). */
 export const LEVEL_FLAT = 1
-/** The rarest a copy can be. */
+/** The rarest a copy can fall. */
 export const MAX_RANK = 4
+
+// --- tomes -------------------------------------------------------------------------------
+//
+// Past the pit's last coin level a Legendary copy earns stars on tomes: one
+// star for each price in TOME_COSTS, kept as one more level and worth
+// STAR_LEVELS coin levels. At five stars MYTHIC_TOME_COST Mythic Tomes make it Mythic, a
+// rarity no drop falls at. Tomes are counted, not carried: the two counts are
+// saved in the hero's prefs (settings.ts), like the bag's expansions.
+
+/** Tomes for each star, in order. A star is one level above MAX_LEVEL. */
+export const TOME_COSTS: readonly number[] = [10, 20, 30, 40, 50]
+/** The level a Legendary copy reaches on tomes, and the Mythic Tomes that then make it Mythic. */
+export const TOP_LEVEL = MAX_LEVEL + TOME_COSTS.length
+export const MYTHIC_TOME_COST = 10
+
+/** The stars a copy at `level` shows: one for each level above the coin levels. */
+export function starsOf(level: number): number {
+  return Math.max(0, Math.min(TOME_COSTS.length, Math.floor(level) - MAX_LEVEL))
+}
+/** A Mythic copy's rank: one above the rarest drop, whatever the item's page says. */
+export const MYTHIC_RANK = MAX_RANK + 1
+/** What a tome is called on the wire: a `loot` message with this for its item and the count in `up` (src/dungeonEnemies.ts). */
+export const TOME_ITEM = 'tome'
+export const MYTHIC_TOME_ITEM = 'tome-mythic'
+
+const tomes = { plain: 0, mythic: 0 }
+
+function clampTomes(n: number): number {
+  return Math.max(0, Math.min(99999, Math.floor(Number.isFinite(n) ? n : 0)))
+}
+
+export function tomeCounts(): Readonly<{ plain: number; mythic: number }> {
+  return tomes
+}
+
+/** A saved hero brings its tomes back. */
+export function setTomes(plain: number, mythic: number) {
+  tomes.plain = clampTomes(plain)
+  tomes.mythic = clampTomes(mythic)
+}
+
+export function addTomes(n: number, mythic = false) {
+  if (mythic) tomes.mythic = clampTomes(tomes.mythic + n)
+  else tomes.plain = clampTomes(tomes.plain + n)
+}
+
+/** Take `n` tomes; false (and nothing taken) when the hero has too few. */
+export function spendTomes(n: number, mythic = false): boolean {
+  const cost = clampTomes(n)
+  if ((mythic ? tomes.mythic : tomes.plain) < cost) return false
+  if (mythic) tomes.mythic -= cost
+  else tomes.plain -= cost
+  return true
+}
+
+/**
+ * Tomes the pit's fire holds for a step paid for and not yet taken
+ * (src/upgrades.ts). They are out of the purse and still in the save, so a
+ * session that ends with the weapon over the fire comes back with its tomes
+ * and its old level, never with neither.
+ */
+const held = { plain: 0, mythic: 0 }
+
+export function holdTomes(plain: number, mythic: number) {
+  held.plain = clampTomes(plain)
+  held.mythic = clampTomes(mythic)
+}
+
+/** The two counts as the save keeps them: what the hero has and what the fire holds. */
+export function savedTomes(): [number, number] {
+  return [tomes.plain + held.plain, tomes.mythic + held.mythic]
+}
 
 const bag = new Map<string, GearInstance>()
 /** For each item the hero owns copies of, the copy in use: the one on the hero, or the one to put on. */
@@ -103,21 +175,30 @@ export function setGearProbes(kind: (item: string) => BagKind, worn: (uid: strin
 }
 
 export function clampLevel(level: number): number {
-  return Math.max(1, Math.min(MAX_LEVEL, Math.floor(Number.isFinite(level) ? level : 1)))
+  return Math.max(1, Math.min(TOP_LEVEL, Math.floor(Number.isFinite(level) ? level : 1)))
 }
 
 export function clampRank(rank: number): number {
-  return Math.max(0, Math.min(MAX_RANK, Math.floor(Number.isFinite(rank) ? rank : 0)))
+  return Math.max(0, Math.min(MYTHIC_RANK, Math.floor(Number.isFinite(rank) ? rank : 0)))
 }
 
-/** The multiplier a level is worth: 1 at level 1, 1 + LEVEL_STEP per level above it. */
+/** How many coin levels a star is worth, in everything a level adds. */
+export const STAR_LEVELS = 3
+
+/** What a copy's level counts for: one for each coin level above the first, STAR_LEVELS for each star. */
+export function levelSteps(level: number): number {
+  const at = clampLevel(level)
+  return Math.min(at, MAX_LEVEL) - 1 + STAR_LEVELS * starsOf(at)
+}
+
+/** The multiplier a level is worth: 1 at level 1, 1 + LEVEL_STEP per step above it. */
 export function levelMultiplier(level: number): number {
-  return 1 + LEVEL_STEP * (clampLevel(level) - 1)
+  return 1 + LEVEL_STEP * levelSteps(level)
 }
 
-/** The flat damage a weapon's level is worth: 0 at level 1, LEVEL_FLAT per level above it. */
+/** The flat damage a weapon's level is worth: 0 at level 1, LEVEL_FLAT per step above it. */
 export function levelFlatBonus(level: number): number {
-  return LEVEL_FLAT * (clampLevel(level) - 1)
+  return LEVEL_FLAT * levelSteps(level)
 }
 
 /** A fresh copy id: the moment in base 36 and a little noise, short enough for the save. */
@@ -243,6 +324,15 @@ export function setGearLevel(uid: string, level: number): boolean {
   return true
 }
 
+/** The pit's last step: the copy becomes Mythic. */
+export function setGearMythic(uid: string): boolean {
+  const row = bag.get(uid)
+  if (!row) return false
+  row.rank = MYTHIC_RANK
+  revision++
+  return true
+}
+
 /** Make `uid` the copy the hero uses for its item. */
 export function setActiveGear(uid: string): boolean {
   const row = bag.get(uid)
@@ -304,6 +394,6 @@ export function convertLegacyBag(unlocks: readonly string[], ups: readonly strin
   const items = new Set<string>([...unlocks, ...ranks.keys()])
   for (const item of items) {
     const up = ranks.get(item) ?? { rank: 0, level: 1 }
-    addGear(item, printedRank(item) + up.rank, up.level, `m-${item}`, true)
+    addGear(item, Math.min(MAX_RANK, printedRank(item) + up.rank), up.level, `m-${item}`, true)
   }
 }

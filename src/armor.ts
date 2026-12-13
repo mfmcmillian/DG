@@ -12,6 +12,8 @@ import { EQUIPMENT_ITEMS, EQUIPMENT_SLOTS, EquipmentItem, EquipmentLoadout, Equi
 import { t } from './i18n'
 import { affixOf } from './shared/affixes'
 import { clampLevel, levelMultiplier, upgradeAffixOf, upgradeLevelOf, upgradeRankOf } from './shared/upgradeRanks'
+import { levelSteps, STAR_LEVELS, starsOf } from './shared/gearBag'
+import { specialsAt, specialStep } from './shared/specials'
 import { Rarity, RARITIES, rarityOf } from './weapons'
 
 /** How rare a hero's copy of an item is, by id: this hero's own ranks by default, a synced body's on the host. */
@@ -22,11 +24,13 @@ export type LevelOf = (itemId: string) => number
 export type AffixOf = (itemId: string) => number
 
 /** Percent points one piece is worth at each rarity. */
-const TIER: Record<Rarity, number> = { common: 1, uncommon: 1.5, rare: 2, epic: 3, legendary: 4 }
+const TIER: Record<Rarity, number> = { common: 1, uncommon: 1.5, rare: 2, epic: 3, legendary: 4, mythic: 5.6 }
 /** Stamina points a pair of boots is worth at each rarity. */
-const STAMINA_TIER: Record<Rarity, number> = { common: 2, uncommon: 3, rare: 4, epic: 6, legendary: 8 }
-/** Health a plate piece adds (the chest twice this); the set bonus adds it again, twice at the whole set. */
-const HEALTH_TIER: Record<Rarity, number> = { common: 2, uncommon: 3, rare: 4, epic: 6, legendary: 8 }
+const STAMINA_TIER: Record<Rarity, number> = { common: 2, uncommon: 3, rare: 4, epic: 6, legendary: 8, mythic: 11 }
+/** Health a plate piece adds (the chest twice this); the set bonus adds it again, twice at the whole set. Mythic stands 40% above Legendary, the step a Mythic weapon's damage takes. */
+const HEALTH_TIER: Record<Rarity, number> = { common: 2, uncommon: 3, rare: 4, epic: 6, legendary: 8, mythic: 11 }
+/** Health each star adds to a piece that carries health (the chest twice this): the bar starts at 100, so a star has to be worth a real share of a blow. */
+export const STAR_HEALTH = 12
 /** Pieces of one set that earn its bonus; wearing the whole set (five or six pieces, some sets have no helm) doubles it. */
 export const SET_PIECES = 4
 
@@ -136,12 +140,14 @@ export function armorPieceStats(item: EquipmentItem | undefined, rankOf: RankOf 
   const level = clampLevel(levelOf(item.id))
   const forged = levelMultiplier(level)
   const base = add(add(slotStats(item.slot as EquipmentSlot, rarity, 1), leanStats(setLean(item.set!), rarity, 1)), affixStats(affixOfItem(item.id), 1))
-  const steps = level - 1
+  const steps = levelSteps(level)
+  // Health: a point for each coin level, STAR_HEALTH for each star.
+  const healthSteps = steps + (STAR_HEALTH - STAR_LEVELS) * starsOf(level)
   return {
     might: base.might * forged,
     toughness: base.toughness * forged,
     stamina: base.stamina > 0 ? base.stamina + steps : 0,
-    health: base.health > 0 ? base.health + steps * (item.slot === 'chest' ? 2 : 1) : 0
+    health: base.health > 0 ? base.health + healthSteps * (item.slot === 'chest' ? 2 : 1) : 0
   }
 }
 
@@ -198,6 +204,21 @@ export function armorBonuses(loadout: EquipmentLoadout | undefined, rankOf: Rank
     health: Math.round(total.health),
     set
   }
+}
+
+export type ArmorSpecialPieces = { warden: number; bloodthirst: number; evasion: number; undying: number }
+
+/** How many worn pieces have earned each of the armor's specials (src/shared/specials.ts): the host sizes them by these. */
+export function armorSpecialPieces(loadout: EquipmentLoadout | undefined, rankOf: RankOf = upgradeRankOf, levelOf: LevelOf = upgradeLevelOf): ArmorSpecialPieces {
+  const out: ArmorSpecialPieces = { warden: 0, bloodthirst: 0, evasion: 0, undying: 0 }
+  if (!loadout) return out
+  for (const slot of EQUIPMENT_SLOTS) {
+    if (slot.id === 'weapon') continue
+    const item = getEquipmentItemOrNull(loadout[slot.id])
+    if (!isArmor(item)) continue
+    for (const id of specialsAt(false, specialStep(rankOf(item.id), levelOf(item.id)))) out[id as keyof ArmorSpecialPieces]++
+  }
+  return out
 }
 
 function pct(v: number): string {

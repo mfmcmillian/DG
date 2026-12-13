@@ -6,11 +6,17 @@
 // that opens the wardrobe, the lobby, or points the way. Local only: the
 // conversation is between the player and their own client.
 
-import { engine, Transform } from '@dcl/sdk/ecs'
+import { engine, InputAction, inputSystem, PointerEventType, Transform } from '@dcl/sdk/ecs'
+import { Vector3 } from '@dcl/sdk/math'
+import { cinematicPlaying, playTalkShot } from './cinematics'
+import { getDungeonState } from './dungeon'
+import { floorLift } from './dungeon/config'
 import { isMobile } from '@dcl/sdk/platform'
 import { getPlayerCharacterState } from './playerCharacter'
+import { consumeWorldPointer } from './combatControls'
 import { attendHallFolk, FolkView, hallFolkNear } from './hallFolk'
 import { showGuide } from './hallGuide'
+import { questPrompt, questRunActive, questTalk } from './longNight'
 import { openInventory, setInventoryFilter } from './inventory'
 import { heroClassOf } from './heroClasses'
 import { localXp } from './heroXp'
@@ -25,7 +31,11 @@ import { t } from './i18n'
 export type TalkAction = { label: string; run: () => void }
 
 /** `action` waits for the last line; `offer` is their trade, on every line, so nobody sits through the talk to get to it. */
-export type TalkOpen = { title: string; lines: string[]; index: number; action?: TalkAction; offer?: TalkAction }
+export type TalkOpen = {
+  title: string; lines: string[]; index: number; action?: TalkAction; offer?: TalkAction
+  /** Played as a scene (src/cinematics.ts playTalkShot): no buttons, and turning the last page is the action. */
+  scene?: boolean
+}
 
 export type TalkState = {
   /** Who is near enough to talk to, when nobody is being talked to. */
@@ -49,30 +59,45 @@ export function getTalkState(): Readonly<TalkState> {
 
 export function openTalk() {
   const who = state.near
-  if (!who || state.open) return
+  // A captive of the Long Night stays caged while their guards stand.
+  if (!who || state.open || questPrompt(who.title)?.locked) return
   const n = visits.get(who.title) ?? 0
   visits.set(who.title, n + 1)
   talkingTo = who
-  state.open = { title: who.title, lines: linesFor(who.title, n), index: 0, action: actionFor(who.title), offer: offerFor(who.title) }
+  // In a chapter of the Long Night its characters tell the story (src/longNight.ts); in the hall the folk say their own.
+  const quest = questTalk(who.title, closeTalk)
+  state.open = quest ?? { title: who.title, lines: linesFor(who.title, n), index: 0, action: actionFor(who.title), offer: offerFor(who.title) }
+  const p = Transform.getOrNull(engine.PlayerEntity)?.position
+  if (quest && p) {
+    const y = floorLift(getDungeonState().style)
+    playTalkShot(Vector3.create(who.x, y, who.z), Vector3.create(p.x, y, p.z), () => state.open === quest)
+  }
   attendHallFolk(who.key)
 }
 
 export function nextLine() {
   const open = state.open
   if (!open) return
-  if (open.index + 1 >= open.lines.length) closeTalk()
-  else open.index++
+  if (open.index + 1 < open.lines.length) open.index++
+  else if (open.scene && open.action) open.action.run()
+  else closeTalk()
 }
 
 export function closeTalk() {
   if (!state.open) return
+  consumeWorldPointer()
   state.open = undefined
   talkingTo = undefined
   attendHallFolk(undefined)
 }
 
 function update() {
-  const inHall = myPhase() === HUB && !getLobbyState().open && getPlayerCharacterState().visible
+  // In a dungeon a click on the talk panel must not also send the hero walking to the floor behind it.
+  if (state.open) consumeWorldPointer()
+  // A scene has no buttons: a click or a tap turns the page, as E does (src/hallPrompt.ts).
+  if (state.open?.scene && cinematicPlaying() && inputSystem.isTriggered(InputAction.IA_POINTER, PointerEventType.PET_DOWN)) nextLine()
+  // The hall, or a chapter of the Long Night, whose characters stand in the dungeon itself.
+  const inHall = (questRunActive() || (myPhase() === HUB && !getLobbyState().open)) && getPlayerCharacterState().visible
   const p = inHall ? Transform.getOrNull(engine.PlayerEntity)?.position : undefined
   if (!p) {
     state.near = undefined

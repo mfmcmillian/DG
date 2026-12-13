@@ -19,7 +19,10 @@ import { showGear } from './gearShow'
 import { isMobile } from '@dcl/sdk/platform'
 import { isGodotClient } from './explorerAgent'
 import { snapCrawlerCameraToPlayer } from './dungeon/crawlerCamera'
+import { playForgeShow } from './forgeShow'
 import { flushHeroSave } from './heroSave'
+import { levelLabel } from './menuUi'
+import { starsOf } from './shared/gearBag'
 import { t } from './i18n'
 import { PitEventNet, publishPitEvent, setPitEventHandler } from './multiplayer'
 import { hallNotice } from './party'
@@ -218,12 +221,16 @@ export function takePitResult(): boolean {
     if (legend) fxGlitter(at, WHITE)
     fxSound(taken.success ? 'coin' : 'thud_straw', 0.8)
     if (legend) fxSound('legendary', 0.9)
-    fxNumber(Vector3.add(at, Vector3.create(0, 0.3, 0)), taken.success ? t('Level {n}', { n: taken.to }) : t('Unchanged'), taken.success ? 'coin' : 'note')
+    fxNumber(Vector3.add(at, Vector3.create(0, 0.3, 0)), !taken.success ? t('Unchanged') : taken.mythic ? t('MYTHIC') : starsOf(taken.to) ? levelLabel(taken.to) : t('Level {n}', { n: taken.to }), taken.success ? 'coin' : 'note')
   }
   if (taken) {
     const name = getEquipmentItemOrNull(taken.id)?.name ?? taken.id
+    // A star, and Mythic above all, fills the screen (src/forgeShow.tsx).
+    if (taken.success && (taken.mythic || starsOf(taken.to) > 0)) playForgeShow(taken.id, starsOf(taken.to), taken.mythic)
     hallNotice(taken.success
-      ? (taken.max ? t('{name} is forged to its last level, {n}.', { name: t(name), n: taken.to }) : t('{name} is now level {n}.', { name: t(name), n: taken.to }))
+      ? (taken.mythic ? t('{name} is now Mythic.', { name: t(name) })
+        : starsOf(taken.to) ? t('{name} now has {stars}.', { name: t(name), stars: levelLabel(taken.to) })
+        : taken.max ? t('{name} is forged to its last level, {n}.', { name: t(name), n: taken.to }) : t('{name} is now level {n}.', { name: t(name), n: taken.to }))
       : t('The fire did not take {name}. {n} coins lost.', { name: t(name), n: taken.coins }))
     // A paid-for step is not left to the next periodic save.
     flushHeroSave()

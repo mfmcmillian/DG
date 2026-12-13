@@ -23,6 +23,7 @@ import {
   destroyEquipmentAvatar, getEquipmentLoading, isSolidBody, setEquipmentAvatar, setEquipmentMotion, setEquipmentStride, setEquipmentVisible
 } from './equipmentAvatar'
 import folkBodies from './folkBodies.json'
+import { questFolk } from './longNight'
 import { isHeadless } from './multiplayer'
 
 type Gesture = { motion: EquipmentMotion; weight: number }
@@ -30,6 +31,8 @@ type Gesture = { motion: EquipmentMotion; weight: number }
 type Role = {
   /** Their baked body in src/folkBodies.json (which also carries their title). */
   body: keyof typeof folkBodies
+  /** Who they are when the body is playing someone else (a captive of the Long Night). */
+  title?: string
   /** Which hero they are built as; the body's loadout comes from that hero's defaults. */
   cid: 'vanguard' | 'scout' | 'striker' | 'brute'
   /** Where they stand (world metres) and which way they face (radians, 0 = +Z, PI/2 = +X). */
@@ -333,8 +336,14 @@ export function initializeHallFolk() {
   if (isHeadless()) return
   onDungeonLoaded((state) => {
     clear()
-    if (state.style.id !== 'hall') return
-    queue = [...ROLES]
+    // The hall's own; in a chapter of the Long Night, that chapter's characters where the story puts them (src/longNight.ts).
+    if (state.style.id === 'hall') queue = [...ROLES]
+    else if (state.dungeon) {
+      queue = questFolk(state.dungeon, state.style).map((f): Role => ({
+        body: f.body, title: f.title, cid: 'vanguard', at: f.at, yaw: f.yaw, rest: 'idle', gestures: [], every: [0, 0], greets: 7
+      }))
+    }
+    if (!queue.length) return
     queueIn = STAGGER_SECONDS * 2
   })
   if (!systemAdded) {
@@ -344,7 +353,7 @@ export function initializeHallFolk() {
 }
 
 function titleOf(role: Role): string {
-  return folkBodies[role.body].title
+  return role.title ?? folkBodies[role.body].title
 }
 
 // Every role's body must be baked (scripts/build-hall-folk.py), or the hall shows a gap where they stand.

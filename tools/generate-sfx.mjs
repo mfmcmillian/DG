@@ -54,6 +54,11 @@ const SFX = {
   reveal: { text: 'A magical reveal: a shimmering rising chime with a glittering sparkle burst resolving into a warm tone, short, no music.', seconds: 2.6 },
   dice: { text: 'Two dice rattling in a leather cup then tumbling onto a wooden table, one throw, no music.', seconds: 1.0 },
   hop: { text: 'A small wooden game piece hopping onto a wooden board, one short light tap, no music.', seconds: 0.5 },
+  // --- Frostwatch's Sleigh Dash (src/barrowRun.ts) ---
+  sleigh_bells: { text: 'A short bright shake of small brass sleigh bells, one quick cheerful jingle, close and dry, no music.', seconds: 0.8 },
+  sleigh_go: { text: 'A horse-drawn sleigh setting off over snow: one whip crack, then runners hissing over packed snow with a burst of jingling sleigh bells, no voices, no music.', seconds: 2.2 },
+  snow_thud: { text: 'A wooden sled crashing into a snowbank, one soft heavy crunch of packed snow with a dull wooden knock, no voices, no music.', seconds: 0.9 },
+  sleigh_loop: { text: 'A sleigh gliding fast over packed snow, runners hissing steadily, sleigh bells jingling in an even trotting rhythm, light wind rushing past, seamless loop, no voices, no music.', seconds: 8, loop: true },
   // --- Bogmaw (src/bogFx.ts, goblins) ---
   gong: { text: 'A large war gong struck once, a deep bronze crash with a long shimmering decay, no music.', seconds: 4.0 },
   explosion: { text: 'A black powder bomb exploding, one sharp fiery blast with debris and a short echo, no music.', seconds: 1.8 },
@@ -62,6 +67,25 @@ const SFX = {
   // --- the Crypt (src/cryptFx.ts, the Lich) ---
   bell: { text: 'A single toll of a large old chapel bell, a deep solemn bronze ring with a long decay in a graveyard at night, no music.', seconds: 5.0 },
   raise_dead: { text: 'Necromancy: a dark wordless choir swell rising while bones rattle and click together as the dead rise, eerie and short, no music.', seconds: 2.6 },
+  // --- the heroes' skills (src/dungeonEnemies.ts, src/graveFx.ts) ---
+  bone_erupt: { text: 'Sharp bone spikes bursting up through stone ground, one fast crunching crack of splintering bone and rock with a dry rattle, close, no music.', seconds: 1.0 },
+  soul_drain: { text: 'Dark magic draining a soul, one eerie breathy ghostly whoosh sucking inward with a faint whispering tail, no words, no music.', seconds: 1.6 },
+  ghost_wail: { text: 'A ghost shrieking past, one short hollow spectral wail flying by fast with an airy whoosh, eerie, no music.', seconds: 1.3 },
+  scythe_sweep: { text: 'A huge scythe blade swung in a wide arc, one long razor-sharp metallic whoosh with a ghostly shimmering ring at the end, no impact, no music.', seconds: 1.1 },
+  tomb_slam: { text: 'A giant stone tombstone crashing down from the sky onto a stone floor, one enormous deep boom with cracking stone and a low funeral bell undertone, no music.', seconds: 2.0 },
+  dark_chant: { text: 'A dark ritual blessing, one low ominous male choir note swelling quickly with a deep sub hit and a cold shimmer, short, no words, no music.', seconds: 1.8 },
+  arcane_cast: { text: 'A wizard casting a powerful arcane spell, one bright crackling magical surge whooshing outward with a crystalline shimmer, short, no music.', seconds: 1.1 },
+  ice_shatter: { text: 'Large ice shards slamming into the ground and shattering, one sharp glassy crunch with tinkling fragments, close, no music.', seconds: 1.1 },
+  war_horn: { text: 'A warrior\'s rallying battle cry over a short deep war horn blast, one heroic shout of many voices, no words, no music.', seconds: 1.6 },
+  blade_ring: { text: 'A magical sword slash releasing a wave of energy, one sharp steel ring with a bright airy whoosh flying forward, no impact, no music.', seconds: 1.0 },
+  axe_cleave: { text: 'A massive battle axe swung hard and cleaving through armour, one deep heavy whoosh ending in a brutal meaty chop, close, no music.', seconds: 1.0 },
+  earth_shatter: { text: 'The ground splitting open under a giant hammer blow, one deep rocky crack with boulders bursting upward and rubble raining down, no music.', seconds: 1.6 },
+  rage_roar: { text: 'A huge barbarian warrior bellowing a furious battle roar, one raw powerful human male shout full of rage, no words, no music.', seconds: 1.4 },
+  arrow_volley: { text: 'A volley of many arrows whistling down from the sky and thudding into the ground in quick succession, one short volley, no voices, no music.', seconds: 1.4 },
+  wolf_howl: { text: 'A single wolf howling, one long clear haunting howl with a slight echo, no other animals, no music.', seconds: 2.2 },
+  wind_gust: { text: 'A sudden strong magical gust of wind swirling round with rustling leaves, one swift airy whoosh rising and fading, no music.', seconds: 1.5 },
+  lightning_zap: { text: 'A bolt of magical lightning arcing between two targets, one sharp crackling electric zap with a bright snap, very short, no thunder rumble, no music.', seconds: 0.8 },
+  shield_raise: { text: 'A magical shield barrier forming around a knight, one resonant metallic clang blooming into a deep shimmering protective hum, short, no music.', seconds: 1.4 },
   // --- the Coast (src/coastSet.ts) ---
   gull_cry: { text: 'A single seagull cry, one sharp squawking call outdoors, no music.', seconds: 1.0 },
   // --- loops ---

@@ -15,6 +15,7 @@ import { metricsLoot, metricsUpgrade } from './metrics'
 import { enterSolo, isSolo, Name, onNet, Payload, sendNet } from './net'
 import { partyOf } from './partyLookup'
 import { GAME_VERSION } from './version'
+import { Storage } from '@dcl/sdk/server'
 import { isPreview } from './devAccess'
 
 export type NetFighter = CombatPose & {
@@ -99,6 +100,25 @@ let unsyncedFor = 0
 let pongAge = 0
 let pingAge = 5
 let receivedPong = false
+let outageId = ''
+let dismissedOutage = ''
+let reportPending: { token: string; data: string } | undefined
+let reportSent = ''
+let reportAge = 10
+export function connectionReportState() {
+  return { open: !!outageId && dismissedOutage !== outageId,
+    status: reportPending ? 'Report queued. Keep this session open; sending when connected.' : reportSent === outageId ? 'Report received. Thank you.' : '',
+    code: outageId }
+}
+export function dismissConnectionReport() { dismissedOutage = outageId }
+export function reportConnectionBug() {
+  if (!outageId || reportPending || reportSent === outageId) return
+  reportPending = { token: outageId, data: JSON.stringify({ version: GAME_VERSION, time: new Date().toISOString(),
+    secondsWithoutReply: Math.round(pongAge), synchronized: isStateSyncronized(), party: partyOf(localAddress()) }) }
+  reportAge = 10
+}
+export function retryConnectionProbe() { pingAge = 5 }
+
 export function connectionNotice(): string {
   if (hostMode || isSolo() || unsyncedFor < 5) return ''
   return receivedPong ? 'Connection interrupted. Reconnecting…' : 'Connecting to the server…'
@@ -153,9 +173,15 @@ export function isSoloMode(): boolean {
 function watchForServer(dt: number) {
   if (isSolo()) return
   const elapsed = Number.isFinite(dt) && dt > 0 ? dt : 0
+  reportAge += elapsed
+  if (reportPending && receivedPong && pongAge < 20 && reportAge >= 10) {
+    reportAge = 0
+    sendNet('connectionReport', reportPending)
+  }
+  if (!reportPending && outageId && dismissedOutage === outageId && unsyncedFor === 0) outageId = ''
   pongAge += elapsed
   pingAge += elapsed
-  if (pingAge >= 5 && isStateSyncronized()) {
+  if (pingAge >= 5 && localAddress()) {
     pingAge = 0
     sendNet('connectionPing', { v: 1 })
   }
@@ -164,6 +190,10 @@ function watchForServer(dt: number) {
     return
   }
   unsyncedFor += elapsed
+  if (receivedPong && unsyncedFor >= 5 && !outageId) {
+    outageId = `${Date.now()}-${Math.floor(Math.random() * 1000000)}`
+    console.log('[DG connection interrupted]', JSON.stringify({ outageId, version: GAME_VERSION, synchronized: isStateSyncronized(), pongAge }))
+  }
   // Production keeps listening for recovery; offline hosting is preview-only.
   if (!isPreview() || receivedPong) return
   if (unsyncedFor < SOLO_AFTER_SECONDS) return
@@ -751,6 +781,11 @@ let onEnemyFx: ((fx: EnemyFxNet) => void) | undefined
 let onLoot: ((party: string, x: number, z: number, coin: number, heart: number, item: string, boss: boolean, up: number, uid: string) => void) | undefined
 let onJoin: ((id: string) => void) | undefined
 let onLeave: ((id: string) => void) | undefined
+const heroLeaveListeners = new Set<(id: string) => void>()
+/** Observe confirmed departures without replacing the party cleanup handler. */
+export function onHeroLeave(listener: (id: string) => void) {
+  heroLeaveListeners.add(listener)
+}
 let onHitSkill: ((id: string, i: number, skill: string) => void) | undefined
 let onSkillCast: ((id: string, skill: string, x: number, z: number, yaw: number) => void) | undefined
 let onBuff: ((id: string, skill: string, might: number, toughness: number, seconds: number) => void) | undefined
@@ -798,6 +833,11 @@ export function setMultiplayerHandlers(handlers: {
 }
 
 function bindClient() {
+  onNet('connectionReportAck', (msg) => {
+    if (reportPending?.token !== msg.token) return
+    reportSent = msg.token
+    reportPending = undefined
+  })
   onNet('connectionPong', () => {
     if (unsyncedFor >= 5) console.log('[DG] server connection recovered')
     receivedPong = true
@@ -809,7 +849,7 @@ function bindClient() {
   onNet('revive', (msg) => onRevive?.(msg.id, msg.health, msg.inPlace))
   onNet('vitals', (msg) => onVitals?.(msg.id, msg.health, msg.max))
   onNet('impact', (msg) => {
-    if (msg.id === localAddress()) return
+    if (msg.id === localAddress() && !partyOf(msg.id).startsWith('pvp:')) return
     onImpact?.(msg, msg.id)
   })
   onNet('shot', (msg) => {
@@ -821,7 +861,7 @@ function bindClient() {
     onPitEvent?.(msg)
   })
   onNet('skillCast', (msg) => {
-    if (msg.id === localAddress()) return
+    if (msg.id === localAddress() && !partyOf(msg.id).startsWith('pvp:')) return
     onSkillCast?.(msg.id, msg.skill, msg.x, msg.z, msg.yaw)
   })
   onNet('buff', (msg) => onBuff?.(msg.id, msg.skill, msg.might, msg.toughness, msg.seconds))
@@ -893,6 +933,16 @@ function finite(...values: number[]): boolean {
 }
 
 function bindServer() {
+  const reportsWriting = new Set<string>()
+  onNet('connectionReport', (msg, context) => {
+    if (!context || !hostMode || msg.token.length > 80 || msg.data.length > 2048 || reportsWriting.has(context.from)) return
+    if (!relayAllowed(context.from, 'connectionReport', 1, 0.1)) return
+    reportsWriting.add(context.from)
+    void Storage.player.set(context.from.toLowerCase(), 'lastConnectionReport', { token: msg.token, data: msg.data, received: Date.now() })
+      .then(() => { sendNet('connectionReportAck', { token: msg.token }, { to: [context.from] }) })
+      .catch(error => console.log('[DG] connection report storage failed', error))
+      .finally(() => reportsWriting.delete(context.from))
+  })
   onNet('connectionPing', (_msg, context) => {
     if (!context || isSolo() || !relayAllowed(context.from, 'ping', 2, 0.5)) return
     sendNet('connectionPong', { v: 1 }, { to: [context.from] })
@@ -1031,6 +1081,7 @@ function trackHeroes(dt: number) {
     tracked.delete(id)
     dropHero(id)
     onLeave?.(id)
+    for (const listener of heroLeaveListeners) listener(id)
     console.log(`[Server] hero ${id} left; heroes: ${tracked.size}`)
   }
   for (const id of [...tracked.keys()]) {
@@ -1039,6 +1090,7 @@ function trackHeroes(dt: number) {
     tracked.delete(id)
     dropHero(id)
     onLeave?.(id)
+    for (const listener of heroLeaveListeners) listener(id)
     console.log(`[Server] hero ${id} withdrew; heroes: ${tracked.size}`)
   }
 

@@ -6,7 +6,7 @@
 // (clearCryptFx). The witches' bone wards reuse Bogmaw's totem aura.
 
 import {
-  AudioSource, Billboard, BillboardMode, engine, Entity, LightSource, Material, MaterialTransparencyMode, MeshRenderer, ParticleSystem,
+  AudioSource, Billboard, BillboardMode, engine, Entity, GltfContainer, LightSource, Material, MaterialTransparencyMode, MeshRenderer, ParticleSystem,
   PBParticleSystem, PBParticleSystem_BlendMode, PBParticleSystem_PlaybackState, PBParticleSystem_SimulationSpace, Transform
 } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
@@ -14,6 +14,7 @@ import { COURTYARD } from './courtyard'
 import { CRYPT_CIRCLE, CRYPT_OPEN_BOXES, CRYPT_ROOM_BOXES, cryptFires } from './dungeon/crypt'
 import { YARD_CIRCLE, YARD_ROOM_BOXES, yardFires } from './dungeon/barrowYard'
 import { CRYPT_TEXTURES } from './dungeon/kit'
+import { GW_EVENT_END } from './shared/gravewatch'
 
 // The protocol enums are const enums in the SDK typings: no runtime export.
 const BLEND_ALPHA = 0 as PBParticleSystem_BlendMode
@@ -39,6 +40,57 @@ type Ambience = {
 }
 
 let ambience: Ambience | undefined
+
+// --- Yuletide Slayer: the yard in its Christmas dress ------------------------------
+
+const PINE = 'models/frostwatch/pine.glb'
+const YULE_TREE = 'models/frostwatch/yule_tree.glb'
+const SNOWMAN = 'models/frostwatch/snowman.glb'
+const GIFTS = 'models/frostwatch/gifts.glb'
+const NUTCRACKER = 'models/frostwatch/nutcracker.glb'
+
+/** The models the dress adds beyond the hall's own (for the preload plan). */
+export const YARD_YULE_ASSETS = [PINE, YULE_TREE]
+
+/**
+ * [model, x, z, yaw, scale] in world metres. Everything stands against a wall,
+ * clear of the graves and the fight, with nothing to bump into; the tall trees
+ * keep to the north and the sides so they never stand between the camera and a hero.
+ */
+const YULE_DRESS: Array<[string, number, number, number, number]> = [
+  // The Barrow: two dressed trees flank the altar, gifts under them, pines along the walls.
+  [YULE_TREE, 77.5, 73.5, 0, 0.6], [YULE_TREE, 92.5, 73.5, 0, 0.6],
+  [GIFTS, 74.5, 75.5, 20, 1], [GIFTS, 95.5, 75.5, -20, 1],
+  [PINE, 64, 72.8, 40, 1], [PINE, 106, 72.8, 200, 1],
+  [PINE, 52.5, 90, 110, 1.1], [PINE, 117.5, 90, 290, 1.1],
+  [PINE, 52.5, 100, 15, 0.8], [PINE, 117.5, 100, 160, 0.8],
+  [SNOWMAN, 62, 107.5, 150, 1.2], [SNOWMAN, 113, 78, -60, 1.2],
+  // Two nutcrackers stand guard inside the stair.
+  [NUTCRACKER, 78.5, 108, 180, 1.3], [NUTCRACKER, 91.5, 108, 180, 1.3],
+  // The Lychgate.
+  [PINE, 102, 122.6, 70, 0.9], [PINE, 72.5, 143, 250, 0.8], [PINE, 94, 148, 130, 0.9],
+  [SNOWMAN, 80, 148.3, 180, 1.2], [GIFTS, 97.5, 147.8, 200, 1], [NUTCRACKER, 108, 143, -90, 1.2],
+  // Outside the gate.
+  [PINE, 133.5, 148, 300, 0.9], [SNOWMAN, 128.5, 147.6, 180, 1.2], [GIFTS, 127, 131.8, 10, 1]
+]
+
+let yardDressed = false
+
+/** Client: the yard stands in its Christmas dress, so the snow falls on it too (src/frostSnow.ts). */
+export function isYardDressed(): boolean {
+  return yardDressed
+}
+
+function dressYard(root: Entity) {
+  for (const [src, x, z, yaw, scale] of YULE_DRESS) {
+    const e = engine.addEntity()
+    Transform.create(e, {
+      parent: root, position: Vector3.create(x, FLOOR_Y, z), rotation: Quaternion.fromEulerDegrees(0, yaw, 0), scale: Vector3.create(scale, scale, scale)
+    })
+    GltfContainer.create(e, { src, invisibleMeshesCollisionMask: 0, visibleMeshesCollisionMask: 0 })
+  }
+  yardDressed = true
+}
 
 function emitter(parent: Entity, position: Vector3, config: PBParticleSystem, rotation = Quaternion.Identity()): Entity {
   const e = engine.addEntity()
@@ -247,6 +299,8 @@ export function buildCryptFx(map: 'crypt' | 'yard' = 'crypt') {
   Transform.create(wind, { parent: root, position: Vector3.create(80, FLOOR_Y + 2, 80) })
   AudioSource.create(wind, { audioClipUrl: WIND_LOOP, playing: true, loop: true, volume: 0.3, global: true })
 
+  if (yard && Date.now() < GW_EVENT_END) dressYard(root)
+
   ambience = { root, circle, clock: 0 }
 }
 
@@ -254,6 +308,7 @@ export function clearCryptFx() {
   if (!ambience) return
   engine.removeEntityWithChildren(ambience.root)
   ambience = undefined
+  yardDressed = false
 }
 
 /** Client: the circle's glow breathes. */

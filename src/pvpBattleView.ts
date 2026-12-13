@@ -1,11 +1,11 @@
-import { PVP_COVER } from './shared/pvpMap'
+import { PVP_BASES, PVP_COVER } from './shared/pvpMap'
 // Match-scoped presentation of authoritative objectives, camps and chests.
 import { Animator, Billboard, BillboardMode, Material, MaterialTransparencyMode, MeshCollider, MeshRenderer, ColliderLayer, engine, Entity, GltfContainer, InputAction, pointerEventsSystem, TextShape, Transform } from '@dcl/sdk/ecs'
 import { Color3, Color4, Quaternion, Vector3 } from '@dcl/sdk/math'
 import { BattleObject } from './shared/pvpBattle'
 import { COURTYARD } from './courtyard'
 const terrain: Entity[] = []
-const views = new Map<string, { body: Entity; label: Entity; motion: string; ring?: Entity }>()
+const views = new Map<string, { body: Entity; label: Entity; motion: string; ring?: Entity; target?: { x: number; z: number; yaw: number } }>()
 export function clearBattleView() {
   for (const view of views.values()) { engine.removeEntity(view.label); engine.removeEntity(view.body); if (view.ring !== undefined) engine.removeEntity(view.ring) }
   views.clear()
@@ -45,8 +45,15 @@ export function renderBattleObjects(objects: BattleObject[], clock: number, clai
     const alive = o.hp > 0
     if (view.ring !== undefined) Transform.getMutable(view.ring).position.y = alive ? COURTYARD.characterFloorY + 0.08 : -20
     const t = Transform.getMutable(view.body)
-    t.position = Vector3.create(o.x, alive ? COURTYARD.characterFloorY : -20, o.z)
-    t.rotation = Quaternion.fromEulerDegrees(0, o.facing * 180 / Math.PI, 0)
+    if (o.kind === 'monster' && alive) {
+      // Preserve the current rendered position between snapshots, except on respawn.
+      if (t.position.y < 0) t.position = Vector3.create(o.x, COURTYARD.characterFloorY, o.z)
+      view.target = { x: o.x, z: o.z, yaw: o.facing }
+    } else {
+      view.target = undefined
+      t.position = Vector3.create(o.x, alive ? COURTYARD.characterFloorY : -20, o.z)
+      t.rotation = Quaternion.fromEulerDegrees(0, o.facing * 180 / Math.PI, 0)
+    }
     Transform.getMutable(view.label).position = Vector3.create(o.x, COURTYARD.characterFloorY + (o.kind === 'monster' ? 2.4 : o.kind === 'core' ? 4.7 : 3.5), o.z)
     const camp = o.id.split(':').slice(1).join(':')
     const guarded = o.kind === 'chest' && objects.some(m => m.id.startsWith(`monster:${camp}:`) && m.hp > 0)
@@ -107,9 +114,46 @@ function buildBattleCover() {
     Transform.create(collider, { position: Vector3.create(cover.x, COURTYARD.characterFloorY + cover.height / 2, cover.z), scale: Vector3.create(cover.width, cover.height, cover.depth) })
     MeshCollider.setBox(collider, ColliderLayer.CL_PHYSICS)
   }
+  for (const base of PVP_BASES) {
+    const color = base.team === 1 ? Color3.create(0.15, 0.55, 1) : Color3.create(1, 0.18, 0.12)
+    const x = (base.minX + base.maxX) / 2, z = (base.minZ + base.maxZ) / 2
+    for (const [px, pz, width, depth] of [
+      [base.minX + 0.08, z, 0.16, 20], [base.maxX - 0.08, z, 0.16, 20],
+      [x, base.minZ + 0.08, 8, 0.16], [x, base.maxZ - 0.08, 8, 0.16]
+    ]) {
+      const line = engine.addEntity(); terrain.push(line)
+      Transform.create(line, { position: Vector3.create(px, COURTYARD.characterFloorY + 0.06, pz),
+        rotation: Quaternion.fromEulerDegrees(90, 0, 0), scale: Vector3.create(width, depth, 1) })
+      MeshRenderer.setPlane(line)
+      Material.setPbrMaterial(line, { albedoColor: Color4.create(color.r, color.g, color.b, 1),
+        emissiveColor: color, emissiveIntensity: 0.6, castShadows: false })
+    }
+    const label = engine.addEntity(); terrain.push(label)
+    Transform.create(label, { position: Vector3.create(x, COURTYARD.characterFloorY + 3, z) })
+    Billboard.create(label, { billboardMode: BillboardMode.BM_ALL })
+    TextShape.create(label, { text: `${base.team === 1 ? 'BLUE' : 'RED'} SAFE BASE
+Step out to attack`,
+      fontSize: 2, textColor: Color4.create(color.r, color.g, color.b, 1), outlineWidth: 0.1 })
+  }
   for (const [z, text] of [[28, 'NORTH LANE'], [58, 'SOUTH LANE'], [43, 'CROSSING']] as const) {
     const marker = engine.addEntity(); terrain.push(marker)
     Transform.create(marker, { position: Vector3.create(48, COURTYARD.characterFloorY + 0.1, z), rotation: Quaternion.fromEulerDegrees(90, 0, 0), scale: Vector3.create(0.7,0.7,0.7) })
     TextShape.create(marker, { text, fontSize: 2.8, textColor: Color4.create(0.78,0.71,0.55,0.7), outlineWidth: 0 })
+  }
+}
+
+
+/** Smooth authoritative mob positions without extrapolating them through cover. */
+export function updateBattleMotion(dt: number) {
+  if (!Number.isFinite(dt) || dt <= 0) return
+  const alpha = 1 - Math.exp(-12 * dt)
+  for (const view of views.values()) {
+    if (!view.target) continue
+    const t = Transform.getMutable(view.body), goal = view.target
+    t.position.x += (goal.x - t.position.x) * alpha
+    t.position.z += (goal.z - t.position.z) * alpha
+    t.rotation = Quaternion.slerp(t.rotation, Quaternion.fromEulerDegrees(0, goal.yaw * 180 / Math.PI, 0), alpha)
+    const label = Transform.getMutable(view.label)
+    label.position.x = t.position.x; label.position.z = t.position.z
   }
 }

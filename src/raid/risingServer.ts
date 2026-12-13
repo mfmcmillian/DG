@@ -22,11 +22,13 @@ import { metricsGravewatchAction, metricsGravewatchRising, metricsHeroCount, met
 import { allFighters, heroCharacters, heroPosition, NetFighter } from '../multiplayer'
 import { sendNet } from '../net'
 import { awardXpTo, ensureRising, inOtherRun, risingAdd, risingDisband, risingLeave, risingMembers } from '../partyServer'
+import { recordProfileRising } from '../playerProfileServer'
 import { newGearUid } from '../shared/gearBag'
 import {
   GW_RISING_DIALS_KEY, GW_RISING_FIGHT_EMBERS, GW_RISING_OPEN_MS, GW_RISING_UNLOCKS, GW_RISING_WIN_EMBERS, GW_RISINGS, GwRisingDials, GwRisingPhase, risingAt, risingBossHp,
   risingChapter, risingDamageMult, risingKey
 } from '../shared/gravewatch'
+import { STREAMER_RAID_CHAPTER, STREAMER_RAID_DAMAGE, streamerRaidBossHealth } from '../shared/streamerRaid'
 import { RISING_PARTY } from '../shared/levels'
 import { rollRaidDrop } from '../weapons'
 
@@ -94,7 +96,21 @@ export function initializeRisingServer(h: Hooks) {
   hooks = h
   engine.addSystem(update)
   void loadDials()
+  void creditPastWins()
   console.log('[Rising] the clock is set')
+}
+
+/** Risings won before the profile kept their masters: every winner on record is credited (recordProfileRising skips a master already written). */
+async function creditPastWins() {
+  for (const past of GW_RISINGS) {
+    if (past >= Date.now()) break
+    try {
+      const record = await Storage.get<Record_>(risingKey(past))
+      if (record?.result === 'won') for (const id of record.winners ?? []) recordProfileRising(id.toLowerCase(), risingChapter(past))
+    } catch (error) {
+      console.log('[Rising] could not read a past win', error)
+    }
+  }
 }
 
 async function loadDials() {
@@ -166,15 +182,59 @@ async function save(winners?: string[]) {
 
 // --- the clock ---------------------------------------------------------------------------------
 
+let beginnerRaid = false
+let beginnerCountdown = 0
+let beginnerHost = ''
+let beginnerCooldownUntil = 0
+
+/** Called only after the gift-drop server has checked streamer permissions. */
+export function requestStreamerRaid(id: string): string {
+  if (!hooks) return 'The raid is not ready yet. Try again shortly.'
+  if (arenaOpen() || beginnerCountdown > 0) return 'A raid is already active or starting.'
+  if (Date.now() < beginnerCooldownUntil) return 'Please wait a moment before starting another raid.'
+  if (inOtherRun(id) || !heroPosition(id)) return 'Return to the hall to start a raid.'
+  beginnerHost = id
+  beginnerCountdown = 20
+  notice(allFighters().filter(f => !inOtherRun(f.address)).map(f => f.address), 'RAID STARTS IN 20s / Everyone in the hall will join.')
+  return 'Raid countdown started.'
+}
+
+function launchBeginnerRaid() {
+  if (!hooks || arenaOpen()) return
+  if (!heroPosition(beginnerHost) || inOtherRun(beginnerHost)) return
+  const comers = [...new Set(allFighters().map(f => f.address))]
+    .filter(id => !hooks!.isGuest(id) && heroPosition(id) !== undefined && !inOtherRun(id))
+  if (!comers.length) return
+  beginnerRaid = true
+  testing = true // Never award seasonal Rising embers or unlock seasonal wearables.
+  manual = true
+  official = false
+  winIn = wipeIn = emptyFor = 0
+  lastCrowd = -1
+  revive.clear()
+  ensureRising(comers.length, 'skip', STREAMER_RAID_CHAPTER)
+  for (const id of comers) risingAdd(id)
+  holdRun(RISING_PARTY, 10)
+  notice(comers, 'THE RISING / Eight waves, then the boss. Stand near fallen teammates to revive them!')
+  for (const id of comers) hooks.tell(id)
+  beginnerCooldownUntil = Date.now() + 60_000
+}
+
 function arenaOpen(): boolean {
   return risingMembers().length > 0 || runStatus(RISING_PARTY) !== undefined
 }
 
 function update(dt: number) {
   if (!hooks) return
+  if (beginnerCountdown > 0) {
+    const before = beginnerCountdown
+    beginnerCountdown = Math.max(0, beginnerCountdown - dt)
+    if (Math.ceil(before) !== Math.ceil(beginnerCountdown) && beginnerCountdown > 0) notice(allFighters().filter(f => !inOtherRun(f.address)).map(f => f.address), 'RAID STARTS IN {n}s / Everyone in the hall will join.', { n: Math.ceil(beginnerCountdown) })
+    if (beginnerCountdown === 0) launchBeginnerRaid()
+  }
   const now = Date.now()
   const at = risingAt(now)
-  if (manual && arenaOpen() && start > 0 && now >= start + GW_RISING_OPEN_MS) {
+  if (!beginnerRaid && manual && arenaOpen() && start > 0 && now >= start + GW_RISING_OPEN_MS) {
     close('the manual gate shuts')
     return
   }
@@ -189,7 +249,7 @@ function update(dt: number) {
 
   // 9:15: the move. Everyone signed up who stands in the hall (or in an open party) goes in together,
   // unless the host has taken the start by hand (Settings › Developer).
-  if (at.phase === 'fight' && at.start !== MANUAL_START && dials.auto && !moved && result !== 'won') {
+  if (!beginnerRaid && beginnerCountdown === 0 && at.phase === 'fight' && at.start !== MANUAL_START && dials.auto && !moved && result !== 'won') {
     moved = true
     official = true
     const comers = [...signed].filter((id) => heroPosition(id) !== undefined && !inOtherRun(id))
@@ -218,7 +278,7 @@ function update(dt: number) {
   // The Demon grows and shrinks with the crowd.
   if (members.length !== lastCrowd && members.length > 0) {
     lastCrowd = members.length
-    tuneRunBoss(RISING_PARTY, risingBossHp(members.length), risingDamageMult(members.length))
+    tuneRunBoss(RISING_PARTY, beginnerRaid ? streamerRaidBossHealth(members.length) : risingBossHp(members.length), beginnerRaid ? STREAMER_RAID_DAMAGE : risingDamageMult(members.length))
     if (!testing) metricsGravewatchRising('peak', members.length)
   }
 
@@ -253,6 +313,7 @@ function update(dt: number) {
     if (wipeIn <= 0) {
       wipeIn = 0
       for (const id of members) if (heroDownFor(id) !== undefined) reviveHero(id, true)
+      if (beginnerRaid) { close('beginner raid ended'); return }
       risingDisband()
       lastCrowd = -1
       revive.clear()
@@ -288,6 +349,7 @@ function win(members: string[], fighters: NetFighter[]) {
   const cids = heroCharacters((owner) => members.includes(owner))
   const pool = weaponPoolFor(cids)
   for (const id of members) {
+    if (beginnerRaid) awardXpTo(id, 100)
     metricsMark(id, 'rising-win')
     metricsHeroCount(id, 'raidClears')
     if (!testing) {
@@ -310,6 +372,7 @@ function win(members: string[], fighters: NetFighter[]) {
   if (official) {
     result = 'won'
     void save(members)
+    for (const id of members) recordProfileRising(id, risingChapter(start))
     const item = GW_RISING_UNLOCKS[start]
     if (item) hooks.won(item)
   }
@@ -326,6 +389,7 @@ function close(why: string) {
   if (!testing) payFight('the Rising fought')
   risingDisband()
   testing = false
+  beginnerRaid = false
   manual = false
   official = false
   wipeIn = 0
@@ -390,7 +454,7 @@ export function risingSnapshot(id: string, now: number): RisingSnapshot {
   else if (at.phase === 'fight' && result === 'won') phase = 'closed'
   return {
     start: at.start, phase, signed: signed.size, signedUp: signed.has(id), arena: members.length,
-    chapter: risingChapter(at.start), auto: dials.auto, prize: dials.embers, armed: armed || at.phase === 'fight'
+    chapter: beginnerRaid ? 1 : risingChapter(at.start), auto: dials.auto, prize: dials.embers, armed: armed || at.phase === 'fight'
   }
 }
 
@@ -452,7 +516,7 @@ export function risingAct(id: string, what: string): string {
           ensureRising(comers.length, 'skip', chapterNow())
           for (const hero of comers) risingAdd(hero)
           holdRun(RISING_PARTY, WAKE_SECONDS)
-          notice(comers, 'THE LYCHGATE SEALS — THE DEAD RISE IN {n} SECONDS', { n: WAKE_SECONDS })
+          notice(comers, chapterNow() === 1 ? 'THE LYCHGATE SEALS — KRAMPUS SENDS HIS DEAD IN {n} SECONDS' : 'THE LYCHGATE SEALS — THE DEAD RISE IN {n} SECONDS', { n: WAKE_SECONDS })
           for (const hero of comers) hooks.tell(hero)
           console.log(`[Rising] a developer test moves ${comers.length} heroes into the yard`)
         } else {
@@ -515,7 +579,9 @@ function launchManual(id: string, intro: 'cinematic' | 'skip'): string {
   lastCrowd = -1
   emptyFor = 0
   holdRun(RISING_PARTY, intro === 'cinematic' ? CINEMATIC_WAKE_SECONDS : 8)
-  notice(comers, intro === 'cinematic' ? 'THE LYCHGATE SEALS' : 'THE DEAD ARE RISING')
+  // Opening night's master is Krampus; the later chapters keep their own wording.
+  const krampus = risingChapter(at.start) === 1
+  notice(comers, intro === 'cinematic' ? (krampus ? 'THE LYCHGATE SEALS — KRAMPUS IS COMING' : 'THE LYCHGATE SEALS') : krampus ? 'KRAMPUS IS COMING' : 'THE DEAD ARE RISING')
   for (const hero of comers) hooks.tell(hero)
   console.log(`[Rising] manual launch (${intro}, chapter ${risingChapter(at.start)}${encore ? ', encore' : rehearsal ? ', rehearsal' : official ? ', the week\'s Rising' : ', paying'}) moves ${comers.length} heroes into the Lychgate`)
   return 'launched'

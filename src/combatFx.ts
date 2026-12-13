@@ -39,12 +39,22 @@ export type FxSound =
   | 'chest' | 'pickup' | 'rare' | 'legendary' | 'level_up' | 'victory' | 'defeat'
   /** The Coast: a gull put up off its perch (scripts/build-coast-sounds.py). */
   | 'gull_cry'
+  /** Frostwatch's Sleigh Dash: bells on a snowflake, the team setting off, a thump into snow (tools/generate-sfx.mjs). */
+  | 'sleigh_bells' | 'sleigh_go' | 'snow_thud'
+  /** The heroes' skills: the Gravecaller's bone, souls, scythe, tomb and pacts; a spell, ice, a rally, a blade of light (tools/generate-sfx.mjs). */
+  | 'bone_erupt' | 'soul_drain' | 'ghost_wail' | 'scythe_sweep' | 'tomb_slam' | 'dark_chant'
+  | 'arcane_cast' | 'ice_shatter' | 'war_horn' | 'blade_ring'
+  /** The other classes' skills: a cleave, the floor breaking, a rage, a volley, the pack, wind, a bolt, a ward. */
+  | 'axe_cleave' | 'earth_shatter' | 'rage_roar' | 'arrow_volley' | 'wolf_howl' | 'wind_gust' | 'lightning_zap' | 'shield_raise'
 
 const FX_SOUNDS: FxSound[] = [
   'swing_light', 'swing_heavy', 'hit_light', 'hit_heavy', 'block', 'hurt',
   'dodge', 'coin', 'heal', 'slam', 'roar', 'death', 'thunk_wood', 'thud_straw', 'fire_flare', 'reveal',
   'gong', 'explosion', 'thunder', 'bow', 'bell', 'raise_dead', 'dice', 'hop',
-  'click', 'cancel', 'error', 'notify', 'chest', 'pickup', 'rare', 'legendary', 'level_up', 'victory', 'defeat', 'gull_cry'
+  'click', 'cancel', 'error', 'notify', 'chest', 'pickup', 'rare', 'legendary', 'level_up', 'victory', 'defeat', 'gull_cry',
+  'sleigh_bells', 'sleigh_go', 'snow_thud',
+  'bone_erupt', 'soul_drain', 'ghost_wail', 'scythe_sweep', 'tomb_slam', 'dark_chant', 'arcane_cast', 'ice_shatter', 'war_horn', 'blade_ring',
+  'axe_cleave', 'earth_shatter', 'rage_roar', 'arrow_volley', 'wolf_howl', 'wind_gust', 'lightning_zap', 'shield_raise'
 ]
 
 /** Every clip `fxSound` can play, for the title-screen preloader. */
@@ -62,8 +72,6 @@ export function fxTextureAssets(): string[] {
     'images/fx/heavenbreaker-sigil-v2.png',
     'images/fx/trail_haze.png',
     'images/fx/trail_core.png',
-    'https://antrom-profile-assets.vercel.app/vanguard-symbols-v1.png',
-    'https://antrom-profile-assets.vercel.app/scout-symbols-v1.png',
     'https://antrom-profile-assets.vercel.app/striker-symbols-v1.png'
   ]
 }
@@ -621,6 +629,10 @@ const NUMBER_COLORS: Record<NumberKind, Color4> = {
   note: Color4.create(0.95, 0.95, 1, 1)
 }
 
+/** How much bigger a damage number is the moment it appears, and how long it takes to settle. */
+const NUMBER_POP = 0.7
+const NUMBER_POP_SECONDS = 0.14
+
 export function fxNumber(position: Vector3, text: string, kind: NumberKind = 'damage') {
   let slot = numbers.find((n) => n.life >= n.duration)
   if (!slot) {
@@ -736,7 +748,11 @@ function update(dt: number) {
     n.life = Math.min(n.duration, n.life + dt)
     const k = n.life / n.duration
     const ease = 1 - (1 - k) * (1 - k)
-    Transform.getMutable(n.entity).position = Vector3.create(n.base.x, n.base.y + n.rise * ease, n.base.z)
+    const transform = Transform.getMutable(n.entity)
+    transform.position = Vector3.create(n.base.x, n.base.y + n.rise * ease, n.base.z)
+    // The number lands big and settles to its size in a tenth of a second, so a blow reads as a blow.
+    const pop = 1 + NUMBER_POP * Math.pow(1 - Math.min(1, n.life / NUMBER_POP_SECONDS), 2)
+    transform.scale = Vector3.create(pop, pop, pop)
     const shape = TextShape.getMutable(n.entity)
     const alpha = k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4
     shape.textColor = Color4.create(n.color.r, n.color.g, n.color.b, alpha)

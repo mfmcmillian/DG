@@ -8,6 +8,9 @@ import { fxSoundAssets, fxTextureAssets } from './combatFx'
 import { AMBIENCE_ASSETS } from './dungeon/builder'
 import { kitSrcsForStyle, StyleId, styleTexturesFor, STYLES } from './dungeon/config'
 import { CRYPT_TEXTURES, KIT } from './dungeon/kit'
+import { YARD_YULE_ASSETS } from './cryptFx'
+import { FROST_DRESS_ASSETS } from './frostDress'
+import { FROST_TRAP_ASSETS } from './frostTraps'
 import { bogFurnitureIds } from './dungeon/bogmaw'
 import { cryptFurnitureIds } from './dungeon/crypt'
 import { yardFurnitureIds } from './dungeon/barrowYard'
@@ -21,12 +24,14 @@ import { enemyPreloadAssets } from './dungeonEnemies'
 import { EquipmentLoadout } from './equipmentCatalog'
 import { equipmentModelPaths } from './equipmentAvatar'
 import { getCommittedLoadout } from './equipmentState'
-import { isPreloadComplete, preloadGroup, PreloadGroup } from './preload'
+import { classFxAssets, FxClass } from './classFx'
+import { graveFxAssets } from './graveFx'
+import { holdTextures, isPreloadComplete, preloadGroup, PreloadGroup } from './preload'
 import { backdropAssets } from './backdrop'
 import { projectileAssets } from './projectiles'
 import { partSources } from './raid/colossusPose'
 import { GW_EVENT_END } from './shared/gravewatch'
-import { BARROW_YARD, LEVELS, RAID_LEVEL, RAID_OPEN, REALMS } from './shared/levels'
+import { BARROW_YARD, FROST_LEVEL, LEVELS, RAID_LEVEL, RAID_OPEN, REALMS } from './shared/levels'
 import { t } from './i18n'
 
 /** The hall the title looks out on, plus the small FX set every run uses. */
@@ -42,13 +47,16 @@ export function realmGroupId(style: StyleId) {
 
 function realmLabel(style: StyleId) {
   if (style === BARROW_YARD.style) return BARROW_YARD.name
+  if (style === FROST_LEVEL.style) return FROST_LEVEL.name
   return LEVELS.find((l) => l.style === style)?.name ?? REALMS.find((r) => r.style === style)?.name ?? t('the dungeon')
 }
 
 /** The saved or chosen champion's outfit and weapon; `urgent` when a button waits on it. */
 export function requestHeroPreload(cid: string, loadout: EquipmentLoadout, urgent = false) {
   const name = CHARACTERS.find((c) => c.id === cid)?.name ?? t('your champion')
-  preloadGroup(heroGroupId(cid), name, equipmentModelPaths(cid, loadout), urgent)
+  // What the hero's skills draw with rides along, so the first cast draws whole.
+  const cls: FxClass | undefined = cid === 'vanguard' ? 'blade' : cid === 'brute' ? 'heavy' : cid === 'scout' ? 'bow' : cid === 'striker' ? 'magic' : undefined
+  preloadGroup(heroGroupId(cid), name, [...equipmentModelPaths(cid, loadout), ...(cid === 'gravecaller' ? graveFxAssets() : cls ? classFxAssets(cls) : [])], urgent)
 }
 
 /** A realm's kit and its roster, for the level picked in the lobby. The Pit is authored, with the Colossus in place of a roster. */
@@ -65,7 +73,7 @@ export function requestRealmPreload(style: StyleId, urgent = false) {
   const furniture = style === 'pass' ? passFurnitureIds() : style === 'bog' ? bogFurnitureIds() : style === 'crypt' ? cryptFurnitureIds() : style === 'yard' ? yardFurnitureIds() : style === 'isle' ? isleFurnitureIds() : style === 'coast' ? coastFurnitureIds() : []
   const furnitureSrcs = furniture.map((id) => KIT[id].src)
   // The Crypt's night (src/cryptFx.ts): its bats, its moon, the ground beyond the walls, the wind.
-  const air = isCryptKit(style) ? [CRYPT_TEXTURES.bat, CRYPT_TEXTURES.moon, CRYPT_TEXTURES.dirt, 'sounds/crypt_loop.wav'] : []
+  const air = isCryptKit(style) ? [CRYPT_TEXTURES.bat, CRYPT_TEXTURES.moon, CRYPT_TEXTURES.dirt, 'sounds/crypt_loop.wav', ...(style === 'yard' ? YARD_YULE_ASSETS : [])] : style === 'frost' ? [...FROST_DRESS_ASSETS, ...FROST_TRAP_ASSETS] : []
   preloadGroup(realmGroupId(style), realmLabel(style), [
     ...kitSrcsForStyle(STYLES[style]),
     ...furnitureSrcs,
@@ -89,15 +97,19 @@ export function preloadCaption(group: Readonly<PreloadGroup> | undefined, verb =
 
 /** Gravewatch sheet art, warmed with the hall so the tabs open without a download. */
 const GRAVEWATCH_ART = [
-  'images/ui/kit/title-bg-gravewatch.jpg',
-  'images/gravewatch/wheel-0.png', 'images/gravewatch/wheel-1.png', 'images/gravewatch/wheel-2.png', 'images/gravewatch/wheel-3.png',
-  'images/gravewatch/wheel-pointer.png', 'images/gravewatch/wheel-strip.png',
-  'images/gravewatch/board.png', 'images/gravewatch/board-icons.png', 'images/gravewatch/icons.png', 'images/gravewatch/event-card.png', 'images/gravewatch/rising-banner.png',
-  'images/gravewatch/reliquary-strip.png', 'images/gravewatch/run-banner.png', 'images/gravewatch/run-icons.png'
+  'images/frostwatch/wheel-0.png', 'images/frostwatch/wheel-1.png', 'images/frostwatch/wheel-2.png', 'images/frostwatch/wheel-3.png',
+  'images/gravewatch/wheel-pointer.png', 'images/frostwatch/wheel-strip.png',
+  'images/frostwatch/board.jpg', 'images/frostwatch/board-icons.png', 'images/frostwatch/icons.png', 'images/frostwatch/event-card.jpg', 'images/gravewatch/rising-banner.png',
+  'images/frostwatch/reliquary-strip.jpg', 'images/frostwatch/run-banner.jpg', 'images/frostwatch/run-icons.png', 'images/frostwatch/flake.png', 'images/frostwatch/wheel-face.png',
+  // The Sleigh Dash's team and what stands in its road, so the first dash starts whole.
+  'models/frostwatch/sleigh.glb', 'models/frostwatch/reindeer.glb', 'models/frostwatch/snowman.glb', 'models/frostwatch/gifts.glb',
+  'models/frostwatch/nutcracker.glb', 'models/frostwatch/snowflake.glb', 'sounds/sleigh_loop.wav'
 ]
 
 /** Kick off the whole plan at start-up. Groups download two at a time in this order. */
 export function planPreload() {
+  // Every skill's sprites, held from the start so no first cast shows a blank plane.
+  holdTextures([...fxTextureAssets(), ...graveFxAssets(), ...classFxAssets('blade'), ...classFxAssets('heavy'), ...classFxAssets('bow'), ...classFxAssets('magic'), 'images/hud/scout-skills.jpg'])
   // The hall is authored: its own furniture (some from the castle and forge
   // kits) rather than the style's generated prop lists.
   preloadGroup(PRELOAD_HUB, 'the hall', [

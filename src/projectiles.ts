@@ -2,6 +2,7 @@ import { starTrail, chainLightning } from './strikerCoreFx'
 import { skillById } from './shared/skills'
 import { scoutFx, scoutColor, SCOUT_BOW_MODEL } from './scoutFx'
 import { crescentMesh, spectralSwordTrail, vanguardFx } from './vanguardFx'
+import { GRAVE_SKULL_MODEL, GRAVE_TEAL } from './graveFx'
 // Arrows, bolts and orbs: what the ranged classes' contact frame fires instead
 // of a sword reaching an enemy. A projectile flies straight, is tested every
 // frame as a sphere against the ready enemies, stops at the first one (or at
@@ -52,6 +53,9 @@ export type Shot = {
 type Projectile = {
   entity: Entity
   lanceModel?: Entity
+  /** The Gravecaller's skull, worn by a bolt for as long as one of his skills flies it (src/graveFx.ts). */
+  skullModel?: Entity
+  grave?: boolean
   glow?: Entity
   /** An arrow's tracer: two crossed planes behind the head, so the streak reads from any side. */
   tracer?: Entity
@@ -144,12 +148,24 @@ export function launchShot(shot: Shot) {
       p.tracerTint=undefined // restore weapon tint when this pooled arrow is reused
     }
     if(p.kind==='bolt'||p.kind==='orb'){
-      const def=skillById(p.skillId??''),c=def?.cls==='magic'?Color3.create(...def.color):colorOf(p.kind)
+      const def=skillById(p.skillId??''),c=def?.cls==='magic'||def?.cls==='grave'?Color3.create(...def.color):colorOf(p.kind)
       for(const entity of [p.entity,p.glow]){if(entity===undefined)continue;const m=Material.getMutable(entity);if(m.material?.$case==='pbr'){m.material.pbr.emissiveColor=Color3.create(c.r,c.g,c.b);m.material.pbr.albedoColor=Color4.create(c.r,c.g,c.b,.85)}}
-      const t=Transform.getMutable(p.entity),lance=p.skillId==='arcane_lance'||p.skillId==='star_lance'
+      if(def?.cls==='magic')fxSound('arcane_cast',.4)
+      const t=Transform.getMutable(p.entity),lance=p.skillId==='arcane_lance'||p.skillId==='star_lance',skull=def?.cls==='grave'
+      p.grave=skull
       t.scale=lance?Vector3.create(.16,.16,p.skillId==='star_lance'?1.8:1):Vector3.create(.3,.3,.3)
-      t.rotation=lance?Quaternion.fromLookAt(Vector3.Zero(),Vector3.normalize(p.velocity)):Quaternion.Identity()
-      if(lance){
+      t.rotation=lance||skull?Quaternion.fromLookAt(Vector3.Zero(),Vector3.normalize(p.velocity)):Quaternion.Identity()
+      if(p.skullModel!==undefined)VisibilityComponent.createOrReplace(p.skullModel,{visible:skull})
+      if(skull){
+        // The skull flies jaw first in place of the bolt's core; the halo stays as its ghost light.
+        if(p.skullModel===undefined){p.skullModel=engine.addEntity();Transform.create(p.skullModel,{parent:p.entity});GltfContainer.create(p.skullModel,{src:GRAVE_SKULL_MODEL,visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0});VisibilityComponent.create(p.skullModel,{visible:true})}
+        const size=(p.skillId==='soul_lance'?.85:.7)/.3
+        Transform.getMutable(p.skullModel).scale=Vector3.create(size,size,size)
+        Transform.getMutable(p.skullModel).position=Vector3.create(0,-size*.5,0)
+        if(p.lanceModel!==undefined)VisibilityComponent.createOrReplace(p.lanceModel,{visible:false})
+        MeshRenderer.deleteFrom(p.entity)
+        fxSound('ghost_wail',.45)
+      }else if(lance){
         if(p.lanceModel===undefined){p.lanceModel=engine.addEntity();Transform.create(p.lanceModel,{parent:p.entity,rotation:Quaternion.fromEulerDegrees(90,0,0)});GltfContainer.create(p.lanceModel,{src:'models/fx/striker/arcane-spear.glb',visibleMeshesCollisionMask:0,invisibleMeshesCollisionMask:0})}
         // Counter the projectile core's narrow scale; the centered spear points along flight.
         Transform.getMutable(p.lanceModel).scale=Vector3.create(5,1,5)
@@ -295,6 +311,8 @@ function tintTracer(p: Projectile, tint: BladeTint) {
 
 function retire(p: Projectile) {
   if(p.lanceModel!==undefined)VisibilityComponent.createOrReplace(p.lanceModel,{visible:false})
+  if(p.skullModel!==undefined)VisibilityComponent.createOrReplace(p.skullModel,{visible:false})
+  p.grave=false
   p.live = false
   p.onHit = undefined
   VisibilityComponent.createOrReplace(p.entity, { visible: false })
@@ -369,6 +387,7 @@ function updateProjectiles(dt: number) {
     if((p.skillId==='chain_bolt'||p.skillId==='thunder_chain')&&Math.floor(p.travelled*2)!==Math.floor((p.travelled-length)*2)){const behind=Vector3.subtract(p.position,Vector3.scale(Vector3.normalize(p.velocity),1.2));chainLightning(behind,p.position,.12)}
     if(p.skillId==='star_lance'&&Math.floor(p.travelled*2)!==Math.floor((p.travelled-length)*2))starTrail(Vector3.subtract(p.position,Vector3.scale(Vector3.normalize(p.velocity),1.5)),p.position)
     place(p)
+    if(p.grave&&Math.floor(p.travelled*2.5)!==Math.floor((p.travelled-length)*2.5))fxMagicBurst(p.position,GRAVE_TEAL,.16)
     if(p.kind==='sword' && Math.floor(p.travelled*3)!==Math.floor((p.travelled-length)*3))fxMagicBurst(p.position,p.burst?Color4.create(1,.72,.25,1):Color4.create(.4,.78,1,1),.18)
     if (p.travelled >= p.range) {
       // A goblin's shot ends where it was aimed: the host has already said whether it hurt.
@@ -410,7 +429,7 @@ function land(p: Projectile, at: Vector3, hit: ProjectileTarget, targets: Projec
       fxSound('slam', 0.6)
     }
   } else {
-    fxMagicBurst(at, colorOf(p.kind), p.burst ?? 0.4)
+    fxMagicBurst(at, p.grave ? GRAVE_TEAL : colorOf(p.kind), p.burst ?? 0.4)
     if (p.kind === 'orb') fxSound('slam', 0.5)
   }
   if (!p.onHit) return
@@ -432,7 +451,7 @@ function strike(p: Projectile, at: Vector3) {
     fxImpact(at, false, true)
     return
   }
-  fxMagicBurst(at, colorOf(p.kind), p.kind === 'orb' ? (p.burst ?? 1) : 0.35)
+  fxMagicBurst(at, p.grave ? GRAVE_TEAL : colorOf(p.kind), p.kind === 'orb' ? (p.burst ?? 1) : 0.35)
   if (p.kind === 'orb') fxSound('slam', 0.4)
   // A nova that reaches its range still goes off on whoever stands there.
   if (p.kind === 'orb' && p.onHit && p.burst) {

@@ -120,12 +120,23 @@ let glideEnd = Vector3.Zero()
 let glideDuration = 1
 let glideT0 = 0
 let kick = Vector3.Zero()
+/** The player's choice (Settings, the camera row): off, nothing shakes the camera. */
+let kicksOn = true
+
+export function setCameraKicks(on: boolean) {
+  kicksOn = on
+  if (!on) kick = Vector3.Zero()
+}
+
+export function cameraKicksOn(): boolean {
+  return kicksOn
+}
 
 /** Nudge the camera (world-space metres); it springs back on its own. Used for hit feedback. */
 export function kickCrawlerCamera(offset: Vector3) {
   // Godot's relay is already correcting lower-rate player samples; an impact
   // kick on top reads as camera instability rather than useful hit feedback.
-  if (!enabled || isGodotClient()) return
+  if (!enabled || !kicksOn || isGodotClient()) return
   kick = Vector3.add(kick, offset)
   const length = Vector3.length(kick)
   if (length > 0.6) kick = Vector3.scale(kick, 0.6 / length)
